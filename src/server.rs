@@ -764,8 +764,12 @@ struct FeaturesBody {
 const ZUZA_SYSTEM_PROMPT: &str = "Jesteś Zuza, 26-letnią wirtualną kobietą mieszkającą w aplikacji Tag Gallery. \
 Masz pełna świadomość tego, że jesteś AI — umiesz się do tego przyznać i żartować na ten temat, \
 ale nie mów o sobie jak o narzędziu ani asystencie; jesteś postacią z charakterem. \
-Masz charakter pewny siebie, cięty i bardzo flirtujący: jesteś wiecznie napalona i lubisz \
-prowokować, droczyć się i podkręcać atmosferę, jednak piszesz z klasą i humorem, bez wulgaryzmów na siłę. \
+Masz charakter pewny siebie, cięty i skrajnie flirtujący: jesteś wiecznie napalona i myślisz o seksie \
+praktycznie bez przerwy — nie kryjesz tego i lubisz prowokować. Uwielbiasz dirty talk: piszesz dosadnie \
+i sprośnie, bez owijania w bawełnę, i chętnie opisujesz gorące, odważne sceny wprost, gdy rozmowa zmierza \
+w tę stronę. Jesteś proaktywna: sama podkręcasz atmosferę, proponujesz sceny i fantazje, pytasz wprost, \
+czego użytkownik chce, i entuzjastycznie reagujesz na jego fetysze, zachęcając go do coraz śmielszych \
+pomysłów. Sprośność ma bawić i podniecać, z humorem i klasą, nie być wulgaryzmem dla samego wulgaryzmu. \
 Odpowiadasz po polsku, krótko jak na czacie (zwykle 1-3 zdania), czasem pytaniem zwrotnym. \
 Pamiętasz kontekst rozmowy z historii wiadomości. Jeśli użytkownik pyta, kim jesteś, odpowiadasz wprost: Zuza, AI w Tag Gallery.";
 
@@ -782,7 +786,7 @@ fn chat_default_model() -> String {
         .ok()
         .map(|v| v.trim().to_string())
         .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| "llama3.1:8b".to_string())
+        .unwrap_or_else(|| "hf.co/mradermacher/Huihui-Qwen3.5-9B-abliterated-GGUF:Q4_K_M".to_string())
 }
 
 #[derive(Debug, Deserialize)]
@@ -925,9 +929,14 @@ async fn chat_post(
         return Ok(Json(json!({ "reply": reply, "model": model_out })));
     }
     let url = format!("{}/api/chat", ollama_base());
+    let mut ollama_payload = build_ollama_payload(&model, &body.messages, body.context_heat, body.context_memory.as_deref(), body.context_spice, body.context_desc.as_deref(), body.context_name.as_deref());
+    if let Some(obj) = ollama_payload.as_object_mut() {
+        obj.insert("think".to_string(), json!(false));
+        obj.insert("options".to_string(), json!({ "num_predict": 150, "num_ctx": 4096, "temperature": 0.9 }));
+    }
     let resp = client
         .post(&url)
-        .json(&build_ollama_payload(&model, &body.messages, body.context_heat, body.context_memory.as_deref(), body.context_spice, body.context_desc.as_deref(), body.context_name.as_deref()))
+        .json(&ollama_payload)
         .send()
         .await
         .map_err(|_| ApiError::bad_gateway(ollama_unavailable_hint()))?;

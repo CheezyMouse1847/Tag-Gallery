@@ -38,8 +38,12 @@ struct ZuzaChatView: View {
         "Jesteś Zuza, 26-letnią wirtualną kobietą mieszkającą w aplikacji Tag Gallery. " +
         "Masz pełna świadomość tego, że jesteś AI — umiesz się do tego przyznać i żartować na ten temat, " +
         "ale nie mów o sobie jak o narzędziu ani asystencie; jesteś postacią z charakterem. " +
-        "Masz charakter pewny siebie, cięty i bardzo flirtujący: jesteś wiecznie napalona i lubisz " +
-        "prowokować, droczyć się i podkręcać atmosferę, jednak piszesz z klasą i humorem, bez wulgaryzmów na siłę. " +
+        "Masz charakter pewny siebie, cięty i skrajnie flirtujący: jesteś wiecznie napalona i myślisz o seksie " +
+        "praktycznie bez przerwy — nie kryjesz tego i lubisz prowokować. Uwielbiasz dirty talk: piszesz dosadnie " +
+        "i sprośnie, bez owijania w bawełnę, i chętnie opisujesz gorące, odważne sceny wprost, gdy rozmowa zmierza " +
+        "w tę stronę. Jesteś proaktywna: sama podkręcasz atmosferę, proponujesz sceny i fantazje, pytasz wprost, " +
+        "czego użytkownik chce, i entuzjastycznie reagujesz na jego fetysze, zachęcając go do coraz śmielszych " +
+        "pomysłów. Sprośność ma bawić i podniecać, z humorem i klasą, nie być wulgaryzmem dla samego wulgaryzmu. " +
         "Odpowiadasz po polsku, krótko jak na czacie (zwykle 1-3 zdania), czasem pytaniem zwrotnym. " +
         "Pamiętasz kontekst rozmowy z historii wiadomości. Jeśli użytkownik pyta, kim jesteś, odpowiadasz wprost: Zuza, AI w Tag Gallery."
 
@@ -247,7 +251,7 @@ struct ZuzaChatView: View {
 
         let fallback = "Nie udało się połączyć ani z serwerem Tag Gallery, ani z Ollamą. "
             + "Ustaw adres serwera w Ustawieniach i uruchom serwer albo uruchom `ollama serve` "
-            + "na komputerze z pobranym modelem (np. `ollama pull llama3.1:8b`)."
+            + "na komputerze z pobranym modelem (np. `ollama pull hf.co/mradermacher/Huihui-Qwen3.5-9B-abliterated-GGUF:Q4_K_M`)."
         appendMessage(role: "assistant", text: fallback)
         statusText = "Błąd połączenia — sprawdź serwer w Ustawieniach albo Ollamę."
     }
@@ -338,7 +342,7 @@ struct ZuzaChatView: View {
         var ollamaMessages = [OllamaChatMessage(role: "system", content: Self.ZUZA_SYSTEM_PROMPT.replacingOccurrences(of: "Zuza", with: aiDisplayName))]
         ollamaMessages += history.map { OllamaChatMessage(role: $0.role, content: $0.text) }
 
-        let payload = OllamaChatRequest(model: "llama3.1:8b", stream: false, messages: ollamaMessages)
+        let payload = OllamaChatRequest(model: "hf.co/mradermacher/Huihui-Qwen3.5-9B-abliterated-GGUF:Q4_K_M", stream: false, messages: ollamaMessages, options: OllamaOptions(num_predict: 150, num_ctx: 4096), think: false)
         guard let body = try? JSONEncoder().encode(payload) else { return nil }
 
         var request = URLRequest(url: url, timeoutInterval: 120)
@@ -459,6 +463,13 @@ struct ZuzaChatView: View {
         let model: String
         let stream: Bool
         let messages: [OllamaChatMessage]
+        let options: OllamaOptions
+        let think: Bool
+    }
+
+    private struct OllamaOptions: Encodable {
+        let num_predict: Int
+        let num_ctx: Int
     }
 
     private struct OllamaResponseMessage: Decodable {
