@@ -3,7 +3,7 @@
 //! items in the [`Store`].
 
 use crate::config::Config;
-use crate::model::{ext_from_url, DownloadedItem, Job, JobStatus, MediaType, Post};
+use crate::model::{ext_from_url, DownloadedItem, Job, JobStatus, MediaType, Post, Tag};
 use crate::store::Store;
 use anyhow::Result;
 use chrono::{SecondsFormat, Utc};
@@ -300,6 +300,8 @@ fn make_job_id(uid: &str, counter: u64) -> String {
 
 struct JobRecord {
     job: Job,
+    /// Original post, kept in memory so failed/canceled jobs can be retried.
+    item: Option<Post>,
     /// Creation order (monotonic).
     seq: u64,
     /// Completion order for terminal jobs (monotonic); `None` while active.
@@ -515,6 +517,7 @@ impl DownloadManager {
                     status: JobStatus::Done,
                     bytes: lib.bytes,
                     total_bytes: Some(lib.bytes),
+                    estimated_bytes: Some(lib.bytes),
                     filename: Some(lib.filename.clone()),
                     error: None,
                     created_at: now.clone(),
@@ -526,6 +529,7 @@ impl DownloadManager {
                     id,
                     JobRecord {
                         job: job.clone(),
+                        item: None,
                         seq,
                         finish_seq: Some(fseq),
                         token: CancellationToken::new(),
@@ -548,6 +552,7 @@ impl DownloadManager {
                     status: JobStatus::Queued,
                     bytes: 0,
                     total_bytes: None,
+                    estimated_bytes: item.file_size,
                     filename: None,
                     error: None,
                     created_at: now,
@@ -559,6 +564,7 @@ impl DownloadManager {
                     id,
                     JobRecord {
                         job: job.clone(),
+                        item: Some(item.clone()),
                         seq,
                         finish_seq: None,
                         token: token.clone(),
@@ -596,6 +602,26 @@ impl DownloadManager {
         }
     }
 
+    /// Retry a failed/canceled job by re-enqueuing its original post.
+    /// Returns the new job (which may be a fresh queued job, or a synthetic
+    /// Done job when the file has since landed in the library).
+    pub fn retry_failed(self: &Arc<Self>, job_id: &str) -> Result<Job, String> {
+        let item = {
+            let inner = self.lock_jobs();
+            let rec = inner
+                .jobs
+                .get(job_id)
+                .ok_or_else(|| "Nie znaleziono zadania".to_string())?;
+            if !matches!(rec.job.status, JobStatus::Failed | JobStatus::Canceled) {
+                return Err("Można ponawiać tylko zadania nieudane lub anulowane".to_string());
+            }
+            rec.item
+                .clone()
+                .ok_or_else(|| "Brak danych źródłowych tego zadania".to_string())?
+        };
+        self.enqueue(item)
+    }
+
     /// Enqueue a batch. Never fails as a whole: invalid items become `Failed` jobs.
     pub fn enqueue_batch(self: &Arc<Self>, items: Vec<Post>) -> Vec<Job> {
         let mut out = Vec::with_capacity(items.len());
@@ -625,6 +651,7 @@ impl DownloadManager {
             status: JobStatus::Failed,
             bytes: 0,
             total_bytes: None,
+            estimated_bytes: item.file_size,
             filename: None,
             error: Some(reason.to_string()),
             created_at: now.clone(),
@@ -636,6 +663,7 @@ impl DownloadManager {
             id,
             JobRecord {
                 job: job.clone(),
+                item: Some(item.clone()),
                 seq,
                 finish_seq: Some(fseq),
                 token: CancellationToken::new(),
@@ -1066,6 +1094,15 @@ impl DownloadManager {
         let _ = file.sync_all().await;
         drop(file);
 
+        let downloaded_at = now_rfc3339();
+        let mut item_tags = item.tags.clone();
+        let session_tag = format!("session_{}", &downloaded_at[..downloaded_at.len().min(10)]);
+        if !item_tags.iter().any(|t| t.name == session_tag) {
+            item_tags.push(Tag {
+                name: session_tag,
+                kind: crate::model::TagKind::Meta,
+            });
+        }
         let library_item = DownloadedItem {
             uid: item.uid.clone(),
             source: item.source.clone(),
@@ -1081,9 +1118,9 @@ impl DownloadManager {
             post_url: item.post_url.clone(),
             file_url: item.file_url.clone(),
             preview_url: non_empty(&item.preview_url),
-            downloaded_at: now_rfc3339(),
+            downloaded_at,
             rating: item.rating,
-            tags: item.tags.clone(),
+            tags: item_tags,
             md5: item.md5.clone(),
         };
 

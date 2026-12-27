@@ -1,0 +1,329 @@
+import SwiftUI
+
+@MainActor
+final class FavoritesStore: ObservableObject {
+    @Published private(set) var posts: [PostData] = [] {
+        didSet { persist() }
+    }
+
+    init() {
+        if let data = UserDefaults.standard.data(forKey: "favorites"),
+           let decoded = try? JSONDecoder().decode([PostData].self, from: data) {
+            posts = decoded
+        }
+    }
+
+    func contains(_ post: PostData) -> Bool { posts.contains { $0.uid == post.uid } }
+
+    func toggle(_ post: PostData) {
+        if let i = posts.firstIndex(where: { $0.uid == post.uid }) {
+            posts.remove(at: i)
+            Task { await APIClient.shared.setFavorite(post, on: false) }
+        } else {
+            posts.insert(post, at: 0)
+            Task { await APIClient.shared.setFavorite(post, on: true) }
+        }
+    }
+
+    private func persist() {
+        if let data = try? JSONEncoder().encode(posts) {
+            UserDefaults.standard.set(data, forKey: "favorites")
+        }
+    }
+}
+
+struct RootView: View {
+    @AppStorage("ageAccepted") private var ageAccepted = false
+
+    var body: some View {
+        if ageAccepted {
+            MainTabsView()
+        } else {
+            AgeGateView { ageAccepted = true }
+        }
+    }
+}
+
+struct AgeGateView: View {
+    var onAccept: () -> Void
+    @State private var declined = false
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Text("18+").font(.headline).padding(.horizontal, 10).padding(.vertical, 4)
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.red, lineWidth: 2))
+            Text("Treści dla dorosłych").font(.title2.bold())
+            Text("Ta aplikacja wyszukuje i porządkuje treści z zewnętrznych serwisów. Wchodząc, potwierdzasz ukończone 18 lat.")
+                .multilineTextAlignment(.center).foregroundStyle(.secondary)
+            Button("Mam ukończone 18 lat — wejdź") { onAccept() }
+                .buttonStyle(.borderedProminent)
+            Button("Nie mam 18 lat") { declined = true }
+            if declined {
+                Text("Ta aplikacja jest przeznaczona wyłącznie dla osób pełnoletnich.")
+                    .foregroundStyle(.red).font(.footnote)
+            }
+        }
+        .padding(28)
+    }
+}
+
+struct MainTabsView: View {
+    @StateObject private var favorites = FavoritesStore()
+
+    var body: some View {
+        TabView {
+            SearchView(favorites: favorites)
+                .tabItem { Label("Szukaj", systemImage: "magnifyingglass") }
+            FavoritesView(favorites: favorites)
+                .tabItem { Label("Ulubione", systemImage: "heart") }
+            SettingsView()
+                .tabItem { Label("Ustawienia", systemImage: "gearshape") }
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
+struct SearchView: View {
+    @ObservedObject var favorites: FavoritesStore
+    @StateObject private var client = APIClient.shared
+    @State private var query = ""
+    @State private var posts: [PostData] = []
+    @State private var page = 1
+    @State private var hasMore = false
+    @State private var loading = false
+    @State private var searchedOnce = false
+
+    private let columns = [GridItem(.adaptive(minimum: 130), spacing: 8)]
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                HStack(spacing: 8) {
+                    TextField("Tagi po polsku lub angielsku (puste = wszystko)", text: $query)
+                        .textFieldStyle(.roundedBorder)
+                        .submitLabel(.search)
+                        .onSubmit { Task { await runSearch(reset: true) } }
+                    Button("Szukaj") { Task { await runSearch(reset: true) } }
+                        .buttonStyle(.borderedProminent)
+                }
+                .padding(12)
+
+                if client.isDemo {
+                    Text("Demo — brak połączenia z serwerem Tag Gallery (picsum.photos). Ustaw adres serwera w Ustawieniach.")
+                        .font(.footnote).foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(8)
+                        .background(Color.purple)
+                }
+
+                if loading && posts.isEmpty {
+                    ProgressView("Wczytywanie…").frame(maxHeight: .infinity)
+                } else if posts.isEmpty && searchedOnce {
+                    ContentUnavailableView("Brak wyników", systemImage: "magnifyingglass", description: Text("Spróbuj innych słów albo poluzuj filtry w Ustawieniach."))
+                } else {
+                    ScrollView {
+                        LazyVGrid(columns: columns, spacing: 8) {
+                            ForEach(posts) { post in
+                                NavigationLink(value: post) {
+                                    PostTile(post: post, isFavorite: favorites.contains(post))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(8)
+                        if hasMore {
+                            Button("Pokaż więcej") { Task { await runSearch(reset: false) } }
+                                .padding()
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Tag Gallery")
+            .navigationDestination(for: PostData.self) { post in
+                PostDetailView(post: post, favorites: favorites, onTagTap: { tag in
+                    query = query.isEmpty ? tag : "\(query) \(tag)"
+                    Task { await runSearch(reset: true) }
+                })
+            }
+            .task { if !searchedOnce { await runSearch(reset: true) } }
+        }
+    }
+
+    private func runSearch(reset: Bool) async {
+        if loading { return }
+        loading = true
+        defer { loading = false }
+        if reset { page = 1 }
+        do {
+            let resp = try await client.search(query: query, page: page)
+            if reset {
+                posts = resp.items
+            } else {
+                let known = Set(posts.map(\.uid))
+                posts += resp.items.filter { !known.contains($0.uid) }
+                page += 1
+            }
+            hasMore = resp.hasMore ?? false
+            searchedOnce = true
+        } catch {
+            searchedOnce = true
+        }
+    }
+}
+
+struct PostTile: View {
+    var post: PostData
+    var isFavorite: Bool
+
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            AsyncImage(url: URL(string: post.previewUrl ?? post.fileUrl ?? "")) { image in
+                image.resizable().scaledToFill()
+            } placeholder: {
+                Color.gray.opacity(0.3)
+            }
+            .frame(height: 160)
+            .clipped()
+
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 4) {
+                    Text(post.sourceLabel ?? post.source).font(.caption2.bold())
+                    if isFavorite { Image(systemName: "heart.fill").foregroundStyle(.red).font(.caption2) }
+                    Spacer()
+                    Text(post.rating ?? "").font(.caption2)
+                }
+                if let w = post.width, let h = post.height {
+                    Text("\(w)×\(h)").font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+            .padding(6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.ultraThinMaterial)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+struct PostDetailView: View {
+    var post: PostData
+    @ObservedObject var favorites: FavoritesStore
+    var onTagTap: (String) -> Void
+    @Environment(\.openURL) private var openURL
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                AsyncImage(url: URL(string: post.fileUrl ?? post.previewUrl ?? "")) { image in
+                    image.resizable().scaledToFit()
+                } placeholder: {
+                    ProgressView().frame(height: 300)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+
+                HStack(spacing: 10) {
+                    Button {
+                        favorites.toggle(post)
+                    } label: {
+                        Label(favorites.contains(post) ? "W ulubionych" : "Dodaj do ulubionych",
+                              systemImage: favorites.contains(post) ? "heart.fill" : "heart")
+                    }
+                    .buttonStyle(.bordered)
+
+                    if let u = post.fileUrl, let url = URL(string: u) {
+                        ShareLink(item: url) { Label("Udostępnij / pobierz", systemImage: "square.and.arrow.up") }
+                            .buttonStyle(.bordered)
+                        Button {
+                            openURL(url)
+                        } label: { Label("Oryginał", systemImage: "safari") }
+                        .buttonStyle(.bordered)
+                    }
+                }
+
+                if let tags = post.tags, !tags.isEmpty {
+                    Text("Tagi").font(.headline)
+                    let cols = [GridItem(.adaptive(minimum: 110), spacing: 6)]
+                    LazyVGrid(columns: cols, alignment: .leading, spacing: 6) {
+                        ForEach(tags, id: \.name) { tag in
+                            Button(tag.name) {
+                                onTagTap(tag.name)
+                                dismiss()
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                    }
+                }
+
+                Text("\(post.sourceLabel ?? post.source) · \(post.uid) · \(post.rating ?? "")\(post.score.map { " · score \($0)" } ?? "")")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            .padding()
+        }
+        .navigationTitle(post.sourceLabel ?? post.source)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct FavoritesView: View {
+    @ObservedObject var favorites: FavoritesStore
+    private let columns = [GridItem(.adaptive(minimum: 130), spacing: 8)]
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if favorites.posts.isEmpty {
+                    ContentUnavailableView("Brak ulubionych", systemImage: "heart", description: Text("Serce na karcie posta zapisuje go tutaj."))
+                } else {
+                    ScrollView {
+                        LazyVGrid(columns: columns, spacing: 8) {
+                            ForEach(favorites.posts) { post in
+                                NavigationLink(value: post) {
+                                    PostTile(post: post, isFavorite: true)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(8)
+                    }
+                }
+            }
+            .navigationTitle("Ulubione")
+            .navigationDestination(for: PostData.self) { post in
+                PostDetailView(post: post, favorites: favorites, onTagTap: { _ in })
+            }
+        }
+    }
+}
+
+struct SettingsView: View {
+    @StateObject private var client = APIClient.shared
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Serwer Tag Gallery") {
+                    TextField("Adres, np. http://192.168.1.50:3037", text: $client.serverURL)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    SecureField("Token (jeśli serwer go wymaga)", text: $client.token)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Text("Pusty adres = tryb demo. Na telefonie serwer z komputera jest osiągalny po adresie LAN (uruchom: tag-gallery serve --host 0.0.0.0 --token …).")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                Section("Filtry") {
+                    Toggle("Tryb incognito (tylko safe)", isOn: $client.incognito)
+                    Picker("Treści AI", selection: $client.aiFilter) {
+                        Text("Wszystkie").tag("all")
+                        Text("Bez AI").tag("noai")
+                        Text("Tylko AI").tag("onlyai")
+                    }
+                }
+                Section("O aplikacji") {
+                    Text("Tag Gallery iOS — natywny klient tego samego API co wersja desktopowa i webowa. Pobieranie plików odbywa się przez Udostępnij/Pobierz na karcie posta.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Ustawienia")
+        }
+    }
+}

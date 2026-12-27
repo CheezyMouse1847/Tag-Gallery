@@ -580,6 +580,51 @@ async fn library_open_validates_app_and_file() {
 }
 
 #[tokio::test]
+async fn library_hidden_flag_roundtrip() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = test_state(dir.path());
+    let downloads = dir.path().join("downloads");
+    std::fs::create_dir_all(&downloads).unwrap();
+    std::fs::write(downloads.join("e621_7.jpg"), vec![7u8; 128]).unwrap();
+    state
+        .store
+        .add_library_item(sample_library_item("e621:7", "e621_7.jpg", 128))
+        .unwrap();
+
+    // Unknown uid -> 404.
+    let (status, _, _) = send_json(
+        &state,
+        json_req(Method::PUT, "/api/library/e621:nope/hidden", &json!({"hidden": true})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Hide it; the library listing reports hidden=true.
+    let (status, _, body) = send_json(
+        &state,
+        json_req(Method::PUT, "/api/library/e621:7/hidden", &json!({"hidden": true})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["hidden"], true);
+    let (status, _, body) = send_json(&state, get("/api/library")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["items"][0]["hidden"], true);
+
+    // Unhide; listing reports hidden=false again.
+    let (status, _, body) = send_json(
+        &state,
+        json_req(Method::PUT, "/api/library/e621:7/hidden", &json!({"hidden": false})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["hidden"], false);
+    let (status, _, body) = send_json(&state, get("/api/library")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["items"][0]["hidden"], false);
+}
+
+#[tokio::test]
 async fn library_listing_and_delete() {
     let dir = tempfile::tempdir().unwrap();
     let state = test_state(dir.path());

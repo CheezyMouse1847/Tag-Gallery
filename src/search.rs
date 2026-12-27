@@ -295,6 +295,7 @@ impl SearchEngine {
         let mut errors: Vec<SourceError> = Vec::new();
         let mut counts: BTreeMap<String, usize> = BTreeMap::new();
         let mut lists: Vec<Vec<Post>> = Vec::new();
+        let mut list_sources: Vec<String> = Vec::new();
         let mut any_more = false;
 
         for (id, res) in results {
@@ -308,8 +309,8 @@ impl SearchEngine {
                         .filter(|p| self.post_passes(p, &allowed, req, &view.exclude_tags))
                         .filter(|p| seen.insert(p.uid.clone()))
                         .collect();
-                    counts.insert(id, filtered.len());
                     lists.push(filtered);
+                    list_sources.push(id);
                 }
                 Err(e) => {
                     counts.insert(id.clone(), 0);
@@ -320,6 +321,43 @@ impl SearchEngine {
                     });
                 }
             }
+        }
+
+        // ---- 4b. Cross-source MD5 dedupe (A22): same file on several boorus
+        // keeps only the best copy (resolution, then size, then score).
+        {
+            use std::collections::HashMap;
+            let mut best: HashMap<String, (usize, usize, u64, u64, i64)> = HashMap::new();
+            for (li, list) in lists.iter().enumerate() {
+                for (pi, post) in list.iter().enumerate() {
+                    let Some(md5) = post.md5.as_deref().filter(|m| !m.is_empty()) else { continue };
+                    let cand = (post.width as u64 * post.height as u64, post.file_size.unwrap_or(0), post.score.unwrap_or(i64::MIN));
+                    match best.get(md5) {
+                        Some(&(_, _, a, sz, sc)) if (a, sz, sc) >= cand => {}
+                        _ => { best.insert(md5.to_string(), (li, pi, cand.0, cand.1, cand.2)); }
+                    }
+                }
+            }
+            if !best.is_empty() {
+                let winners: std::collections::HashSet<(usize, usize)> = best.values().map(|(li, pi, _, _, _)| (*li, *pi)).collect();
+                for (li, list) in lists.iter_mut().enumerate() {
+                    let mut idx = 0usize;
+                    list.retain(|post| {
+                        let keep = match post.md5.as_deref().filter(|m| !m.is_empty()) {
+                            Some(_) => winners.contains(&(li, idx)),
+                            None => true,
+                        };
+                        idx += 1;
+                        keep
+                    });
+                }
+            }
+        }
+        for (id, list) in list_sources.iter().zip(lists.iter()) {
+            counts.insert(id.clone(), list.len());
+        }
+        for e in &errors {
+            counts.entry(e.source.clone()).or_insert(0);
         }
 
         // ---- 5. Merge + sort --------------------------------------------------

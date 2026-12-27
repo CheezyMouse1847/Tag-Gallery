@@ -81,6 +81,7 @@ const state = {
   tokenBusy: false,
   density: localStorage.getItem('tg_density') || 'md',
   copyFmt: localStorage.getItem('tg_copyfmt') || 'url',
+  showHiddenLib: localStorage.getItem('tg_lib_show_hidden') === '1',
   exp: (() => { try { return { crt: false, museum: false, horror: false, boss: false, fakebuild: false, idle: false, achievements: true, ...JSON.parse(localStorage.getItem('tg_exp') || '{}') }; } catch { return { achievements: true }; } })(),
   // Tryb demo: GitHub Pages (statyczny hosting bez serwera Rust) — całe API
   // jest wtedy obsługiwane lokalnie przez demoResponse() danymi picsum.photos.
@@ -1154,7 +1155,8 @@ async function downloadBatch(items) {
     const data = await apiJson('/api/download/batch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: slice }) });
     (data.jobs || []).forEach((j) => state.seenJobs.set(j.id, j.status));
     bumpStat('downloads', slice.length);
-    toast(`Zlecono pobranie ${slice.length} plików.`, 'success');
+    const est = (data.jobs || []).reduce((sum, j) => sum + (j.estimated_bytes || 0), 0);
+    toast(`Zlecono pobranie ${slice.length} plików.${est > 0 ? ` (szac. ${fmtBytes(est)})` : ''}`, 'success');
     startJobsPolling(true);
   } catch (e) {
     toast(`Błąd pobierania zbiorczego: ${e.message}`, 'error');
@@ -1299,6 +1301,15 @@ function renderFavorites() {
 
 function setupLibraryRefresh() {
   $('#library-refresh')?.addEventListener('click', () => loadLibrary());
+  const hiddenBtn = $('#library-hidden-toggle');
+  const paintHidden = () => hiddenBtn?.setAttribute('aria-pressed', String(state.showHiddenLib));
+  paintHidden();
+  hiddenBtn?.addEventListener('click', () => {
+    state.showHiddenLib = !state.showHiddenLib;
+    try { localStorage.setItem('tg_lib_show_hidden', state.showHiddenLib ? '1' : '0'); } catch {}
+    paintHidden();
+    renderLibraryGrid();
+  });
 }
 
 function normalizeLibrary(list, idx) {
@@ -1307,7 +1318,7 @@ function normalizeLibrary(list, idx) {
 
 function libraryViewItems() {
   const ql = (state.libQuery || '').toLowerCase();
-  let items = state.library.filter((it) => incognitoVisible(it) && aiVisible(it) && (
+  let items = state.library.filter((it) => incognitoVisible(it) && aiVisible(it) && (state.showHiddenLib || !it.hidden) && (
     !ql ||
     (it.filename || '').toLowerCase().includes(ql) ||
     (it.source_label || it.source || '').toLowerCase().includes(ql) ||
@@ -1367,6 +1378,7 @@ function libraryTileHtml(it, idx) {
     <div class="tile-shimmer"></div>
     <span class="tile-select">${icon('i-check')}</span>${badge}
     <div class="tile-actions">
+      <button type="button" class="tile-act" data-act="hide" aria-label="${it.hidden ? 'Odkryj plik' : 'Ukryj plik'}">${icon('i-eye')}</button>
       <button type="button" class="tile-act tile-act-del" data-act="del" aria-label="Usuń z biblioteki">${icon('i-trash')}</button>
     </div>
     <div class="tile-overlay"><span class="tile-source"></span><span class="tile-dims">${it.width || ''}${it.width && it.height ? '×' : ''}${it.height || ''}</span></div>
@@ -1411,6 +1423,14 @@ function wireLibraryTiles(root) {
     tile.addEventListener('click', () => { markSeen(item?.uid); openLightboxFor(state.libraryView, idx, 'library'); });
     tile.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tile.click(); } });
     $('[data-act="del"]', tile)?.addEventListener('click', (e) => { e.stopPropagation(); deleteLibraryItem(item); });
+    $('[data-act="hide"]', tile)?.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      try {
+        await apiJson(`/api/library/${encodeURIComponent(item.uid)}/hidden`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hidden: !item.hidden }) });
+        toast(item.hidden ? 'Plik odkryty.' : 'Plik ukryty (widoczny po włączeniu „Pokaż ukryte”).', 'success');
+        loadLibrary();
+      } catch (err) { toast(`Nie udało się zmienić ukrycia: ${err.message}`, 'error'); }
+    });
   });
 }
 
@@ -1445,6 +1465,8 @@ function renderJobs() {
       : `<span class="job-thumb">${icon(j.media_type === 'video' ? 'i-film' : 'i-image')}</span>`;
     const cancel = (j.status === 'queued' || j.status === 'running')
       ? `<button type="button" class="icon-btn job-cancel" data-job-cancel="${esc(j.id)}" aria-label="Anuluj pobieranie">${icon('i-x')}</button>` : '';
+    const retry = (j.status === 'failed' || j.status === 'canceled')
+      ? `<button type="button" class="icon-btn job-retry" data-job-retry="${esc(j.id)}" aria-label="Ponów pobieranie" title="Ponów pobieranie">${icon('i-refresh')}</button>` : '';
     const err = j.error ? `<div class="job-error">${icon('i-alert')}<span></span></div>` : '';
     const kindCls = j.status === 'failed' ? ' job-failed' : '';
     return `<div class="job${kindCls}">${thumb}
@@ -1454,7 +1476,7 @@ function renderJobs() {
         <div class="progress${progressCls}"><div class="progress-bar" style="width:${pct ?? 0}%"></div></div>
         ${err}
       </div>
-      <div class="job-actions">${cancel}</div></div>`;
+      <div class="job-actions">${retry}${cancel}</div></div>`;
   }).join('');
   box.innerHTML = `<div class="jobs-card"><div class="jobs-head">${icon('i-download')} Pobieranie (${jobs.filter((j) => j.status === 'queued' || j.status === 'running').length} aktywne)</div>${rows}</div>`;
   jobs.slice(0, 12).forEach((j, i) => {
@@ -1464,6 +1486,14 @@ function renderJobs() {
     }
   });
   $$('[data-job-cancel]', box).forEach((b) => b.addEventListener('click', () => cancelJob(b.dataset.jobCancel)));
+  $$('[data-job-retry]', box).forEach((b) => b.addEventListener('click', async () => {
+    try {
+      const data = await apiJson(`/api/jobs/${encodeURIComponent(b.dataset.jobRetry)}/retry`, { method: 'POST' });
+      if (data.job) state.seenJobs.set(data.job.id, data.job.status);
+      toast('Ponownie zlecono pobieranie.', 'success');
+      startJobsPolling(true);
+    } catch (e) { toast(`Nie udało się ponowić: ${e.message}`, 'error'); }
+  }));
 }
 
 /* ============================== lightbox ============================= */

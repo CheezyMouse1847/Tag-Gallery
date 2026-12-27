@@ -559,7 +559,59 @@ async fn job_cancel(
 async fn library_list(State(st): State<AppState>) -> Json<Value> {
     let items: Vec<DownloadedItem> = st.store.library();
     let total_bytes: u64 = items.iter().map(|i| i.bytes).sum();
+    let hidden: std::collections::HashSet<String> = st.store.hidden_uids().into_iter().collect();
+    let items: Vec<Value> = items
+        .iter()
+        .map(|it| {
+            let mut v = serde_json::to_value(it).unwrap_or(Value::Null);
+            if let Value::Object(ref mut map) = v {
+                map.insert("hidden".to_string(), Value::Bool(hidden.contains(&it.uid)));
+            }
+            v
+        })
+        .collect();
     Json(json!({ "items": items, "total_bytes": total_bytes }))
+}
+
+#[derive(Debug, Deserialize)]
+struct HiddenBody {
+    #[serde(default = "default_true")]
+    hidden: bool,
+}
+
+/// B19: hide/unhide a library item in the default library view.
+async fn library_hidden(
+    State(st): State<AppState>,
+    Path(uid): Path<String>,
+    payload: Result<Json<HiddenBody>, JsonRejection>,
+) -> Result<Json<Value>, ApiError> {
+    let body = json_body(payload)?;
+    match st.store.set_hidden(&uid, body.hidden) {
+        Ok(true) => Ok(Json(json!({ "ok": true, "hidden": body.hidden }))),
+        Ok(false) => Err(ApiError::not_found("Nie znaleziono elementu w bibliotece.")),
+        Err(e) => {
+            tracing::error!("ustawianie ukrycia {uid}: {e:#}");
+            Err(ApiError::internal("Nie udało się zapisać stanu ukrycia."))
+        }
+    }
+}
+
+/// B10: retry a failed/canceled download job.
+async fn job_retry(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    match st.downloads.retry_failed(&id) {
+        Ok(job) => Ok(Json(json!({ "job": job }))),
+        Err(e) => {
+            let status = if e.contains("Nie znaleziono") {
+                ApiError::not_found(e)
+            } else {
+                ApiError::bad(e)
+            };
+            Err(status)
+        }
+    }
 }
 
 async fn library_delete(
@@ -1152,6 +1204,8 @@ pub fn app(state: AppState) -> Router {
         .route("/api/download/batch", post(download_batch))
         .route("/api/jobs", get(jobs_list))
         .route("/api/jobs/{id}/cancel", post(job_cancel))
+        .route("/api/jobs/{id}/retry", post(job_retry))
+        .route("/api/library/{uid}/hidden", put(library_hidden))
         .route("/api/library", get(library_list))
         .route("/api/library/open", post(library_open))
         .route("/api/library/{uid}", delete(library_delete))

@@ -4,3 +4,6 @@
 .DS_Store
 /scratch
 /screenshots
+
+/ios/.build/
+/ios/*.xcodeproj/

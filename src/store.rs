@@ -28,6 +28,9 @@ struct StateFile {
     favorites: Vec<Post>,
     #[serde(default)]
     library: Vec<DownloadedItem>,
+    /// Uids of library items hidden from the default library view (B19).
+    #[serde(default)]
+    hidden: Vec<String>,
 }
 
 impl StateFile {
@@ -36,6 +39,7 @@ impl StateFile {
             version: STATE_VERSION,
             favorites: Vec::new(),
             library: Vec::new(),
+            hidden: Vec::new(),
         }
     }
 }
@@ -225,6 +229,31 @@ impl Store {
     // -----------------------------------------------------------------------
     // Library
     // -----------------------------------------------------------------------
+
+    /// Uids hidden in the library view.
+    pub fn hidden_uids(&self) -> Vec<String> {
+        self.lock().hidden.clone()
+    }
+
+    pub fn is_hidden(&self, uid: &str) -> bool {
+        self.lock().hidden.iter().any(|u| u == uid)
+    }
+
+    /// Hide/unhide a library item. Returns `false` when the uid is unknown.
+    pub fn set_hidden(&self, uid: &str, hidden: bool) -> Result<bool> {
+        let mut guard = self.lock();
+        if !guard.library.iter().any(|i| i.uid == uid) {
+            return Ok(false);
+        }
+        let mut next = guard.clone();
+        next.hidden.retain(|u| u != uid);
+        if hidden {
+            next.hidden.push(uid.to_string());
+        }
+        self.persist(&next)?;
+        *guard = next;
+        Ok(true)
+    }
 
     /// Downloaded files, newest first.
     pub fn library(&self) -> Vec<DownloadedItem> {

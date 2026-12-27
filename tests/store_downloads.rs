@@ -833,7 +833,12 @@ async fn download_success_persists_job_file_and_library() {
     assert_eq!(item.file_url, post.file_url);
     assert_eq!(item.preview_url.as_deref(), Some(post.preview_url.as_str()));
     assert_eq!(item.rating, Rating::Safe);
-    assert_eq!(item.tags, post.tags);
+    // B14: original tags plus the download-session meta tag (date of download).
+    assert_eq!(item.tags.len(), post.tags.len() + 1);
+    assert_eq!(&item.tags[..post.tags.len()], post.tags.as_slice());
+    let session_tag = &item.tags[post.tags.len()];
+    assert_eq!(session_tag.kind, TagKind::Meta);
+    assert!(session_tag.name.starts_with("session_"), "session tag: {}", session_tag.name);
     assert_eq!(item.md5, post.md5);
     assert!(item.downloaded_at.ends_with('Z'));
     assert!(item.downloaded_at.contains('.'));
@@ -973,6 +978,32 @@ async fn download_http_error_status_fails_with_status_code() {
     assert!(err.contains("404"), "error should mention status: {err}");
     assert!(dir_entries(&cfg.downloads_dir).is_empty());
     assert!(store.library().is_empty());
+}
+
+#[tokio::test]
+async fn retry_failed_job_reenqueues_original_post() {
+    let dir = tempdir().unwrap();
+    let cfg = Config::for_tests(dir.path());
+    let store = Store::shared(&cfg).unwrap();
+    let mgr = DownloadManager::new_for_tests(&cfg, store.clone());
+    let server = TestServer::start().await;
+
+    let mut post = test_post("retry1", server.url("/not-found"));
+    post.file_size = Some(12345);
+    let job = mgr.enqueue(post).unwrap();
+    assert_eq!(job.estimated_bytes, Some(12345));
+    let failed = wait_terminal(&mgr, &job.id).await;
+    assert_eq!(failed.status, JobStatus::Failed);
+
+    // Retry creates a brand-new job (which fails again on the same 404).
+    let retried = mgr.retry_failed(&failed.id).unwrap();
+    assert_ne!(retried.id, failed.id);
+    assert_eq!(retried.uid, failed.uid);
+    let failed2 = wait_terminal(&mgr, &retried.id).await;
+    assert_eq!(failed2.status, JobStatus::Failed);
+
+    // Retrying an active/unknown job is an error, never a panic.
+    assert!(mgr.retry_failed("job_nope").is_err());
 }
 
 #[tokio::test]
