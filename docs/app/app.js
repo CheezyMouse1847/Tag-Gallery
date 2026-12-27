@@ -83,7 +83,7 @@ const state = {
   density: localStorage.getItem('tg_density') || 'md',
   copyFmt: localStorage.getItem('tg_copyfmt') || 'url',
   showHiddenLib: localStorage.getItem('tg_lib_show_hidden') === '1',
-  exp: (() => { try { return { crt: false, museum: false, horror: false, boss: false, fakebuild: false, idle: false, achievements: true, arousalTest: true, ...JSON.parse(localStorage.getItem('tg_exp') || '{}') }; } catch { return { achievements: true, arousalTest: true }; } })(),
+  exp: (() => { try { return { crt: false, museum: false, horror: false, boss: false, fakebuild: false, idle: false, achievements: true, arousalTest: true, arousalJoke: true, ...JSON.parse(localStorage.getItem('tg_exp') || '{}') }; } catch { return { achievements: true, arousalTest: true, arousalJoke: true }; } })(),
   hrBpm: 72,
   // Tryb demo: GitHub Pages (statyczny hosting bez serwera Rust) — całe API
   // jest wtedy obsługiwane lokalnie przez demoResponse() danymi picsum.photos.
@@ -397,7 +397,8 @@ const EXP_DEFS = [
   ['shake', 'Potrząśnij telefonem (TEL4)', 'Wstrząśnięcie telefonem z otwartą wersją web losuje nowe wyniki.'],
   ['qr', 'Skan QR z kamery (TEL7)', 'Paleta komend: skanuje kod QR/matriks (kamera Iriuna) i traktuje tekst jako zapytanie.'],
   ['hrpulse', 'Smartwatch i puls (ELEKTRONIKA)', 'Slideshow zwalnia przy spokojnym pulsie, przyspiesza przy pobudzonym. Puls z suwaka poniżej albo POST /api/settings/hr (np. skrót iOS z Apple Watch).'],
-  ['arousalTest', 'Tryb testowy telefonu (domyślnie wł.)', 'TEST/parodia: przy bezruchu i spokojnym pulsie pokazuje wybrane zdjęcia, przy skoku pulsu usuwa je z widoku. Kamera analizuje tylko ruch obrazu na urządzeniu — nic nie nagrywa ani nie wysyła; to NIE jest detektor ciała.'], // arousalTest default true (ponizej)
+  ['arousalTest', 'Tryb testowy telefonu (domyślnie wł.)', 'TEST/parodia: przy bezruchu i spokojnym pulsie pokazuje wybrane zdjęcia, przy skoku pulsu usuwa je z widoku. Kamera analizuje tylko ruch obrazu na urządzeniu — nic nie nagrywa ani nie wysyła; to NIE jest detektor ciała.'],
+  ['arousalJoke', 'Tryb testowy: żartobliwa symulacja (domyślnie wł.)', 'PARODIA: statusy trybu testowego mówią „mały/duży” jak żart — to dalej tylko bezruch + puls, kamera NIC nie mierzy.'], // arousalJoke default true // arousalTest default true (ponizej)
   ['achievements', 'Odznaki (achievements)', 'Lokalne odznaki za wyszukiwania, pobrania i ulubione.'],
 ];
 const ACHIEVEMENTS = [
@@ -576,7 +577,7 @@ async function startArousalTest() {
         for (const post of arousal.shown) arousal.removed.add(post.uid);
         arousal.shown = [];
         if (grid) grid.innerHTML = '';
-        status(`Puls ${Math.round(bpm)} BPM — usunięto ${n} zdjęć z widoku (nie z dysku).`);
+        status(state.exp.arousalJoke ? `Symulacja „duży” (${Math.round(bpm)} BPM) — wyłączam pokaz, usunięto ${n} zdjęć z widoku.` : `Puls ${Math.round(bpm)} BPM — usunięto ${n} zdjęć z widoku (nie z dysku).`);
         toast('Tryb testowy: zdjęcia usunięte z widoku.', 'info');
       } else {
         status(`Puls ${Math.round(bpm)} BPM — za wysoki, nic nie pokazuję.`);
@@ -586,7 +587,7 @@ async function startArousalTest() {
         arousal.shown = await arousalPickPhotos();
         if (grid) grid.innerHTML = arousal.shown.map((post) => `<img src="${esc(mediaUrl(post.preview_url || post.file_url || ''))}" alt="">`).join('');
       }
-      status(`Spokojnie (${Math.round(bpm)} BPM, bezruch) — wybrane zdjęcia. Ruch = zostają, skok pulsu = znikają.`);
+      status(state.exp.arousalJoke ? `Symulacja „mały” (${Math.round(bpm)} BPM, bezruch) — pokazuję zdjęcia z galerii urządzenia.` : `Spokojnie (${Math.round(bpm)} BPM, bezruch) — wybrane zdjęcia. Ruch = zostają, skok pulsu = znikają.`);
     } else {
       status(`Czekam: puls ${Math.round(bpm)} BPM, ${still ? 'bezruch' : 'ruch'}…`);
     }
