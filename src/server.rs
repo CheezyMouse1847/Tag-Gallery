@@ -271,10 +271,8 @@ fn parse_search_query(params: &HashMap<String, String>) -> Result<SearchRequest,
             .map(|s| s.trim())
             .filter(|s| !s.is_empty())
     };
+    // Missing/empty `q` is browse mode: the newest posts from all sources.
     let q = params.get("q").map(|s| s.trim().to_string()).unwrap_or_default();
-    if q.is_empty() {
-        return Err(ApiError::bad("Brak parametru 'q' — podaj zapytanie."));
-    }
     let mut req = SearchRequest {
         q,
         ..Default::default()
@@ -292,6 +290,9 @@ fn parse_search_query(params: &HashMap<String, String>) -> Result<SearchRequest,
     }
     if let Some(s) = get("sort") {
         req.sort = parse_sort(s).map_err(ApiError::bad)?;
+    }
+    if let Some(s) = get("ai") {
+        req.ai_filter = crate::model::AiFilter::parse(s).map_err(ApiError::bad)?;
     }
     if let Some(s) = get("min_width") {
         req.min_width = Some(parse_u32_param("min_width", s)?);

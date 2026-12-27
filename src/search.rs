@@ -149,9 +149,10 @@ impl SearchEngine {
     pub async fn search(&self, req: &SearchRequest) -> Result<SearchResponse, String> {
         let started = Instant::now();
         let raw = req.q.trim();
-        if raw.is_empty() {
-            return Err("Puste zapytanie — podaj słowa kluczowe lub tagi.".to_string());
-        }
+        // Empty query = browse mode: show the newest posts from all selected
+        // sources (providers are queried with no tags). A non-empty query
+        // that resolves to zero tags (e.g. blocked-only) still returns empty.
+        let browse_all = raw.is_empty();
         let page = req.page.max(1);
         let limit = req.limit.clamp(1, self.max_limit.max(1));
 
@@ -189,13 +190,19 @@ impl SearchEngine {
             resp.took_ms = started_ms;
             return Ok(resp);
         }
-        if view.tags.is_empty() {
+        if view.tags.is_empty() && !browse_all {
             view.notes.push(
                 "Zapytanie nie zawiera żadnych tagów do wyszukania — brak wyników.".to_string(),
             );
             let mut resp = empty_response(view);
             resp.took_ms = started_ms;
             return Ok(resp);
+        }
+        if browse_all {
+            view.notes.push(
+                "Puste zapytanie — pokazano najnowsze posty ze wszystkich źródeł (bez tagów)."
+                    .to_string(),
+            );
         }
 
         // ---- 2. Select providers --------------------------------------------
@@ -368,6 +375,19 @@ impl SearchEngine {
     fn post_passes(&self, p: &Post, allowed: &[Rating], req: &SearchRequest, excludes: &[String]) -> bool {
         if p.rating == Rating::Unknown || !allowed.contains(&p.rating) {
             return false;
+        }
+        match req.ai_filter {
+            crate::model::AiFilter::NoAi => {
+                if crate::model::is_ai_generated(p) {
+                    return false;
+                }
+            }
+            crate::model::AiFilter::OnlyAi => {
+                if !crate::model::is_ai_generated(p) {
+                    return false;
+                }
+            }
+            crate::model::AiFilter::All => {}
         }
         if !req.media.allows(p.media_type) {
             return false;
@@ -707,9 +727,41 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn empty_query_is_rejected() {
+    async fn empty_query_browses_all_sources() {
+        // Empty query is accepted (browse mode); with no providers configured
+        // the response is empty but carries both notes and is not an error.
         let e = engine();
-        assert!(e.search(&SearchRequest::default()).await.is_err());
+        let resp = e
+            .search(&SearchRequest::default())
+            .await
+            .expect("empty query = browse all, not an error");
+        assert!(resp.items.is_empty());
+        assert!(resp
+            .query
+            .notes
+            .iter()
+            .any(|n| n.contains("Puste zapytanie")));
+    }
+
+    #[test]
+    fn ai_filter_matches_generated_tags() {
+        use crate::model::{is_ai_generated, AiFilter};
+        let ai = post("danbooru", "1", Rating::Safe, MediaType::Image, 1, 1, &["1girl", "ai_generated"]);
+        let mj = post("e621", "2", Rating::Safe, MediaType::Image, 1, 1, &["midjourney"]);
+        let human = post("e621", "3", Rating::Safe, MediaType::Image, 1, 1, &["1girl", "red_hair"]);
+        assert!(is_ai_generated(&ai) && is_ai_generated(&mj));
+        assert!(!is_ai_generated(&human));
+
+        let e = engine();
+        let allowed = [Rating::Safe];
+        let mut req = SearchRequest::default();
+        assert!(e.post_passes(&ai, &allowed, &req, &[]));
+        req.ai_filter = AiFilter::NoAi;
+        assert!(!e.post_passes(&ai, &allowed, &req, &[]));
+        assert!(e.post_passes(&human, &allowed, &req, &[]));
+        req.ai_filter = AiFilter::OnlyAi;
+        assert!(e.post_passes(&ai, &allowed, &req, &[]));
+        assert!(!e.post_passes(&human, &allowed, &req, &[]));
     }
 
     #[tokio::test]

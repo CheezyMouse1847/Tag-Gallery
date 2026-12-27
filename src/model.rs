@@ -303,6 +303,72 @@ fn default_true() -> bool {
     true
 }
 
+/// AI-content filter for search results (tag-based heuristic, see
+/// [`is_ai_generated`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AiFilter {
+    /// Keep everything (default).
+    #[default]
+    All,
+    /// Drop posts tagged as AI-generated.
+    NoAi,
+    /// Keep only posts tagged as AI-generated.
+    OnlyAi,
+}
+
+impl AiFilter {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            AiFilter::All => "all",
+            AiFilter::NoAi => "noai",
+            AiFilter::OnlyAi => "onlyai",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Result<Self, String> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "all" | "" => Ok(AiFilter::All),
+            "noai" | "no_ai" | "hide_ai" | "bezai" => Ok(AiFilter::NoAi),
+            "onlyai" | "only_ai" | "ai_only" | "tylkoai" => Ok(AiFilter::OnlyAi),
+            _ => Err(format!(
+                "Nieprawidłowy filtr AI: '{raw}' (dozwolone: all, noai, onlyai)."
+            )),
+        }
+    }
+}
+
+/// Tag set (normalised: lowercase, spaces/hyphens → underscores) that marks
+/// a post as AI-generated on the source boorus.
+pub const AI_GENERATED_TAGS: &[&str] = &[
+    "ai_generated",
+    "ai_generated_art",
+    "ai_generated_artwork",
+    "ai_generated_image",
+    "ai_generated_content",
+    "ai_art",
+    "ai_created",
+    "generated_by_ai",
+    "midjourney",
+    "stable_diffusion",
+    "stablediffusion",
+    "novelai",
+    "novel_ai",
+    "dalle",
+    "dalle_2",
+    "dalle_3",
+];
+
+/// Heuristic: a post counts as AI-generated when any of its tags is in
+/// [`AI_GENERATED_TAGS`]. This is a tag filter, not image analysis — posts
+/// AI-generated but untagged by their source will not match.
+pub fn is_ai_generated(post: &Post) -> bool {
+    post.tag_names().any(|t| {
+        let n = t.trim().to_ascii_lowercase().replace([' ', '-'], "_");
+        AI_GENERATED_TAGS.contains(&n.as_str())
+    })
+}
+
 /// Fully typed search request used by the search engine, CLI and MCP.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SearchRequest {
@@ -342,6 +408,9 @@ pub struct SearchRequest {
     /// When true (default) free-form words are translated/expanded to canonical booru tags.
     #[serde(default = "default_true")]
     pub smart: bool,
+    /// AI-content filter: all (default) / noai (hide AI-tagged) / onlyai.
+    #[serde(default, rename = "ai")]
+    pub ai_filter: AiFilter,
 }
 
 impl Default for SearchRequest {
@@ -362,6 +431,7 @@ impl Default for SearchRequest {
             page: 1,
             limit: default_limit(),
             smart: true,
+            ai_filter: AiFilter::All,
         }
     }
 }

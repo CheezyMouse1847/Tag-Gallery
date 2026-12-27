@@ -49,11 +49,13 @@ const DEFAULT_FILTERS = () => ({
   sources: [],
   smart: true,
   hideDupes: false,
+  ai: 'all',
 });
 
 const state = {
   route: 'search',
   query: '',
+  browseAll: false,
   page: 1,
   limit: 40,
   posts: [],
@@ -99,6 +101,9 @@ let libSearchTimer = null;
 const MEDIA_LABELS = { all: 'Wszystkie', image: 'Obrazy', gif: 'GIF', video: 'Wideo', animated: 'Animowane' };
 const SORT_LABELS = { relevance: 'Trafność', newest: 'Najnowsze', score: 'Najwyższa ocena', random: 'Losowo' };
 const RATING_LABELS = { safe: 'Bezpieczne', questionable: 'Dyskusyjne', explicit: 'Explicit' };
+const AI_LABELS = { all: 'Wszystkie', noai: 'Bez AI', onlyai: 'Tylko AI' };
+// Zgodne z allowlistą tagów AI po stronie serwera (src/model.rs: AI_GENERATED_TAGS).
+const AI_GENERATED_TAGS = new Set(['ai_generated', 'ai_generated_art', 'ai_generated_artwork', 'ai_generated_image', 'ai_generated_content', 'ai_art', 'ai_created', 'generated_by_ai', 'midjourney', 'stable_diffusion', 'stablediffusion', 'novelai', 'novel_ai', 'dalle', 'dalle_2', 'dalle_3']);
 
 /* ============================ API layer ============================== */
 
@@ -291,7 +296,7 @@ async function handleRoute() {
   if (state.route === 'library') await loadLibrary();
   else if (state.route === 'favorites') await loadFavorites();
   else if (state.route === 'settings') await loadSettings();
-  else if (state.posts.length === 0 && state.query) await performSearch(false);
+  else if (state.posts.length === 0 && (state.query || state.browseAll)) await performSearch(false);
   else if (state.posts.length === 0) renderEmptySearch(true);
   updateBadges();
 }
@@ -338,7 +343,7 @@ function renderSidebarSources() {
       state.filters.sources = [...sel];
       updateFilterUI();
       renderSidebarSources();
-      if (state.query) { state.page = 1; performSearch(false); }
+      if (state.query || state.browseAll) { state.page = 1; performSearch(false); }
     }));
 }
 
@@ -354,6 +359,15 @@ function sourceLabel(id) {
 // wyszukiwaniach, które dodatkowo wymuszają rating=safe po stronie serwera).
 function incognitoVisible(item) {
   return !state.incognito || !item || item.rating === 'safe';
+}
+
+// Filtr AI po stronie klienta dla Biblioteki/Ulubionych (wyszukiwanie
+// filtruje serwer przez parametr `ai`).
+function aiVisible(item) {
+  const f = state.filters.ai;
+  if (!f || f === 'all' || !item) return true;
+  const gen = (item.tags || []).some((t) => AI_GENERATED_TAGS.has(String(t.name || '').trim().toLowerCase().replace(/[ -]/g, '_')));
+  return f === 'onlyai' ? gen : !gen;
 }
 
 function updateBadges() {
@@ -445,6 +459,7 @@ function setupSearch() {
     clearBtn.hidden = true;
     hideSuggest();
     state.query = '';
+    state.browseAll = false;
     state.posts = [];
     renderEmptySearch(true);
     input.focus();
@@ -456,6 +471,7 @@ function submitQuery(q) {
   const input = $('#search-input');
   if (input) { input.value = query; const c = $('#search-clear'); if (c) c.hidden = !query; }
   state.query = query;
+  state.browseAll = !query;
   state.page = 1;
   state.selecting = false;
   state.selected.clear();
@@ -550,6 +566,7 @@ function searchParams() {
   if (f.sources.length) p.set('sources', f.sources.join(','));
   if (f.ratings.length && f.ratings.length < 3) p.set('rating', f.ratings.join(','));
   if (state.incognito) p.set('rating', 'safe');
+  if (f.ai && f.ai !== 'all') p.set('ai', f.ai);
   if (f.media !== 'all') p.set('media', f.media);
   if (f.minWidth > 0) p.set('min_width', f.minWidth);
   if (f.minHeight > 0) p.set('min_height', f.minHeight);
@@ -568,8 +585,7 @@ function searchParams() {
 async function performSearch(append) {
   const box = $('#search-results');
   if (!box) return;
-  if (!state.query) { renderEmptySearch(true); return; }
-  if (!append) box.innerHTML = `<div class="results-loading" style="margin-top:22px">${'<span class="spinner"></span>'} Szukanie „${esc(state.query)}”…</div>`;
+  if (!append) box.innerHTML = `<div class="results-loading" style="margin-top:22px">${'<span class="spinner"></span>'} ${state.query ? `Szukanie „${esc(state.query)}”…` : 'Wczytywanie najnowszych ze wszystkich źródeł…'}</div>`;
   try {
     const data = await apiJson(`/api/search?${searchParams()}`);
     let items = data.items || [];
@@ -658,7 +674,7 @@ function renderSearchResults() {
   if (total === 0) {
     body = (state.lastErrors || []).length && !(q.tags || []).length
       ? stateBox('i-alert', 'Żadne źródło nie odpowiedziało', 'Sprawdź klucze API w ustawieniach albo spróbuj ponownie za chwilę.', [{ label: 'Otwórz ustawienia', primary: true, onclick: 'goto-settings' }])
-      : stateBox('i-search', 'Brak wyników', `Nic nie pasuje do zapytania „${state.query}”. Spróbuj innych słów albo poluzuj filtry.`, [{ label: 'Wyczyść filtry', onclick: 'clear-filters' }]);
+      : stateBox('i-search', 'Brak wyników', state.query ? `Nic nie pasuje do zapytania „${state.query}”. Spróbuj innych słów albo poluzuj filtry.` : 'Żadne źródło nie zwróciło najnowszych postów. Poluzuj filtry albo spróbuj ponownie.', [{ label: 'Wyczyść filtry', onclick: 'clear-filters' }]);
   } else {
     body = `<div class="grid-wrap">${renderGroups(state.posts, (p, idx) => tileHtml(p, idx, 'search'))}</div>
       ${state.hasMore ? `<div style="text-align:center;margin:20px 0 6px"><button type="button" class="btn btn-soft" id="load-more">${icon('i-refresh')} Pokaż więcej wyników</button></div>` : ''}`;
@@ -1020,7 +1036,7 @@ function renderFavorites() {
         p.uid.toLowerCase().includes(fq) ||
         (p.source_label || p.source || '').toLowerCase().includes(fq) ||
         (p.tags || []).some((t) => t.name.toLowerCase().includes(fq)))
-    : [...state.favoritesList]).filter(incognitoVisible);
+    : [...state.favoritesList]).filter(incognitoVisible).filter(aiVisible);
   const sum = $('#favorites-summary');
   if (sum) sum.textContent = state.favoritesList.length
     ? `${state.favoritesView.length} / ${state.favoritesList.length} ulubionych postów`
@@ -1046,7 +1062,7 @@ function normalizeLibrary(list, idx) {
 
 function libraryViewItems() {
   const ql = (state.libQuery || '').toLowerCase();
-  let items = state.library.filter((it) => incognitoVisible(it) && (
+  let items = state.library.filter((it) => incognitoVisible(it) && aiVisible(it) && (
     !ql ||
     (it.filename || '').toLowerCase().includes(ql) ||
     (it.source_label || it.source || '').toLowerCase().includes(ql) ||
@@ -1462,6 +1478,7 @@ function activeFilterCount(f) {
   if (f.minScore !== 0) n++;
   if (f.sources.length) n++;
   if (!f.smart) n++;
+  if (f.ai && f.ai !== 'all') n++;
   return n;
 }
 
@@ -1486,6 +1503,7 @@ function updateFilterUI() {
   if (f.minScore !== 0) chips.push(`wynik ≥ ${f.minScore}`);
   if (f.sources.length) chips.push(f.sources.map(sourceLabel).join(', '));
   if (!f.smart) chips.push('bez tłumaczenia');
+  if (f.ai && f.ai !== 'all') chips.push(AI_LABELS[f.ai] || f.ai);
   box.innerHTML = chips.map((c) => `<span class="filter-tag"></span>`).join('');
   $$('.filter-tag', box).forEach((el, i) => { el.textContent = chips[i]; });
 }
@@ -1509,7 +1527,9 @@ function setupFiltersShell() {
     layer.hidden = true;
     updateFilterUI();
     renderSidebarSources();
-    if (state.query) { state.page = 1; performSearch(false); }
+    if (state.query || state.browseAll) { state.page = 1; performSearch(false); }
+    else if (state.route === 'library') renderLibraryGrid();
+    else if (state.route === 'favorites') renderFavorites();
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && layer && !layer.hidden) layer.hidden = true;
@@ -1547,6 +1567,11 @@ function renderFilterBody() {
       <div class="filter-title">${icon('i-shield')} Ocena treści</div>
       <div class="filter-card"><div class="checks-row">${ratingChecks}</div></div>
       <p class="filter-hint">Wyniki o nieznanej ocenie są zawsze odrzucane.</p>
+    </div>
+    <div class="filter-section">
+      <div class="filter-title">${icon('i-sparkles')} Treści AI</div>
+      <div class="filter-card">${segHtml('ai', Object.entries(AI_LABELS), f.ai || 'all')}</div>
+      <p class="filter-hint">Rozpoznawane po tagach źródeł (<code>ai_generated</code>, <code>midjourney</code>, <code>stable_diffusion</code> itd.) — to filtr po tagach, nie analiza obrazu. Nietagowane treści AI mogą przejść.</p>
     </div>
     <div class="filter-section">
       <div class="filter-title">${icon('i-refresh')} Sortowanie</div>
@@ -1852,7 +1877,7 @@ function setupTokenModal() {
     if (state.route === 'library') loadLibrary();
     else if (state.route === 'favorites') loadFavorites();
     else if (state.route === 'settings') loadSettings();
-    else if (state.query) performSearch(false);
+    else if (state.query || state.browseAll) performSearch(false);
   });
   $('#token-backdrop')?.addEventListener('click', () => {
     // Keep the modal open: without a valid token the API is unusable.
@@ -1915,7 +1940,7 @@ function applyIncognito(on, rerun = true) {
   updateFilterUI();
   updateBadges();
   if (on) closeLightbox();
-  if (rerun && state.route === 'search' && state.query) { state.page = 1; performSearch(false); }
+  if (rerun && state.route === 'search' && (state.query || state.browseAll)) { state.page = 1; performSearch(false); }
   else if (rerun && state.route === 'library') renderLibraryGrid();
   else if (rerun && state.route === 'favorites') renderFavorites();
   if (on) toast('Tryb incognito: tylko treści safe, bez zapisywania historii.', 'info');

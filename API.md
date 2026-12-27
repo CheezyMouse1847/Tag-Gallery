@@ -138,11 +138,11 @@ Same `SourceInfo` objects as `sources` in `/api/settings`. Never contains secret
 
 #### `GET /api/search`
 
-Query parameters (all optional except `q`):
+Query parameters (all optional):
 
 | Param | Type | Default | Notes |
 |---|---|---|---|
-| `q` | string | – | free text / tags. Empty → 400. Use `-tag` to exclude, `"multi word"` is handled by the translator. |
+| `q` | string | – | free text / tags. Empty/missing → browse mode: newest posts from all selected sources (no tags). Use `-tag` to exclude, `"multi word"` is handled by the translator. |
 | `sources` | csv | all | provider ids, e.g. `e621,danbooru` |
 | `rating` | csv | all | any of `safe,questionable,explicit`. `unknown` results are always dropped. |
 | `media` | enum | `all` | `all`,`image`,`gif`,`video`,`animated` (animated = gif+video) |
@@ -153,6 +153,7 @@ Query parameters (all optional except `q`):
 | `page` | u32 ≥ 1 | 1 | page per source |
 | `limit` | u32 1..100 | 40 | items requested **per source** |
 | `smart` | `0`/`1` | 1 | translate free-form words to canonical tags |
+| `ai` | enum | `all` | `all`, `noai` (hide AI-tagged posts), `onlyai` (only AI-tagged). Tag-based heuristic (`ai_generated`, `midjourney`, `stable_diffusion`, …), not image analysis. |
 
 Returns `200 SearchResponse`. Invalid values → `400 {"error": "..."}`.
 If a source fails (auth, timeout, rate limit), the response is still `200` with that
@@ -161,7 +162,7 @@ fails, still `200` (items empty, errors filled) so the UI can show per-source di
 
 `POST /api/search` accepts a JSON body matching the Rust `SearchRequest`:
 `{q, sources:[], ratings:[], media:"all", min_width, min_height, max_width, max_height,
-min_duration_ms, max_duration_ms, min_score, sort, page, limit, smart}` (durations in
+min_duration_ms, max_duration_ms, min_score, sort, page, limit, smart, ai:"all"}` (durations in
 **milliseconds** here) and returns the same `SearchResponse`.
 
 #### `GET /api/tags/suggest?q=<text>&limit=10`

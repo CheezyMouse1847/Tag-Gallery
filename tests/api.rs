@@ -244,8 +244,7 @@ async fn search_get_rejects_invalid_parameters() {
     let dir = tempfile::tempdir().unwrap();
     let state = test_state(dir.path());
     let bad_uris = [
-        "/api/search",
-        "/api/search?q=",
+        "/api/search?q=1girl&ai=weird",
         "/api/search?q=1girl&limit=0",
         "/api/search?q=1girl&limit=101",
         "/api/search?q=1girl&limit=abc",
@@ -272,10 +271,15 @@ async fn search_post_validation_and_blocked_queries_need_no_network() {
     let dir = tempfile::tempdir().unwrap();
     let state = test_state(dir.path());
 
-    // Empty q → 400.
-    let (status, _, body) = send_json(&state, json_req(Method::POST, "/api/search", &json!({"q": "   "}))).await;
+    // Empty q is browse mode (not an error): with an unknown source it still
+    // reaches source validation → 400 "Nieznane źródła", never a q error.
+    let (status, _, body) = send_json(
+        &state,
+        json_req(Method::POST, "/api/search", &json!({"q": "   ", "sources": ["nope"]})),
+    )
+    .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert!(body["error"].is_string());
+    assert!(body["error"].as_str().unwrap().contains("Nieznane"));
 
     // Broken JSON → 400 with JSON error body.
     let broken = Request::builder()

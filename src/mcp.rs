@@ -120,6 +120,7 @@ fn tool_definitions() -> Value {
                     "page": {"type": "integer", "minimum": 1, "description": "1-based page per source (default 1)."},
                     "limit": {"type": "integer", "minimum": 1, "maximum": 40, "description": "Number of items requested per source (default 6, max 40)."},
                     "smart": {"type": "boolean", "description": "Translate natural-language keywords to tags (default true). Set false to pass raw booru syntax."},
+                    "ai": {"type": "string", "enum": ["all", "noai", "onlyai"], "description": "AI-content tag filter: all (default), noai = hide AI-tagged posts, onlyai = only AI-tagged posts. Empty query browses newest posts from all sources."},
                     "full": {"type": "boolean", "description": "If false (default), tag lists are truncated to 15 tags per post to keep the response compact (all other fields and URLs stay intact)."}
                 },
                 "required": ["q"]
@@ -300,6 +301,9 @@ async fn tool_search(state: &AppState, args: &Value) -> Result<Value, String> {
     }
     req.limit = arg_u64(args, "limit").unwrap_or(6).clamp(1, 40) as u32;
     req.smart = arg_bool(args, "smart").unwrap_or(true);
+    if let Some(a) = arg_str(args, "ai") {
+        req.ai_filter = crate::model::AiFilter::parse(a)?;
+    }
     if let (Some(a), Some(b)) = (req.min_width, req.max_width) {
         if a > b {
             return Err("min_width nie może być większe niż max_width.".to_string());

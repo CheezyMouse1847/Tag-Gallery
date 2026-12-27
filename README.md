@@ -211,7 +211,7 @@ Narzędzia MCP:
 
 | Narzędzie | Opis |
 |---|---|
-| `search_gallery` | Wyszukiwanie w wielu źródłach. Argumenty: `q` (wymagane), `sources`, `rating`, `media`, `min_width`, `min_height`, `max_width`, `max_height`, `min_duration` (s), `max_duration` (s), `min_score`, `sort`, `page`, `limit` (domyślnie 6), `smart`, `full`. Domyślnie skraca listy tagów do 15 (gdy lista jest dłuższa, dodaje pole `tags_total`), żeby odpowiedź była zwięzła; `full: true` zwraca wszystkie. |
+| `search_gallery` | Wyszukiwanie w wielu źródłach. Argumenty: `q` (puste = najnowsze ze wszystkich źródeł), `sources`, `rating`, `media`, `min_width`, `min_height`, `max_width`, `max_height`, `min_duration` (s), `max_duration` (s), `min_score`, `sort`, `page`, `limit` (domyślnie 6), `smart`, `ai` (`all`/`noai`/`onlyai`), `full`. Domyślnie skraca listy tagów do 15 (gdy lista jest dłuższa, dodaje pole `tags_total`), żeby odpowiedź była zwięzła; `full: true` zwraca wszystkie. |
 | `resolve_tags` | Tłumaczenie zapytania na tagi bez wyszukiwania (`query`, `smart`). |
 | `suggest_tags` | Podpowiedzi tagów z baz źródeł (`query`, `limit`). |
 | `download_post` | Pobiera plik posta (pełny obiekt `Post` z wyników). `wait: true` (domyślnie) czeka do 120 s i zwraca job; gdy pobranie się uda, także element biblioteki z `local_url`. |
@@ -454,6 +454,8 @@ Filtry działają lokalnie na wynikach ze wszystkich źródeł (po pobraniu stro
 - **Rozdzielczość**: `min_width`, `min_height`, `max_width`, `max_height`.
 - **Długość** (`min_duration`, `max_duration`, w sekundach): dotyczy tylko plików, dla których źródło podało długość (wideo/GIF).
 - **Score**: `min_score`.
+- **Treści AI** (`ai`): `all`, `noai` (ukrywa posty otagowane jako AI), `onlyai` (tylko AI). Rozpoznawanie po tagach źródeł (`ai_generated`, `ai_generated_artwork`, `midjourney`, `stable_diffusion`, `novelai`, `dalle` itd.) — to filtr tagowy, nie analiza obrazu; nietagowane treści AI mogą przejść.
+- **Puste zapytanie**: kliknięcie *Szukaj* przy pustym polu pokazuje najnowsze posty ze wszystkich źródeł (bez tagów; filtry nadal działają).
 - **Wykluczenia**: `-tag` w zapytaniu (np. `1girl -3d`).
 
 Sortowanie: `relevance` (przeplot wyników ze źródeł — sprawiedliwie), `newest` (po dacie utworzenia), `score` (malejąco), `random`.

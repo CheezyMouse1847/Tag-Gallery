@@ -136,6 +136,9 @@ struct SearchArgs {
     /// Wyłącz tłumaczenie słów na tagi (surowa składnia booru)
     #[arg(long)]
     no_smart: bool,
+    /// Filtr treści AI po tagach: all, noai (ukryj AI), onlyai (tylko AI)
+    #[arg(long, value_name = "MODE")]
+    ai: Option<String>,
     /// Wypisz pełny JSON (SearchResponse)
     #[arg(long)]
     json: bool,
@@ -734,6 +737,9 @@ fn build_search_request(args: &SearchArgs) -> Result<SearchRequest> {
         req.limit = l;
     }
     req.smart = !args.no_smart;
+    if let Some(a) = &args.ai {
+        req.ai_filter = tag_gallery::model::AiFilter::parse(a).map_err(|e| anyhow!(e))?;
+    }
 
     if let (Some(a), Some(b)) = (req.min_width, req.max_width) {
         if a > b {
