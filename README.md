@@ -5,7 +5,7 @@
 Wpisujesz słowa kluczowe po polsku lub angielsku (np. `czerwone włosy anime girl -3d`), a Tag Gallery:
 
 1. **tłumaczy zapytanie na tagi booru** (słownik PL/EN + synonimy + aliasy + podpowiedzi z baz tagów źródeł),
-2. **wyszukuje równolegle** w wielu źródłach: Rule34.xxx, Gelbooru, e621, Danbooru, Safebooru, Konachan, Yandere,
+2. **wyszukuje równolegle** w wielu źródłach: Rule34.xxx, Gelbooru, e621, Danbooru, Safebooru, Konachan, Yandere, Reddit, Pornhub,
 3. **scala i filtruje wyniki** (ocena, typ mediów, rozdzielczość, długość wideo, minimalny score, wykluczenia `-tag`),
 4. **pokazuje je w galerii** z siatką zdjęć, lightboxem, ulubionymi, biblioteką pobranych plików i ustawieniami źródeł,
 5. **pobiera zdjęcia i filmy** (z nazwami, progresem, anulowaniem, limitem rozmiaru i listą dozwolonych hostów),
@@ -99,6 +99,42 @@ Odinstalowanie: usuń `~/.local/bin/tag-gallery`, wpis `.desktop` oraz — jeśl
 | Safebooru | `safebooru` | brak | Tylko treści SFW (`safe`). |
 | Konachan | `konachan` | brak | Anime wallpapers. |
 | Yandere | `yandere` | brak | Anime images. |
+| Reddit | `reddit` | opcjonalny: Client ID + Client Secret (OAuth) | Bez klucza działa z publicznych endpointów, ale Reddit częściej je ogranicza/blokuje. **Tylko NSFW**: post przechodzi, gdy sam ma `over_18`, albo gdy jego subreddit zostanie sklasyfikowany jako NSFW (ponad połowa postów z tego subreddita w bieżących wynikach ma `over_18`; posty z takich subredditów dostają meta-tag `nsfw_subreddit`). |
+| Pornhub | `pornhub` | brak | Nieoficjalne źródło wideo (scraping) — wolniejsze, czasem blokowane przez serwis. |
+
+### Skąd wziąć klucze — krok po kroku
+
+**Rule34.xxx (wymagany)**
+1. Załóż darmowe konto na https://rule34.xxx (link *Sign Up*).
+2. Zaloguj się i otwórz stronę konta/profile — tam wygeneruj **API Key** (sekcja/API na stronie profilu).
+3. `user_id` to numeryczne ID Twojego konta (widoczne na stronie profilu).
+4. Wpisz oba w *Ustawienia → Rule34* albo w `config.toml`:
+   ```toml
+   [sources.rule34]
+   user_id = "123456"
+   api_key = "twoj_klucz"
+   ```
+
+**Gelbooru (wymagany)**
+1. Załóż darmowe konto na https://gelbooru.com.
+2. Po zalogowaniu otwórz *My Account → Options* (API Access): znajdziesz tam **User ID** oraz **API Key**.
+3. Wpisz je jak wyżej (`[sources.gelbooru]`).
+
+**e621 (opcjonalny — większe limity)**
+1. Konto na https://e621.net, potem *Settings → API Keys* — wygeneruj klucz dla swojego loginu.
+2. W Tag Gallery podaj `login` (nazwę użytkownika) + `api_key`.
+
+**Danbooru (opcjonalny — więcej niż 2 tagi w zapytaniu)**
+1. Konto na https://danbooru.donmai.us, potem *Settings → API Keys* — wygeneruj klucz.
+2. W Tag Gallery podaj `login` + `api_key`.
+
+**Reddit (opcjonalny — stabilniejsze wyszukiwanie)**
+1. Zaloguj się na https://www.reddit.com i otwórz https://www.reddit.com/prefs/apps.
+2. *Create App* → typ **script** (nazwa dowolna, redirect uri może być `http://localhost`).
+3. Z karty aplikacji skopiuj **client id** (pod nazwą) i **client secret**.
+4. W Tag Gallery podaj je jako *Client ID* / *Client Secret* (w `config.toml`: `[sources.reddit] user_id = "<client id>"`, `api_key = "<client secret>"`).
+
+**Safebooru / Konachan / Yandere / Pornhub** — bez kluczy, działają od razu.
 
 Klucze możesz podać na 3 sposoby (w kolejności pierwszeństwa: CLI/zmienne środowiskowe → plik):
 
@@ -311,6 +347,8 @@ Pełny kontrakt (typy, kody błędów, przykłady) znajduje się w [`API.md`](AP
 | `PUT /api/favorites/:uid` | Dodaje/aktualizuje ulubiony `Post` (uid w ścieżce musi zgadzać się z ciałem). |
 | `DELETE /api/favorites/:uid` | Usuwa z ulubionych (idempotentne). |
 | `GET /api/settings` | Wersja, limity, katalog pobierania, źródła. |
+| `GET /api/stats` | Liczniki lokalne (ulubione, biblioteka, joby, bloker). |
+| `GET /api/proxy/media?url=` | Proxy mediów z wbudowanym blokerem trackerów (tylko dozwolone CDN-y booru). |
 | `PUT /api/sources/:id/credentials` | `{"user_id":"...","api_key":"...","enabled":true}` — zapis, hot-reload, bez zwracania sekretów. |
 
 Przykłady:
@@ -492,7 +530,7 @@ Testy integracyjne nie wymagają internetu (używają lokalnych fixture'ów i se
 
 ## Zastrzeżenia prawne
 
-- Tag Gallery to **lokalny klient** do publicznych interfejsów API serwisów trzecich (Rule34.xxx, Gelbooru, e621, Danbooru, Safebooru, Konachan, Yandere). Nie hostuje, nie tworzy i nie rozpowszechnia żadnych treści — jedynie wyświetla i pobiera to, co udostępniają te serwisy.
+- Tag Gallery to **lokalny klient** do publicznych interfejsów API serwisów trzecich (Rule34.xxx, Gelbooru, e621, Danbooru, Safebooru, Konachan, Yandere, Reddit, Pornhub). Nie hostuje, nie tworzy i nie rozpowszechnia żadnych treści — jedynie wyświetla i pobiera to, co udostępniają te serwisy.
 - Korzystając z aplikacji, akceptujesz regulaminy tych serwisów oraz zobowiązujesz się przestrzegać prawa swojej jurysdykcji. Treści mogą być przeznaczone tylko dla osób dorosłych (18+).
 - Twórcy aplikacji nie ponoszą odpowiedzialności za treści dostępne w zewnętrznych serwisach ani za sposób ich wykorzystania.
 - Aplikacja zawiera wbudowany filtr blokujący tagi związane z wykorzystywaniem osób nieletnich, ale **nie gwarantuje** kompletności klasyfikacji — w razie wątpliwości zgłoś treść do źródła.

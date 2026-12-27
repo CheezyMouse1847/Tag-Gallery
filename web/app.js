@@ -17,6 +17,10 @@ const fmtBytes = (n) => {
   while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
   return `${v >= 100 ? Math.round(v) : v.toFixed(1)} ${u[i]}`;
 };
+function loadSeenIds() {
+  try { return new Set(JSON.parse(localStorage.getItem('tg_seen') || '[]').filter((x) => typeof x === 'string')); }
+  catch { return new Set(); }
+}
 const fmtDuration = (ms) => {
   if (ms == null || !Number.isFinite(ms) || ms <= 0) return null;
   const s = Math.round(ms / 1000);
@@ -44,6 +48,7 @@ const DEFAULT_FILTERS = () => ({
   minDuration: 0, maxDuration: 0, minScore: 0,
   sources: [],
   smart: true,
+  hideDupes: false,
 });
 
 const state = {
@@ -72,7 +77,24 @@ const state = {
   suggestItems: [],
   suggestIndex: -1,
   tokenBusy: false,
+  density: localStorage.getItem('tg_density') || 'md',
+  viewMode: localStorage.getItem('tg_view') || 'grid',
+  seenIds: loadSeenIds(),
+  hideDupesNoteShown: false,
+  incognito: localStorage.getItem('tg_incognito') === '1',
+  ratingsBackup: null,
+  proxyOn: localStorage.getItem('tg_proxy') !== '0',
+  lbSlideshow: null,
+  favoritesView: null,
+  libraryView: null,
+  libQuery: '',
+  libSort: 'newest',
+  favQuery: '',
+  palIndex: 0,
 };
+let resolveTimer = null;
+let resolveAbort = null;
+let libSearchTimer = null;
 
 const MEDIA_LABELS = { all: 'Wszystkie', image: 'Obrazy', gif: 'GIF', video: 'Wideo', animated: 'Animowane' };
 const SORT_LABELS = { relevance: 'Trafność', newest: 'Najnowsze', score: 'Najwyższa ocena', random: 'Losowo' };
@@ -106,6 +128,44 @@ async function blobUrl(filename) {
   const url = URL.createObjectURL(await res.blob());
   state.blobCache.set(filename, url);
   return url;
+}
+
+function mediaUrl(url) {
+  if (!url || typeof url !== 'string') return url || '';
+  if (!state.proxyOn || state.token) return url;
+  if (!/^https?:\/\//i.test(url)) return url;
+  return `/api/proxy/media?url=${encodeURIComponent(url)}`;
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('Skopiowano do schowka.', 'success');
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); toast('Skopiowano do schowka.', 'success'); }
+    catch { toast('Nie udało się skopiować (brak uprawnień).', 'error'); }
+    ta.remove();
+  }
+}
+
+function exportJson(filename, data) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+function markSeen(uid) {
+  if (!uid || state.incognito || state.seenIds.has(uid)) return;
+  state.seenIds.add(uid);
+  if (state.seenIds.size > 3000) state.seenIds.delete(state.seenIds.values().next().value);
+  try { localStorage.setItem('tg_seen', JSON.stringify([...state.seenIds])); } catch {}
 }
 
 function revokeBlobs() {
@@ -156,6 +216,12 @@ async function init() {
   setupConfirm();
   setupLightboxShell();
   setupLibraryRefresh();
+  setupToolbar();
+  setupShortcuts();
+  setupFavoritesTools();
+  setupLibraryTools();
+  loadPersistedFilters();
+  if (state.incognito) applyIncognito(true, false);
 
   let health = null;
   try {
@@ -214,6 +280,13 @@ async function handleRoute() {
   const mt = $('#mobile-title');
   if (mt) mt.textContent = titles[state.route];
 
+  const hashParams = new URLSearchParams((window.location.hash.split('?')[1] || ''));
+  const hashQ = hashParams.get('q');
+  if (state.route === 'search' && hashQ && hashQ !== state.query) {
+    state.query = hashQ;
+    const inp = $('#search-input');
+    if (inp) { inp.value = hashQ; const c = $('#search-clear'); if (c) c.hidden = false; }
+  }
   closeLightbox();
   if (state.route === 'library') await loadLibrary();
   else if (state.route === 'favorites') await loadFavorites();
@@ -276,12 +349,21 @@ function sourceLabel(id) {
 
 /* =============================== badges ============================== */
 
+// W trybie incognito widoczne są wyłącznie treści `safe` — także w już
+// załadowanych wynikach, Bibliotece i Ulubionych (nie tylko w nowych
+// wyszukiwaniach, które dodatkowo wymuszają rating=safe po stronie serwera).
+function incognitoVisible(item) {
+  return !state.incognito || !item || item.rating === 'safe';
+}
+
 function updateBadges() {
   const set = (id, n) => { const el = document.getElementById(id); if (el) { el.hidden = !n; el.textContent = n; } };
-  set('side-library-count', state.library.length);
-  set('tab-library-count', state.library.length);
-  set('side-favorites-count', state.favorites.size);
-  set('tab-favorites-count', state.favorites.size);
+  const lib = state.incognito ? state.library.filter(incognitoVisible).length : state.library.length;
+  const fav = state.incognito ? [...state.favorites.values()].filter(incognitoVisible).length : state.favorites.size;
+  set('side-library-count', lib);
+  set('tab-library-count', lib);
+  set('side-favorites-count', fav);
+  set('tab-favorites-count', fav);
 }
 
 /* =============================== recents ============================= */
@@ -291,6 +373,7 @@ function getRecents() {
   catch { return []; }
 }
 function pushRecent(q) {
+  if (state.incognito) return;
   const list = [q, ...getRecents().filter((x) => x !== q)].slice(0, 8);
   localStorage.setItem('tg_recent', JSON.stringify(list));
   renderRecents();
@@ -377,8 +460,9 @@ function submitQuery(q) {
   state.selecting = false;
   state.selected.clear();
   if (query) pushRecent(query);
-  if (window.location.hash !== '#/search') window.location.hash = '#/search';
-  else performSearch(false);
+  const targetHash = `#/search?q=${encodeURIComponent(query)}`;
+  if (window.location.hash.split('?')[0] !== '#/search') window.location.hash = targetHash;
+  else { history.replaceState(null, '', targetHash); performSearch(false); }
 }
 
 async function fetchSuggestions(q) {
@@ -387,6 +471,7 @@ async function fetchSuggestions(q) {
   state.suggestAbort = ctrl;
   const lastWord = q.split(/\s+/).pop() || q;
   if (lastWord.length < 2) { hideSuggest(); return; }
+  scheduleResolvePreview(q);
   try {
     const res = await apiFetch(`/api/tags/suggest?q=${encodeURIComponent(lastWord)}&limit=10`, { signal: ctrl.signal });
     if (!res.ok) return;
@@ -428,12 +513,43 @@ function applySuggestion(name) {
   input.focus();
 }
 
+function scheduleResolvePreview(q) {
+  clearTimeout(resolveTimer);
+  const box = $('#resolve-preview');
+  if (!box) return;
+  if (!q) { box.hidden = true; box.innerHTML = ''; return; }
+  resolveTimer = setTimeout(async () => {
+    resolveAbort?.abort();
+    const ctrl = new AbortController();
+    resolveAbort = ctrl;
+    try {
+      const res = await apiFetch('/api/tags/resolve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ q, smart: state.filters.smart }),
+        signal: ctrl.signal,
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      const view = data.query || {};
+      const chunks = (view.chunks || []).filter((c) => c.input && c.resolved && c.input !== c.resolved);
+      const line = view.resolved && view.resolved !== q ? view.resolved : '';
+      if (!chunks.length && !line) { box.hidden = true; return; }
+      box.innerHTML = `<div class="resolved-chips">${chunks.map((c) => `<span class="chip-resolved"><span class="from"></span>${icon('i-chev-right')}<code class="to"></code></span>`).join('')}${line && !chunks.length ? `<span class="chip-resolved"><code class="to"></code></span>` : ''}</div>`;
+      $$('.chip-resolved .from', box).forEach((el, i) => { el.textContent = chunks[i].input; });
+      $$('.chip-resolved .to', box).forEach((el, i) => { el.textContent = chunks[i] ? chunks[i].resolved : line; });
+      box.hidden = false;
+    } catch { /* aborted/offline: leave previous preview */ }
+  }, 300);
+}
+
 function searchParams() {
   const f = state.filters;
   const p = new URLSearchParams();
   p.set('q', state.query);
   if (f.sources.length) p.set('sources', f.sources.join(','));
   if (f.ratings.length && f.ratings.length < 3) p.set('rating', f.ratings.join(','));
+  if (state.incognito) p.set('rating', 'safe');
   if (f.media !== 'all') p.set('media', f.media);
   if (f.minWidth > 0) p.set('min_width', f.minWidth);
   if (f.minHeight > 0) p.set('min_height', f.minHeight);
@@ -456,7 +572,17 @@ async function performSearch(append) {
   if (!append) box.innerHTML = `<div class="results-loading" style="margin-top:22px">${'<span class="spinner"></span>'} Szukanie „${esc(state.query)}”…</div>`;
   try {
     const data = await apiJson(`/api/search?${searchParams()}`);
-    const items = data.items || [];
+    let items = data.items || [];
+    if (state.filters.hideDupes) {
+      const seenKeys = new Set((append ? state.posts : []).map((p) => p.md5 || p.uid).filter(Boolean));
+      items = items.filter((p) => {
+        const k = p.md5 || p.uid;
+        if (seenKeys.has(k)) return false;
+        seenKeys.add(k);
+        return true;
+      });
+    }
+    if (state.incognito) items = items.filter(incognitoVisible);
     state.posts = append ? [...state.posts, ...items.filter((p) => !state.posts.some((x) => x.uid === p.uid))] : items;
     state.hasMore = !!data.has_more;
     state.lastQuery = data.query || null;
@@ -491,7 +617,7 @@ function renderEmptySearch(withHero) {
           <div class="hero-tile">${icon('i-film')}</div><div class="hero-tile">${icon('i-sparkles')}</div>
         </div>
         <div class="hero-title">Jedno wyszukiwanie — wszystkie źródła</div>
-        <p class="hero-text">Wpisz słowa po polsku lub angielsku, a Tag Gallery przetłumaczy je na tagi booru i przeszuka Rule34, Gelbooru, e621, Danbooru, Safebooru, Konachan i Yande.re jednocześnie.</p>
+        <p class="hero-text">Wpisz słowa po polsku lub angielsku, a Tag Gallery przetłumaczy je na tagi booru i przeszuka Rule34, Gelbooru, e621, Danbooru, Safebooru, Konachan, Yande.re, Reddit i Pornhub jednocześnie (tylko NSFW).</p>
         <div class="hero-examples">
           ${['czerwone włosy 1girl', 'zachód słońca landscape', 'kot anime', 'wysoka rozdzielczość mountains'].map((q) => `<button type="button" class="chip" data-hero-q="${esc(q)}"><span></span></button>`).join('')}
         </div>
@@ -566,6 +692,13 @@ function renderSearchResults() {
   wireTiles(box, 'search');
   wireErrors(box);
   $('#load-more')?.addEventListener('click', () => { state.page++; performSearch(true); });
+  const lm = $('#load-more');
+  if (lm) {
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) { io.disconnect(); state.page++; performSearch(true); }
+    }, { rootMargin: '600px' });
+    io.observe(lm);
+  }
   $$('[data-action="goto-settings"]', box).forEach((b) => b.addEventListener('click', () => { window.location.hash = '#/settings'; }));
   $$('[data-action="clear-filters"]', box).forEach((b) => b.addEventListener('click', () => { state.filters = DEFAULT_FILTERS(); updateFilterUI(); renderSidebarSources(); state.page = 1; performSearch(false); }));
   $('#results-select-toggle')?.addEventListener('click', toggleSelecting);
@@ -578,9 +711,10 @@ function errorCard(e, i) {
   const action = kind === 'auth' && configured && configured.requires_auth
     ? `<div class="error-actions"><button type="button" class="error-action" data-error-settings="${esc(e.source)}">Dodaj klucz API</button></div>` : '';
   return `<div class="error-card kind-${esc(kind)}" data-error-card="${i}">
+    <!-- retry inserted below -->
     <span class="error-ico">${icon('i-alert')}</span>
     <div class="error-body"><div class="error-row"><span class="error-source">${esc(sourceLabel(e.source))}</span><span class="error-msg"></span></div>
-    <div class="error-detail"></div>${action}</div>
+    <div class="error-detail"></div>${action}<div class="error-actions"><button type="button" class="error-action" data-error-retry>Ponów wyszukiwanie</button></div></div>
     <button type="button" class="icon-btn error-dismiss" data-error-dismiss="${i}" aria-label="Odrzuć">${icon('i-x')}</button></div>`;
 }
 function wireErrors(root) {
@@ -592,6 +726,7 @@ function wireErrors(root) {
   });
   $$('[data-error-dismiss]', root).forEach((b) => b.addEventListener('click', () => b.closest('.error-card')?.remove()));
   $$('[data-error-settings]', root).forEach((b) => b.addEventListener('click', () => { window.location.hash = '#/settings'; }));
+  $$('[data-error-retry]', root).forEach((b) => b.addEventListener('click', () => { state.page = 1; performSearch(false); }));
 }
 
 /* ================================ tiles ============================== */
@@ -605,20 +740,27 @@ function tileHtml(p, idx, kind) {
     ? `<span class="tile-badge badge-video">${icon('i-film')}${dur ? esc(dur) : ''}</span>`
     : isGif ? `<span class="tile-badge badge-video">${icon('i-film')}GIF</span>` : '';
   const dlState = jobStateFor(p.uid);
-  return `<div class="tile${fav ? ' is-fav' : ''}${state.selected.has(p.uid) ? ' is-selected' : ''}" tabindex="0" role="button"
+  return `<div class="tile${fav ? ' is-fav' : ''}${state.seenIds.has(p.uid) ? ' is-seen' : ''}${state.selected.has(p.uid) ? ' is-selected' : ''}" tabindex="0" role="button"
       data-tile="${idx}" data-kind="${kind}" data-uid="${esc(p.uid)}"
       aria-label="${esc(`${p.source_label || p.source} ${p.id}`)}">
     <div class="tile-shimmer"></div>
-    <img class="tile-img" src="${esc(p.preview_url || p.file_url || '')}" alt="" loading="lazy">
+    <img class="tile-img" src="${esc(mediaUrl(p.preview_url || p.file_url || ''))}" alt="" loading="lazy">
     <span class="tile-select">${icon('i-check')}</span>
     ${badge}
     <div class="tile-actions">
       <button type="button" class="tile-act tile-act-fav${fav ? ' is-fav' : ''}" data-act="fav" aria-label="Ulubione">${icon(fav ? 'i-heart-fill' : 'i-heart')}</button>
       <button type="button" class="tile-act tile-act-download${dlState === 'done' ? ' is-done' : dlState ? ' is-busy' : ''}" data-act="dl" aria-label="Pobierz">${icon(dlState === 'done' ? 'i-check' : 'i-download')}</button>
+      <button type="button" class="tile-act tile-act-copy" data-act="copy" aria-label="Kopiuj adres pliku">${icon('i-copy')}</button>
     </div>
     <div class="tile-overlay"><span class="tile-source">${esc(p.source_label || p.source)}</span><span class="tile-dims">${p.width || ''}${p.width && p.height ? '×' : ''}${p.height || ''}</span></div>
   </div>`;
 }
+
+function densityCols() {
+  if (state.viewMode === 'list') return '1fr';
+  return { sm: 'repeat(auto-fill,minmax(124px,1fr))', lg: 'repeat(auto-fill,minmax(224px,1fr))' }[state.density] || 'repeat(auto-fill,minmax(164px,1fr))';
+}
+const DENSITY_LABELS = { sm: 'Siatka: mała', md: 'Siatka: średnia', lg: 'Siatka: duża' };
 
 function renderGroups(posts, tileFn) {
   const groups = new Map();
@@ -629,7 +771,7 @@ function renderGroups(posts, tileFn) {
   }
   return `<div class="date-groups">${[...groups.entries()].map(([k, idxs]) => `
     <div class="group-head"><span class="group-title">${k === 'bez-daty' ? 'Bez daty' : esc(fmtDate(k) || k)}</span><span class="group-count">${idxs.length}</span></div>
-    <div class="grid${state.selecting ? ' is-selecting' : ''}">${idxs.map((i) => tileFn(posts[i], i)).join('')}</div>`).join('')}</div>`;
+    <div class="grid${state.selecting ? ' is-selecting' : ''}${state.viewMode === 'list' ? ' list-mode' : ''}" style="grid-template-columns:${densityCols()}">${idxs.map((i) => tileFn(posts[i], i)).join('')}</div>`).join('')}</div>`;
 }
 
 function wireTiles(root, kind) {
@@ -642,11 +784,12 @@ function wireTiles(root, kind) {
   });
   $$('.tile', root).forEach((tile) => {
     const idx = Number(tile.dataset.tile);
-    const list = kind === 'favorites' ? state.favoritesList : kind === 'library' ? state.library : state.posts;
+    const list = kind === 'favorites' ? (state.favoritesView || state.favoritesList) : kind === 'library' ? (state.libraryView || state.library) : state.posts;
     const item = list[idx];
     tile.addEventListener('click', () => {
       if (state.selecting && kind === 'search') { toggleSelected(item.uid); return; }
-      openLightboxFor(kind === 'library' ? normalizeLibrary(list, idx) : list, idx, kind);
+      if (item) markSeen(item.uid);
+      openLightboxFor(list, idx, kind);
     });
     tile.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tile.click(); }
@@ -660,6 +803,7 @@ function wireTiles(root, kind) {
     ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => tile.addEventListener(ev, () => clearTimeout(pressTimer)));
     $('[data-act="fav"]', tile)?.addEventListener('click', (e) => { e.stopPropagation(); toggleFavorite(item, tile); });
     $('[data-act="dl"]', tile)?.addEventListener('click', (e) => { e.stopPropagation(); downloadPost(item, $('[data-act="dl"]', tile)); });
+    $('[data-act="copy"]', tile)?.addEventListener('click', (e) => { e.stopPropagation(); copyText(item.file_url || item.post_url || ''); });
     $('[data-act="del"]', tile)?.addEventListener('click', (e) => { e.stopPropagation(); deleteLibraryItem(item); });
   });
 }
@@ -692,6 +836,7 @@ function selectBarHtml() {
   return `<div class="select-bar" style="margin-top:14px">
     <span class="select-count">Wybrano <span>${n}</span></span>
     <button type="button" class="btn btn-primary" id="sel-download" ${n ? '' : 'disabled'}>${icon('i-download')} Pobierz</button>
+    <button type="button" class="btn btn-soft" id="sel-all">${icon('i-select')} Zaznacz stronę</button>
     <button type="button" class="btn btn-soft" id="sel-fav" ${n ? '' : 'disabled'}>${icon('i-heart')} Dodaj do ulubionych</button>
     <button type="button" class="btn btn-ghost" id="sel-clear">Anuluj</button>
     <span class="select-hint">Klikaj miniaturki, aby zaznaczać</span></div>`;
@@ -699,6 +844,7 @@ function selectBarHtml() {
 function wireSelectBar(root) {
   if (!root) return;
   $('#sel-clear', root)?.addEventListener('click', () => setSelecting(false));
+  $('#sel-all', root)?.addEventListener('click', () => { state.posts.forEach((p) => state.selected.add(p.uid)); renderSearchResults(); });
   $('#sel-download', root)?.addEventListener('click', async () => {
     const items = state.posts.filter((p) => state.selected.has(p.uid));
     if (items.length) await downloadBatch(items);
@@ -785,6 +931,11 @@ async function fetchJobs() {
     renderJobs();
     refreshTileDownloadStates();
     if (libraryDirty && state.route === 'library') loadLibrary();
+    const stEl = $('#side-status');
+    if (stEl) {
+      const actN = state.jobs.filter((j) => j.status === 'queued' || j.status === 'running').length;
+      stEl.textContent = actN ? `Pobieranie: ${actN} aktywne` : (state.token ? 'Połączono (token)' : 'Połączono lokalnie');
+    }
     const active = state.jobs.some((j) => j.status === 'queued' || j.status === 'running');
     if (!active) stopJobsPolling();
     return active;
@@ -863,13 +1014,22 @@ async function toggleFavorite(post, tileEl) {
 function renderFavorites() {
   const box = $('#favorites-content');
   if (!box) return;
+  const fq = (state.favQuery || '').toLowerCase();
+  state.favoritesView = (fq
+    ? state.favoritesList.filter((p) =>
+        p.uid.toLowerCase().includes(fq) ||
+        (p.source_label || p.source || '').toLowerCase().includes(fq) ||
+        (p.tags || []).some((t) => t.name.toLowerCase().includes(fq)))
+    : [...state.favoritesList]).filter(incognitoVisible);
   const sum = $('#favorites-summary');
   if (sum) sum.textContent = state.favoritesList.length
-    ? `${state.favoritesList.length} ulubionych postów z wszystkich źródeł`
+    ? `${state.favoritesView.length} / ${state.favoritesList.length} ulubionych postów`
     : 'Twoje ulubione posty z wszystkich źródeł';
-  box.innerHTML = state.favoritesList.length
-    ? `<div class="grid-wrap">${renderGroups(state.favoritesList, (p, i) => tileHtml(p, i, 'favorites'))}</div>`
-    : stateBox('i-heart', 'Brak ulubionych', 'Kliknij serce na dowolnej miniaturce, aby zapisać ją tutaj.', [{ label: 'Przejdź do wyszukiwania', primary: true, onclick: 'goto-search' }]);
+  box.innerHTML = state.favoritesView.length
+    ? `<div class="grid-wrap">${renderGroups(state.favoritesView, (p, i) => tileHtml(p, i, 'favorites'))}</div>`
+    : (state.incognito && state.favoritesList.length)
+      ? stateBox('i-eye-off', 'Ukryto treści 18+', 'Tryb incognito pokazuje tylko bezpieczne (safe) ulubione. Wyłącz incognito, aby zobaczyć pozostałe.', [])
+      : stateBox('i-heart', 'Brak ulubionych', 'Kliknij serce na dowolnej miniaturce, aby zapisać ją tutaj.', [{ label: 'Przejdź do wyszukiwania', primary: true, onclick: 'goto-search' }]);
   wireTiles(box, 'favorites');
   $$('[data-action="goto-search"]', box).forEach((b) => b.addEventListener('click', () => { window.location.hash = '#/search'; }));
 }
@@ -882,6 +1042,35 @@ function setupLibraryRefresh() {
 
 function normalizeLibrary(list, idx) {
   return list;
+}
+
+function libraryViewItems() {
+  const ql = (state.libQuery || '').toLowerCase();
+  let items = state.library.filter((it) => incognitoVisible(it) && (
+    !ql ||
+    (it.filename || '').toLowerCase().includes(ql) ||
+    (it.source_label || it.source || '').toLowerCase().includes(ql) ||
+    (it.tags || []).some((t) => t.name.toLowerCase().includes(ql))));
+  const byDate = (a, b) => String(b.downloaded_at || '').localeCompare(String(a.downloaded_at || ''));
+  if (state.libSort === 'name') items = [...items].sort((a, b) => String(a.filename).localeCompare(String(b.filename)));
+  else if (state.libSort === 'size-desc') items = [...items].sort((a, b) => (b.bytes || 0) - (a.bytes || 0));
+  else if (state.libSort === 'size-asc') items = [...items].sort((a, b) => (a.bytes || 0) - (b.bytes || 0));
+  else items = [...items].sort(byDate);
+  return items;
+}
+
+function renderLibraryGrid() {
+  const box = $('#library-content');
+  if (!box) return;
+  state.libraryView = libraryViewItems();
+  if (!state.libraryView.length) {
+    box.innerHTML = state.incognito && state.library.length
+      ? stateBox('i-eye-off', 'Ukryto treści 18+', 'Tryb incognito pokazuje tylko bezpieczne (safe) pliki. Wyłącz incognito, aby zobaczyć pozostałe.', [])
+      : stateBox('i-folder', 'Nic tu nie pasuje', 'Zmień zapytanie wyszukiwania w bibliotece albo wyczyść filtr.', []);
+    return;
+  }
+  box.innerHTML = `<div class="grid-wrap"><div class="grid${state.viewMode === 'list' ? ' list-mode' : ''}" style="grid-template-columns:${densityCols()}">${state.libraryView.map((it, i) => libraryTileHtml(it, i)).join('')}</div></div>`;
+  wireLibraryTiles(box);
 }
 
 async function loadLibrary() {
@@ -901,8 +1090,7 @@ async function loadLibrary() {
       $$('[data-action="goto-search"]', box).forEach((b) => b.addEventListener('click', () => { window.location.hash = '#/search'; }));
       return;
     }
-    box.innerHTML = `<div class="grid-wrap"><div class="grid">${state.library.map((it, i) => libraryTileHtml(it, i)).join('')}</div></div>`;
-    wireLibraryTiles(box);
+    renderLibraryGrid();
   } catch (e) {
     box.innerHTML = stateBox('i-alert', 'Nie udało się wczytać biblioteki', e.message, [{ label: 'Spróbuj ponownie', primary: true, onclick: 'retry-library' }]);
     $$('[data-action="retry-library"]', box).forEach((b) => b.addEventListener('click', () => loadLibrary()));
@@ -931,7 +1119,7 @@ function wireLibraryTiles(root) {
       io.unobserve(en.target);
       const tile = en.target;
       const idx = Number(tile.dataset.libTile);
-      const item = state.library[idx];
+      const item = state.libraryView[idx];
       const label = $('.tile-source', tile);
       if (label) label.textContent = `${item.source_label || item.source} #${item.post_id || ''}`;
       blobUrl(item.filename).then((url) => {
@@ -958,8 +1146,8 @@ function wireLibraryTiles(root) {
   $$('[data-lib-tile]', root).forEach((tile) => {
     io.observe(tile);
     const idx = Number(tile.dataset.libTile);
-    const item = state.library[idx];
-    tile.addEventListener('click', () => openLightboxFor(state.library, idx, 'library'));
+    const item = state.libraryView[idx];
+    tile.addEventListener('click', () => { markSeen(item?.uid); openLightboxFor(state.libraryView, idx, 'library'); });
     tile.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tile.click(); } });
     $('[data-act="del"]', tile)?.addEventListener('click', (e) => { e.stopPropagation(); deleteLibraryItem(item); });
   });
@@ -1047,7 +1235,44 @@ function setupLightboxShell() {
     if (e.key === 'Escape') closeLightbox();
     else if (e.key === 'ArrowRight') stepLightbox(1);
     else if (e.key === 'ArrowLeft') stepLightbox(-1);
+    else if (e.key === 'i' || e.key === 'I') { $('#lb-info-btn')?.click(); }
   });
+  // Fullscreen + slideshow buttons (injected into the existing actions bar).
+  const actions = $('.lb-actions');
+  if (actions && !$('#lb-fullscreen')) {
+    const fsBtn = document.createElement('button');
+    fsBtn.type = 'button';
+    fsBtn.className = 'lb-btn lb-btn-round';
+    fsBtn.id = 'lb-fullscreen';
+    fsBtn.setAttribute('aria-label', 'Pełny ekran');
+    fsBtn.innerHTML = icon('i-grid');
+    fsBtn.addEventListener('click', () => {
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      else lb?.requestFullscreen?.().catch(() => toast('Pełny ekran niedostępny.', 'error'));
+    });
+    actions.appendChild(fsBtn);
+    const showBtn = document.createElement('button');
+    showBtn.type = 'button';
+    showBtn.className = 'lb-btn lb-btn-round';
+    showBtn.id = 'lb-slideshow';
+    showBtn.setAttribute('aria-label', 'Pokaz slajdów');
+    showBtn.setAttribute('aria-pressed', 'false');
+    showBtn.innerHTML = icon('i-play');
+    showBtn.addEventListener('click', () => {
+      if (state.lbSlideshow) {
+        clearInterval(state.lbSlideshow);
+        state.lbSlideshow = null;
+        showBtn.setAttribute('aria-pressed', 'false');
+      } else {
+        showBtn.setAttribute('aria-pressed', 'true');
+        state.lbSlideshow = setInterval(() => {
+          if (state.lb.index >= state.lb.items.length - 1) { clearInterval(state.lbSlideshow); state.lbSlideshow = null; showBtn.setAttribute('aria-pressed', 'false'); return; }
+          stepLightbox(1);
+        }, 3000);
+      }
+    });
+    actions.appendChild(showBtn);
+  }
 }
 
 function openLightboxFor(list, idx, kind) {
@@ -1069,6 +1294,7 @@ function stepLightbox(d) {
 function closeLightbox() {
   const lb = $('#lightbox');
   if (!lb || lb.hidden) return;
+  if (state.lbSlideshow) { clearInterval(state.lbSlideshow); state.lbSlideshow = null; $('#lb-slideshow')?.setAttribute('aria-pressed', 'false'); }
   const media = $('#lb-media');
   media?.querySelectorAll('video').forEach((v) => { try { v.pause(); } catch {} });
   if (media) media.innerHTML = '';
@@ -1116,7 +1342,7 @@ async function renderLightboxItem() {
       if (state.lb.kind === 'search' || state.lb.kind === 'favorites') el.src = p.sample_url && p.media_type !== 'video' ? p.sample_url : src;
       el.addEventListener('click', () => media.classList.toggle('zoomed'));
     }
-    el.src = src;
+    el.src = isLib ? src : mediaUrl(src);
     el.addEventListener('error', () => showLbError(p, isLib), { once: true });
     media.appendChild(el);
   } catch {
@@ -1205,6 +1431,7 @@ function renderLightboxInfo(p, isLib) {
     <div class="info-stats">${stats.map(([k, v]) => `<div class="info-stat"><div class="info-stat-label">${esc(k)}</div><div class="info-stat-value"></div></div>`).join('')}</div>
     ${tagsHtml || '<div class="info-section"><div class="info-empty">Brak tagów.</div></div>'}
     ${linksHtml}
+    ${!isLib ? `<div class="info-section"><div class="info-links"><button type="button" class="info-link" id="lb-copy-file">${icon('i-copy')}<span>Kopiuj adres pliku</span></button>${p.sample_url ? `<button type="button" class="info-link" id="lb-sample-download">${icon('i-download')}<span>Pobierz podgląd (sample)</span></button>` : ''}</div></div>` : ''}
     ${isLib ? `<div class="info-section"><div class="info-links"><button type="button" class="info-link danger" id="lb-info-delete">${icon('i-trash')}<span>Usuń z biblioteki</span></button></div></div>` : ''}`;
   $('.info-title', info).textContent = title;
   $$('.info-stat-value', info).forEach((el, i) => { el.textContent = stats[i][1]; });
@@ -1217,6 +1444,8 @@ function renderLightboxInfo(p, isLib) {
     $('#lb-info-btn')?.setAttribute('aria-pressed', 'false');
   });
   $('#lb-info-delete')?.addEventListener('click', () => deleteLibraryItem(p));
+  $('#lb-copy-file')?.addEventListener('click', () => copyText(p.file_url || ''));
+  $('#lb-sample-download')?.addEventListener('click', () => downloadPost({ ...p, file_url: p.sample_url }));
 }
 
 /* =============================== filters ============================= */
@@ -1275,6 +1504,7 @@ function setupFiltersShell() {
   });
   $('#filter-apply')?.addEventListener('click', () => {
     if (pendingFilters) state.filters = pendingFilters;
+    try { localStorage.setItem('tg_filters', JSON.stringify(state.filters)); } catch {}
     pendingFilters = null;
     layer.hidden = true;
     updateFilterUI();
@@ -1344,6 +1574,7 @@ function renderFilterBody() {
           <div class="filter-row-desc">„czerwone włosy” → <code>red_hair</code>. Wyłącz, aby używać surowej składni booru.</div></div>
           <button type="button" class="switch" role="switch" aria-checked="${String(f.smart)}" id="f-smart" aria-label="Tłumacz słowa na tagi"></button>
         </div>
+        <div style="padding:0 14px 12px"><label class="check-chip"><input type="checkbox" data-hide-dupes ${f.hideDupes ? 'checked' : ''}> Ukryj duplikaty (ten sam MD5)</label></div>
       </div>
     </div>
     <div class="filter-section">
@@ -1375,6 +1606,7 @@ function renderFilterBody() {
     pendingFilters.smart = !pendingFilters.smart;
     e.currentTarget.setAttribute('aria-checked', String(pendingFilters.smart));
   });
+  $('[data-hide-dupes]', body)?.addEventListener('change', (e) => { pendingFilters.hideDupes = e.currentTarget.checked; });
   // Sources: track explicit selection; all-checked => empty (= all).
   const syncSources = () => {
     const all = $$('[data-fsource]', body);
@@ -1399,6 +1631,8 @@ async function loadSettings() {
   if (!settings) { box.innerHTML = stateBox('i-alert', 'Nie udało się wczytać ustawień', 'Serwer nie odpowiadał.'); return; }
   state.sourcesInfo = settings.sources || state.sourcesInfo;
   renderSidebarSources();
+  let statsData = null;
+  try { statsData = await apiJson('/api/stats'); } catch {}
 
   const theme = localStorage.getItem('tg_theme') || 'auto';
   const sourceRows = state.sourcesInfo.map((s) => {
@@ -1408,7 +1642,8 @@ async function loadSettings() {
       s.safe_only ? '<span class="pill pill-ok">tylko SFW</span>' : '',
       s.supports_video ? '<span class="pill pill-info">wideo</span>' : '',
     ].join('');
-    const idLabel = s.auth_kind === 'login' ? 'Login' : 'User ID';
+    const idLabel = s.auth_kind === 'login' ? 'Login' : s.auth_kind === 'client_id' ? 'Client ID' : 'User ID';
+    const keyLabel = s.auth_kind === 'client_id' ? 'Client Secret' : 'Klucz API';
     const idHint = s.user_id_hint ? `<p class="hint">Aktualny ${esc(idLabel.toLowerCase())}: <code></code></p>` : '';
     const credForm = s.auth_kind ? `
       <details class="source-cred">
@@ -1417,7 +1652,7 @@ async function loadSettings() {
           ${idHint}
           <div class="form-grid">
             <label class="field"><span class="field-label">${esc(idLabel)}</span><input class="input" name="user_id" autocomplete="off" spellcheck="false" placeholder="${s.user_id_hint ? 'zapisano' : 'puste = bez zmian'}"></label>
-            <label class="field"><span class="field-label">Klucz API</span><input class="input" name="api_key" type="password" autocomplete="off" placeholder="${s.has_api_key ? '•••••• zapisano' : 'puste = bez zmian'}"></label>
+            <label class="field"><span class="field-label">${esc(keyLabel)}</span><input class="input" name="api_key" type="password" autocomplete="off" placeholder="${s.has_api_key ? '•••••• zapisano' : 'puste = bez zmian'}"></label>
           </div>
           <label class="check-inline"><input type="checkbox" name="enabled" ${s.enabled ? 'checked' : ''}> Źródło aktywne</label>
           <div class="btn-row">
@@ -1435,6 +1670,23 @@ async function loadSettings() {
   }).join('');
 
   box.innerHTML = `
+    <div>
+      <div class="settings-group-title">STATYSTYKI I PRYWATNOŚĆ</div>
+      <div class="card">
+        <div class="kv-row"><span class="kv-label">${icon('i-heart')} Ulubione</span><span class="kv-value">${statsData ? esc(statsData.favorites) : '—'}</span></div>
+        <div class="kv-row"><span class="kv-label">${icon('i-folder')} Biblioteka</span><span class="kv-value">${statsData ? `${esc(statsData.library_items)} plików · ${fmtBytes(statsData.library_bytes)}` : '—'}</span></div>
+        <div class="kv-row"><span class="kv-label">${icon('i-download')} Zadania pobierania</span><span class="kv-value">${statsData ? `ukończone: ${esc(statsData.jobs_done)} · błędne: ${esc(statsData.jobs_failed)} · anulowane: ${esc(statsData.jobs_canceled)}` : '—'}</span></div>
+        <div class="kv-row"><span class="kv-label">${icon('i-shield')} Wbudowany bloker (proxy mediów)</span><span class="kv-value">${statsData ? `${esc(statsData.blocklist_size)} hostów trackerów/reklam` : '—'}</span></div>
+        <div class="set-row">
+          <span class="set-row-main"><span class="set-row-title">Proxy mediów z blokowaniem trackerów</span><span class="set-row-desc">Miniatury i podgląd przechodzą przez lokalny serwer: dozwolone tylko CDN-y booru, znane trackery reklamowe są blokowane. Przy aktywnym tokenie podgląd idzie bezpośrednio (proxy wymagałoby tokenu w adresie).</span></span>
+          <button type="button" class="switch" role="switch" aria-checked="${String(state.proxyOn && !state.token)}" id="proxy-toggle" aria-label="Proxy mediów z blokowaniem trackerów"></button>
+        </div>
+        <div class="set-row">
+          <span class="set-row-main"><span class="set-row-title">Oznaczenia obejrzanych</span><span class="set-row-desc">Obejrzane posty są przyciemniane na siatce (${state.seenIds.size} zapisanych).</span></span>
+          <button type="button" class="btn btn-soft btn-sm" id="clear-seen">Wyczyść oznaczenia</button>
+        </div>
+      </div>
+    </div>
     <div>
       <div class="settings-group-title">ŹRÓDŁA (${state.sourcesInfo.length})</div>
       <div class="card">${sourceRows || '<div class="set-row"><span class="hint">Brak źródeł.</span></div>'}</div>
@@ -1509,6 +1761,21 @@ async function loadSettings() {
     const src = state.sourcesInfo.find((x) => x.id === id);
     await saveCredentials(id, { user_id: '', api_key: '', enabled: src ? !!src.enabled : true });
   }));
+  $('#proxy-toggle')?.addEventListener('click', (e) => {
+    state.proxyOn = !state.proxyOn;
+    localStorage.setItem('tg_proxy', state.proxyOn ? '1' : '0');
+    e.currentTarget.setAttribute('aria-checked', String(state.proxyOn && !state.token));
+    if (state.token) toast('Przy aktywnym tokenie podgląd nadal idzie bezpośrednio.', 'info');
+    else toast(state.proxyOn ? 'Proxy mediów z blokowaniem trackerów: włączone.' : 'Proxy mediów: wyłączone.', 'success');
+    if (state.posts.length) renderSearchResults();
+  });
+  $('#clear-seen')?.addEventListener('click', () => {
+    state.seenIds.clear();
+    localStorage.removeItem('tg_seen');
+    toast('Wyczyszczono oznaczenia obejrzanych.', 'success');
+    if (state.posts.length) renderSearchResults();
+    loadSettings();
+  });
   $('#copy-downloads')?.addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(settings.downloads_dir || ''); toast('Skopiowano ścieżkę.', 'success'); }
     catch { toast('Nie udało się skopiować (brak uprawnień schowka).', 'error'); }
@@ -1619,4 +1886,231 @@ function setupConfirm() {
   $('#confirm-ok')?.addEventListener('click', () => closeConfirm(true));
   $('#confirm-cancel')?.addEventListener('click', () => closeConfirm(false));
   $('#confirm-backdrop')?.addEventListener('click', () => closeConfirm(false));
+}
+
+/* ======================= feature pack: toolbar ======================= */
+
+function loadPersistedFilters() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('tg_filters') || 'null');
+    if (saved && typeof saved === 'object') state.filters = { ...DEFAULT_FILTERS(), ...saved };
+  } catch {}
+}
+
+function applyIncognito(on, rerun = true) {
+  state.incognito = on;
+  localStorage.setItem('tg_incognito', on ? '1' : '0');
+  if (on) {
+    if (!state.ratingsBackup) state.ratingsBackup = [...state.filters.ratings];
+    state.filters.ratings = ['safe'];
+  } else if (state.ratingsBackup) {
+    state.filters.ratings = state.ratingsBackup;
+    state.ratingsBackup = null;
+  }
+  const btn = $('#incognito-toggle');
+  if (btn) {
+    btn.classList.toggle('incognito-on', on);
+    btn.setAttribute('aria-pressed', String(on));
+  }
+  updateFilterUI();
+  updateBadges();
+  if (on) closeLightbox();
+  if (rerun && state.route === 'search' && state.query) { state.page = 1; performSearch(false); }
+  else if (rerun && state.route === 'library') renderLibraryGrid();
+  else if (rerun && state.route === 'favorites') renderFavorites();
+  if (on) toast('Tryb incognito: tylko treści safe, bez zapisywania historii.', 'info');
+}
+
+function setupToolbar() {
+  const incBtn = $('#incognito-toggle');
+  incBtn?.addEventListener('click', () => applyIncognito(!state.incognito));
+  if (state.incognito) applyIncognito(true, false);
+
+  $('#download-page-btn')?.addEventListener('click', () => {
+    if (!state.posts.length) { toast('Brak wyników do pobrania.', 'info'); return; }
+    downloadBatch(state.posts.slice(0, 100));
+  });
+
+  const densityBtn = $('#density-btn');
+  const densityLabel = $('#density-label');
+  const paintDensity = () => { if (densityLabel) densityLabel.textContent = DENSITY_LABELS[state.density] || DENSITY_LABELS.md; };
+  paintDensity();
+  densityBtn?.addEventListener('click', () => {
+    state.density = state.density === 'sm' ? 'md' : state.density === 'md' ? 'lg' : 'sm';
+    localStorage.setItem('tg_density', state.density);
+    paintDensity();
+    if (state.posts.length) renderSearchResults();
+    if (state.route === 'library') renderLibraryGrid();
+    if (state.route === 'favorites') renderFavorites();
+  });
+
+  const viewBtn = $('#view-btn');
+  const viewLabel = $('#view-label');
+  const paintView = () => { if (viewLabel) viewLabel.textContent = state.viewMode === 'list' ? 'Siatka' : 'Lista'; };
+  paintView();
+  viewBtn?.addEventListener('click', () => {
+    state.viewMode = state.viewMode === 'list' ? 'grid' : 'list';
+    localStorage.setItem('tg_view', state.viewMode);
+    paintView();
+    if (state.posts.length) renderSearchResults();
+    if (state.route === 'library') renderLibraryGrid();
+    if (state.route === 'favorites') renderFavorites();
+  });
+
+  $('#theme-toggle')?.addEventListener('click', () => {
+    const cur = localStorage.getItem('tg_theme') || 'auto';
+    const next = cur === 'auto' ? 'dark' : cur === 'dark' ? 'light' : 'auto';
+    applyTheme(next);
+    $$('[data-theme-val]').forEach((x) => x.setAttribute('aria-checked', String(x.dataset.themeVal === next)));
+    toast(`Motyw: ${next === 'dark' ? 'ciemny' : next === 'light' ? 'jasny' : 'automatyczny'}`, 'info');
+  });
+
+  $('#help-btn')?.addEventListener('click', () => { $('#help-layer').hidden = false; });
+  $('#help-close')?.addEventListener('click', () => { $('#help-layer').hidden = true; });
+  $$('[data-help-close]').forEach((el) => el.addEventListener('click', () => { $('#help-layer').hidden = true; }));
+
+  $('#clear-recents')?.addEventListener('click', () => {
+    localStorage.removeItem('tg_recent');
+    renderRecents();
+    toast('Wyczyszczono ostatnie wyszukiwania.', 'info');
+  });
+}
+
+/* ==================== feature pack: shortcuts & palette ==================== */
+
+const PALETTE_COMMANDS = [
+  { label: 'Szukaj', hint: 'przejdź do wyszukiwania', run: () => { window.location.hash = '#/search'; $('#search-input')?.focus(); } },
+  { label: 'Biblioteka', hint: 'pobrane pliki', run: () => { window.location.hash = '#/library'; } },
+  { label: 'Ulubione', hint: 'zapisane posty', run: () => { window.location.hash = '#/favorites'; } },
+  { label: 'Ustawienia', hint: 'źródła, klucze API, motyw', run: () => { window.location.hash = '#/settings'; } },
+  { label: 'Przełącz tryb incognito', hint: 'tylko safe, bez historii', run: () => applyIncognito(!state.incognito) },
+  { label: 'Przełącz motyw', hint: 'auto / ciemny / jasny', run: () => $('#theme-toggle')?.click() },
+  { label: 'Pobierz stronę wyników', hint: 'pobieranie zbiorcze', run: () => $('#download-page-btn')?.click() },
+  { label: 'Losowe wyniki', hint: 'sortowanie losowe dla bieżącego zapytania', run: () => { state.filters.sort = 'random'; updateFilterUI(); if (state.query || $('#search-input')?.value.trim()) submitQuery(state.query || $('#search-input').value); } },
+  { label: 'Wyczyść ostatnie wyszukiwania', hint: 'usuwa historię Szukaj', run: () => $('#clear-recents')?.click() },
+  { label: 'Pokaż skróty i pomoc', hint: '?', run: () => { $('#help-layer').hidden = false; } },
+  { label: 'Odśwież bibliotekę', hint: 'pobierz listę plików ponownie', run: () => loadLibrary() },
+  { label: 'Eksportuj ulubione (JSON)', hint: 'plik z ulubionymi', run: () => exportJson('tag-gallery-favorites.json', { items: state.favoritesList }) },
+];
+
+function paletteMatches(q) {
+  const ql = (q || '').toLowerCase();
+  return PALETTE_COMMANDS.filter((c) => !ql || c.label.toLowerCase().includes(ql) || c.hint.toLowerCase().includes(ql));
+}
+
+function renderPalette(q) {
+  const list = $('#palette-list');
+  if (!list) return;
+  const items = paletteMatches(q);
+  state.palIndex = Math.max(0, Math.min(state.palIndex, Math.max(0, items.length - 1)));
+  list.innerHTML = items.length
+    ? items.map((c, i) => `<button type="button" class="suggest-item${i === state.palIndex ? ' active' : ''}" data-pal="${i}">${icon('i-chev-right')}<span class="suggest-name"></span><span class="suggest-count"></span></button>`).join('')
+    : '<div class="suggest-empty">Brak komend pasujących do zapytania.</div>';
+  items.forEach((c, i) => {
+    const el = $(`[data-pal="${i}"]`, list);
+    if (!el) return;
+    el.querySelector('.suggest-name').textContent = c.label;
+    el.querySelector('.suggest-count').textContent = c.hint;
+    el.addEventListener('click', () => runPaletteItem(i));
+  });
+}
+
+function runPaletteItem(i) {
+  const items = paletteMatches($('#palette-input')?.value || '');
+  const cmd = items[i];
+  closePalette();
+  cmd?.run();
+}
+
+function openPalette() {
+  const layer = $('#palette-layer');
+  if (!layer) return;
+  layer.hidden = false;
+  state.palIndex = 0;
+  const input = $('#palette-input');
+  if (input) { input.value = ''; input.focus(); }
+  renderPalette('');
+}
+function closePalette() {
+  const layer = $('#palette-layer');
+  if (layer) layer.hidden = true;
+}
+
+function setupShortcuts() {
+  const input = $('#palette-input');
+  input?.addEventListener('input', () => { state.palIndex = 0; renderPalette(input.value); });
+  input?.addEventListener('keydown', (e) => {
+    const items = paletteMatches(input.value);
+    if (e.key === 'ArrowDown') { e.preventDefault(); state.palIndex = Math.min(items.length - 1, state.palIndex + 1); renderPalette(input.value); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); state.palIndex = Math.max(0, state.palIndex - 1); renderPalette(input.value); }
+    else if (e.key === 'Enter') { e.preventDefault(); runPaletteItem(state.palIndex); }
+    else if (e.key === 'Escape') { closePalette(); }
+  });
+  $$('[data-pal-close]').forEach((el) => el.addEventListener('click', closePalette));
+
+  document.addEventListener('keydown', (e) => {
+    const pal = $('#palette-layer');
+    if (pal && !pal.hidden) return; // palette input handles its own keys
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      openPalette();
+      return;
+    }
+    const help = $('#help-layer');
+    if (e.key === 'Escape' && help && !help.hidden) { help.hidden = true; return; }
+    const t = e.target;
+    const editable = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+    if (editable) return;
+    if (e.key === '/') {
+      e.preventDefault();
+      if (window.location.hash.split('?')[0] !== '#/search') window.location.hash = '#/search';
+      setTimeout(() => $('#search-input')?.focus(), 30);
+    } else if (e.key === '?') {
+      e.preventDefault();
+      if (help) help.hidden = false;
+    } else if (e.key === '1') window.location.hash = '#/search';
+    else if (e.key === '2') window.location.hash = '#/library';
+    else if (e.key === '3') window.location.hash = '#/favorites';
+    else if (e.key === '4') window.location.hash = '#/settings';
+  });
+}
+
+/* ==================== feature pack: favorites & library tools ==================== */
+
+function setupFavoritesTools() {
+  $('#fav-query')?.addEventListener('input', (e) => { state.favQuery = e.target.value; renderFavorites(); });
+  $('#fav-export')?.addEventListener('click', () => exportJson('tag-gallery-favorites.json', { items: state.favoritesList }));
+  const fileInput = $('#fav-import-file');
+  $('#fav-import')?.addEventListener('click', () => fileInput?.click());
+  fileInput?.addEventListener('change', async () => {
+    const file = fileInput.files?.[0];
+    fileInput.value = '';
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      const items = Array.isArray(parsed) ? parsed : parsed.items;
+      if (!Array.isArray(items)) throw new Error('Plik nie zawiera listy ulubionych.');
+      let ok = 0;
+      for (const post of items.slice(0, 500)) {
+        if (!post?.uid) continue;
+        try {
+          await apiJson(`/api/favorites/${encodeURIComponent(post.uid)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(post) });
+          ok++;
+        } catch {}
+      }
+      toast(`Zaimportowano ulubionych: ${ok}`, 'success');
+      loadFavorites();
+    } catch (e) {
+      toast(`Import nieudany: ${e.message}`, 'error');
+    }
+  });
+}
+
+function setupLibraryTools() {
+  $('#library-query')?.addEventListener('input', (e) => {
+    clearTimeout(libSearchTimer);
+    libSearchTimer = setTimeout(() => { state.libQuery = e.target.value; if (state.route === 'library') renderLibraryGrid(); }, 200);
+  });
+  $('#library-sort')?.addEventListener('change', (e) => { state.libSort = e.target.value; if (state.route === 'library') renderLibraryGrid(); });
+  $('#library-export')?.addEventListener('click', () => exportJson('tag-gallery-library.json', { items: state.library }));
 }

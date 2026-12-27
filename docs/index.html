@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Tag Gallery — lokalna galeria wielu źródeł booru z tłumaczem tagów. Aplikacja desktopowa dla Linuksa (Rust).">
+<title>Tag Gallery — galeria wielu źródeł dla Linuksa</title>
+<style>
+  :root{
+    --bg:#0b0b10; --surface:#17171f; --surface-2:#1f1f2b;
+    --text:#f5f3f7; --text-2:#b9b4c4; --text-3:#8a8496;
+    --accent:#ff375f; --accent-2:#ff8a3d; --accent-3:#bf5af2; --blue:#0a84ff;
+    --radius:20px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text)}
+  a{color:#ff7a93}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+  header.nav{position:sticky;top:0;z-index:10;backdrop-filter:blur(16px);background:rgba(11,11,16,.72);border-bottom:1px solid rgba(255,255,255,.08)}
+  .nav-inner{display:flex;align-items:center;gap:14px;padding:14px 0}
+  .logo{width:38px;height:38px;border-radius:11px;background:linear-gradient(135deg,var(--accent),var(--accent-2));display:grid;place-items:center;font-weight:800;color:#fff}
+  .brand{font-weight:750;letter-spacing:-.02em}
+  nav{margin-left:auto;display:flex;gap:20px;font-size:14px}
+  nav a{color:var(--text-2);text-decoration:none}
+  nav a:hover{color:#fff}
+  .hero{position:relative;overflow:hidden;padding:96px 0 72px;text-align:center}
+  .hero::before{content:"";position:absolute;inset:0;background:
+    radial-gradient(700px 420px at 15% 0%,rgba(255,55,95,.32),transparent 65%),
+    radial-gradient(640px 460px at 85% 10%,rgba(191,90,242,.28),transparent 65%),
+    radial-gradient(560px 380px at 50% 100%,rgba(10,132,255,.20),transparent 65%)}
+  .hero .wrap{position:relative}
+  .pill{display:inline-flex;gap:8px;align-items:center;padding:6px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);font-size:13px;color:var(--text-2)}
+  h1{font-size:clamp(38px,6vw,64px);line-height:1.05;letter-spacing:-.035em;margin:22px 0 16px;font-weight:850}
+  h1 .grad{background:linear-gradient(92deg,var(--accent) 0%,var(--accent-2) 45%,var(--accent-3) 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .hero p.lead{font-size:19px;color:var(--text-2);max-width:640px;margin:0 auto}
+  .cta{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:32px}
+  .btn{display:inline-flex;align-items:center;gap:9px;padding:13px 24px;border-radius:14px;font-weight:700;text-decoration:none;border:0;cursor:pointer;font-size:15px}
+  .btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;box-shadow:0 12px 32px rgba(255,55,95,.35)}
+  .btn-primary:hover{filter:brightness(1.08)}
+  .btn-ghost{background:rgba(255,255,255,.07);color:#fff;border:1px solid rgba(255,255,255,.14)}
+  .btn-ghost:hover{background:rgba(255,255,255,.12)}
+  .mock{margin:56px auto 0;max-width:920px;border-radius:28px;padding:14px;background:linear-gradient(160deg,rgba(255,255,255,.14),rgba(255,255,255,.03));border:1px solid rgba(255,255,255,.12);box-shadow:0 40px 100px rgba(0,0,0,.5)}
+  .mock-screen{border-radius:18px;background:#101018;padding:18px;text-align:left}
+  .mock-search{height:46px;border-radius:14px;background:#1d1d28;border:1px solid rgba(255,255,255,.1);display:flex;align-items:center;padding:0 16px;color:var(--text-3);font-size:14px;gap:10px}
+  .mock-search b{margin-left:auto;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;padding:6px 14px;border-radius:10px;font-size:13px}
+  .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+  @media(max-width:640px){.tiles{grid-template-columns:repeat(2,1fr)}}
+  .tile{aspect-ratio:1;border-radius:16px;position:relative;overflow:hidden}
+  .tile::after{content:"";position:absolute;inset:auto 0 0 0;height:44%;background:linear-gradient(to top,rgba(0,0,0,.55),transparent)}
+  .t1{background:linear-gradient(145deg,#ff375f,#ff8a3d)}
+  .t2{background:linear-gradient(145deg,#5e5ce6,#0a84ff 55%,#32ade6)}
+  .t3{background:linear-gradient(145deg,#bf5af2,#ff375f)}
+  .t4{background:linear-gradient(145deg,#30d158,#32ade6)}
+  .t5{background:linear-gradient(145deg,#ff9f0a,#ff453a)}
+  .t6{background:linear-gradient(145deg,#64d2ff,#bf5af2)}
+  .t7{background:linear-gradient(145deg,#ffd60a,#ff9f0a)}
+  .t8{background:linear-gradient(145deg,#0a84ff,#5e5ce6)}
+  section{padding:72px 0}
+  h2{font-size:clamp(26px,4vw,38px);letter-spacing:-.03em;margin:0 0 10px}
+  .sub{color:var(--text-2);max-width:640px;margin:0 0 34px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+  .card{background:linear-gradient(165deg,var(--surface-2),var(--surface));border:1px solid rgba(255,255,255,.09);border-radius:var(--radius);padding:24px}
+  .card h3{margin:0 0 8px;font-size:17px}
+  .card p{margin:0;color:var(--text-2);font-size:14.5px}
+  .card .ico{width:44px;height:44px;border-radius:13px;display:grid;place-items:center;font-size:20px;margin-bottom:14px;background:rgba(255,255,255,.07)}
+  pre{background:#0d0d14;border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:20px;overflow-x:auto;font-size:14px;line-height:1.7}
+  pre code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#ffd7de}
+  pre .c{color:var(--text-3)}
+  .srcgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+  .src{background:var(--surface);border:1px solid rgba(255,255,255,.09);border-radius:14px;padding:14px 16px;font-weight:650}
+  .src span{display:block;font-weight:500;color:var(--text-3);font-size:12.5px;margin-top:2px}
+  footer{border-top:1px solid rgba(255,255,255,.08);padding:36px 0 48px;color:var(--text-3);font-size:14px}
+  .warn{border:1px solid rgba(255,159,10,.4);background:rgba(255,159,10,.08);border-radius:16px;padding:16px 20px;color:#ffd9a8;font-size:14.5px}
+</style>
+</head>
+<body>
+<header class="nav"><div class="wrap nav-inner">
+  <div class="logo">TG</div><span class="brand">Tag Gallery</span>
+  <nav>
+    <a href="#funkcje">Funkcje</a><a href="#zrodla">Źródła</a><a href="#instalacja">Instalacja</a>
+  </nav>
+</div></header>
+
+<div class="hero"><div class="wrap">
+  <span class="pill">● Aplikacja desktopowa dla Linuksa · Rust · 18+</span>
+  <h1>Jedno wyszukiwanie.<br><span class="grad">Wszystkie źródła naraz.</span></h1>
+  <p class="lead">Wpisz słowa po polsku lub angielsku — Tag Gallery przetłumaczy je na tagi booru i przeszuka Rule34, Gelbooru, e621, Danbooru, Safebooru, Konachan, Yande.re, Reddit i Pornhub w jednej, szybkiej galerii w stylu iPhone Photos.</p>
+  <div class="cta">
+    <a class="btn btn-primary" href="#instalacja">Pobierz na Linuksa ↓</a>
+    <a class="btn btn-ghost" href="#funkcje">Zobacz funkcje</a>
+  </div>
+  <div class="mock" aria-hidden="true"><div class="mock-screen">
+    <div class="mock-search">→ czerwone włosy 1girl -3d <b>Szukaj</b></div>
+    <div class="tiles">
+      <div class="tile t1"></div><div class="tile t2"></div><div class="tile t3"></div><div class="tile t4"></div>
+      <div class="tile t5"></div><div class="tile t6"></div><div class="tile t7"></div><div class="tile t8"></div>
+    </div>
+  </div></div>
+</div></div>
+
+<section id="funkcje"><div class="wrap">
+  <h2>Funkcje</h2>
+  <p class="sub">Lokalna aplikacja bez chmury: serwer działa tylko na Twoim komputerze, a treści ładują się bezpośrednio ze źródeł.</p>
+  <div class="cards">
+    <div class="card"><div class="ico">Aa</div><h3>Tłumacz tagów PL/EN</h3><p>„czerwone włosy”, „zachód słońca”, „wysoka rozdzielczość” zamieniane na kanoniczne tagi booru, z obsługą wykluczeń (-3d) i składni booru.</p></div>
+    <div class="card"><div class="ico">▦</div><h3>Galeria jak iPhone Photos</h3><p>Siatka pogrupowana datami, podpowiedzi tagów na żywo, lightbox z informacjami, pełny ekran i pokaz slajdów.</p></div>
+    <div class="card"><div class="ico">↓</div><h3>Pobieranie z kolejką</h3><p>Zdjęcia i filmy pobierane równolegle z walidacją hostów CDN, postępem, anulowaniem i historią zadań.</p></div>
+    <div class="card"><div class="ico">≡</div><h3>Pełne filtry</h3><p>Rozdzielczość, czas trwania, typ mediów, ocena, źródła i sortowanie — plus tryb incognito ukrywający wszystko NSFW jednym przyciskiem.</p></div>
+    <div class="card"><div class="ico">◆</div><h3>Bezpiecznie domyślnie</h3><p>Bramka 18+, filtr bezpieczeństwa blokujący treści z osobami nieletnimi, nasłuch tylko na localhost, token Bearer do dostępu zdalnego.</p></div>
+    <div class="card"><div class="ico">{}</div><h3>CLI, API i MCP</h3><p>Ten sam silnik dostępny z terminala, przez HTTP API oraz jako serwer MCP dla asystentów AI w czacie.</p></div>
+  </div>
+</div></section>
+
+<section id="zrodla" style="padding-top:0"><div class="wrap">
+  <h2>Dziewięć źródeł</h2>
+  <p class="sub">Rule34 i Gelbooru wymagają darmowych kluczy API (możesz je dodać w aplikacji). Reszta działa bez konta.</p>
+  <div class="srcgrid">
+    <div class="src">Rule34<span>wymaga klucza API</span></div>
+    <div class="src">Gelbooru<span>wymaga klucza API</span></div>
+    <div class="src">e621<span>bez konta</span></div>
+    <div class="src">Danbooru<span>bez konta</span></div>
+    <div class="src">Safebooru<span>tylko SFW</span></div>
+    <div class="src">Konachan<span>bez konta</span></div>
+    <div class="src">Yande.re<span>bez konta</span></div>
+    <div class="src">Reddit<span>opcjonalny OAuth</span></div>
+    <div class="src">Pornhub<span>wideo · best-effort</span></div>
+  </div>
+</div></section>
+
+<section id="instalacja" style="padding-top:0"><div class="wrap">
+  <h2>Instalacja (Fedora / Linux)</h2>
+  <p class="sub">Zbuduj wersję release i zainstaluj jednym skryptem — binarkę, ikonę i wpis w menu aplikacji:</p>
+<pre><code><span class="c"># wymagania: Rust ≥ 1.80; do natywnego okna GTK:</span>
+sudo dnf install webkit2gtk4.1-devel gtk3-devel
+
+git clone &lt;adres-repo&gt; tag-gallery
+cd tag-gallery
+./scripts/install.sh        <span class="c"># buduje wariant natywny, gdy wykryje WebKitGTK</span>
+
+tag-gallery app             <span class="c"># albo kliknij „Tag Gallery” w menu aplikacji</span></code></pre>
+  <p class="warn" style="margin-top:20px">Tag Gallery służy wyłącznie osobom pełnoletnim. Treści pochodzą z zewnętrznych serwisów — zawsze kieruj się prawem swojej jurysdykcji. Wbudowany filtr bezpieczeństwa blokuje tagi związane z osobami nieletnimi oraz treścią bez zgody.</p>
+</div></section>
+
+<footer><div class="wrap">
+  Tag Gallery jest darmowym oprogramowaniem na licencji MIT. Aplikacja działa lokalnie — ta strona niczego nie hostuje poza opisem projektu.
+</div></footer>
+</body>
+</html>

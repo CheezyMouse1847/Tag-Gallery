@@ -21,7 +21,7 @@ pub const SITE: DapiSite = DapiSite {
     tag_budget: 20,
     requires_auth: true,
     safe_only: false,
-    notes: "Wymaga klucza API i ID użytkownika z ustawień konta Gelbooru.",
+    notes: "Wymaga klucza API i ID użytkownika: na gelbooru.com załóż konto, w opcjach konta (API Access) znajdziesz swój user_id i klucz API.",
     auth_hint: "Gelbooru wymaga klucza API i ID użytkownika z ustawień konta — dodaj je w Ustawieniach.",
 };
 

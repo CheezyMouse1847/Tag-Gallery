@@ -27,7 +27,7 @@ use url::Url;
 pub const ID: &str = "danbooru";
 pub const LABEL: &str = "Danbooru";
 pub const HOMEPAGE: &str = "https://danbooru.donmai.us";
-pub const NOTES: &str = "Bez logowania limit 2 tagów w zapytaniu; klucz API zwiększa limit.";
+pub const NOTES: &str = "Działa bez logowania, ale limit to 2 tagi w zapytaniu. Login + klucz API z ustawień konta Danbooru zwiększa limit tagów.";
 
 pub const POSTS_URL: &str = "https://danbooru.donmai.us/posts.json";
 pub const TAGS_URL: &str = "https://danbooru.donmai.us/tags.json";

@@ -10,6 +10,8 @@
 //! | `safebooru` | Safebooru (SFW) | none | safe-only DAPI source |
 //! | `konachan` | Konachan | none | moebooru JSON |
 //! | `yandere` | Yandere | none | moebooru JSON |
+//! | `reddit` | Reddit | optional `client_id` + secret (OAuth) | search JSON API |
+//! | `pornhub` | Pornhub | none | unofficial HTML scraping (best-effort) |
 
 pub mod base;
 pub mod danbooru;
@@ -18,6 +20,8 @@ pub mod e621;
 pub mod gelbooru;
 pub mod konachan;
 pub mod moebooru;
+pub mod pornhub;
+pub mod reddit;
 pub mod rule34;
 pub mod safebooru;
 pub mod util;
@@ -33,9 +37,10 @@ use std::sync::Arc;
 /// Build all providers with the current credentials from `config`.
 ///
 /// The order is stable and is also the UI order:
-/// `rule34`, `gelbooru`, `e621`, `danbooru`, `safebooru`, `konachan`, `yandere`.
+/// `rule34`, `gelbooru`, `e621`, `danbooru`, `safebooru`, `konachan`, `yandere`,
+/// `reddit`, `pornhub`.
 ///
-/// All seven providers are always returned, even when `rule34`/`gelbooru` lack
+/// All providers are always returned, even when `rule34`/`gelbooru` lack
 /// credentials (`configured()` reports `false` so the UI can list them).
 pub fn build_providers(config: &Config) -> Vec<Arc<dyn Provider>> {
     vec![
@@ -46,5 +51,7 @@ pub fn build_providers(config: &Config) -> Vec<Arc<dyn Provider>> {
         Arc::new(safebooru::provider(config)),
         Arc::new(konachan::provider(config)),
         Arc::new(yandere::provider(config)),
+        Arc::new(reddit::RedditProvider::new(config)),
+        Arc::new(pornhub::PornhubProvider::new(config)),
     ]
 }

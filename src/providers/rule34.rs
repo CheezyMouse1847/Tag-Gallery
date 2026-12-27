@@ -23,7 +23,7 @@ pub const SITE: DapiSite = DapiSite {
     tag_budget: 20,
     requires_auth: true,
     safe_only: false,
-    notes: "Wymaga darmowego konta i klucza API (api.rule34.xxx).",
+    notes: "Wymaga darmowego konta i klucza API: załóż konto na rule34.xxx, na stronie konta wygeneruj klucz API (sekcja API) i podaj go razem z ID użytkownika.",
     auth_hint: "Rule34 wymaga darmowego konta i klucza API (api.rule34.xxx) — dodaj ID użytkownika i klucz API w Ustawieniach.",
 };
 

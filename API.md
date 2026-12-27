@@ -131,7 +131,7 @@ upstream-only failures are returned inside `200` responses (see `errors` in sear
 #### `GET /api/sources`
 
 Response `200`: `{ "sources": [SourceInfo, ...] }` in the stable source order
-(`rule34`, `gelbooru`, `e621`, `danbooru`, `safebooru`, `konachan`, `yandere`).
+(`rule34`, `gelbooru`, `e621`, `danbooru`, `safebooru`, `konachan`, `yandere`, `reddit`, `pornhub`).
 Same `SourceInfo` objects as `sources` in `/api/settings`. Never contains secrets.
 
 ### Search and tags (auth if token enabled)
@@ -236,6 +236,23 @@ Serves a file from the downloads directory. Supports `Range` requests. Sets
   "downloads_dir":"/home/user/Pobrane/Tag-Gallery", "max_file_mb":500, "default_limit":40,
   "sources":[ SourceInfo, ... ] }
 ```
+
+#### `GET /api/stats`
+
+Response `200`: `{ "favorites": n, "library_items": n, "library_bytes": n,
+"jobs_active": n, "jobs_done": n, "jobs_failed": n, "jobs_canceled": n,
+"sources_configured": n, "blocklist_size": n }` — local counters for the
+settings screen (no secrets, no paths).
+
+#### `GET /api/proxy/media?url=<encoded>`
+
+Built-in network content blocker for remote media. Only `https` URLs on
+the booru CDN allow-list (same hosts as downloads) are proxied; known
+tracker/advertising host suffixes are refused with `403`. Redirect hops
+are re-validated. Missing/invalid `url` → `400`. Response streams the
+upstream body with `Cache-Control: private, max-age=3600`. The web UI
+uses it for previews/lightbox media when no token is configured
+(`tg_proxy` toggle in settings); with a token it loads media directly.
 
 #### `PUT /api/sources/:id/credentials`
 

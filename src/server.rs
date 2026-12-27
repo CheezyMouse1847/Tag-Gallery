@@ -165,6 +165,18 @@ impl ApiError {
             message: msg.into(),
         }
     }
+    pub fn forbidden(msg: impl Into<String>) -> Self {
+        ApiError {
+            status: StatusCode::FORBIDDEN,
+            message: msg.into(),
+        }
+    }
+    pub fn bad_gateway(msg: impl Into<String>) -> Self {
+        ApiError {
+            status: StatusCode::BAD_GATEWAY,
+            message: msg.into(),
+        }
+    }
 }
 
 impl IntoResponse for ApiError {
@@ -659,6 +671,199 @@ async fn put_credentials(
 }
 
 // ---------------------------------------------------------------------------
+// Handlers: statistics & built-in network content blocker (media proxy)
+// ---------------------------------------------------------------------------
+
+/// Host suffixes always blocked by the built-in content blocker (known
+/// advertising / tracking networks). Matching is suffix-based, likewise
+/// to the downloader's allow-list: `host == blocked || host.ends_with("." + blocked)`.
+const BLOCKED_MEDIA_HOSTS: &[&str] = &[
+    "doubleclick.net",
+    "googlesyndication.com",
+    "googletagmanager.com",
+    "google-analytics.com",
+    "analytics.google.com",
+    "facebook.net",
+    "connect.facebook.net",
+    "analytics.tiktok.com",
+    "scorecardresearch.com",
+    "quantserve.com",
+    "adsrvr.org",
+    "adnxs.com",
+    "criteo.com",
+    "taboola.com",
+    "outbrain.com",
+    "amazon-adsystem.com",
+    "bat.bing.com",
+    "clarity.ms",
+    "hotjar.com",
+    "mixpanel.com",
+    "segment.io",
+    "segment.com",
+    "fullstory.com",
+    "smartadserver.com",
+    "pubmatic.com",
+    "rubiconproject.com",
+    "casalemedia.com",
+    "openx.net",
+    "yieldmo.com",
+    "sharethrough.com",
+    "krxd.net",
+];
+
+fn host_is_blocked(host: &str) -> bool {
+    BLOCKED_MEDIA_HOSTS
+        .iter()
+        .any(|b| host == *b || host.ends_with(&format!(".{b}")))
+}
+
+fn host_is_allowed(host: &str, allowed: &[String]) -> bool {
+    allowed
+        .iter()
+        .any(|a| host == a.as_str() || host.ends_with(&format!(".{a}")))
+}
+
+/// Validate one proxy target URL against the blocker + CDN allow-list.
+/// `Err(status)` carries the HTTP status to return.
+fn validate_proxy_url(raw: &str, allowed: &[String]) -> Result<url::Url, StatusCode> {
+    let parsed = url::Url::parse(raw).map_err(|_| StatusCode::BAD_REQUEST)?;
+    if parsed.scheme() != "https" || !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    let Some(host) = parsed.host_str().map(|h| h.to_ascii_lowercase()) else {
+        return Err(StatusCode::BAD_REQUEST);
+    };
+    if host.parse::<std::net::IpAddr>().is_ok() {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    if host_is_blocked(&host) {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    if !host_is_allowed(&host, allowed) {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    Ok(parsed)
+}
+
+async fn stats_get(State(st): State<AppState>) -> Json<Value> {
+    let favorites = st.store.favorites().len() as u64;
+    let library = st.store.library();
+    let library_bytes: u64 = library.iter().map(|i| i.bytes).sum();
+    let jobs = st.downloads.jobs();
+    let count = |want: JobStatus| jobs.iter().filter(|j| j.status == want).count() as u64;
+    Json(json!({
+        "favorites": favorites,
+        "library_items": library.len() as u64,
+        "library_bytes": library_bytes,
+        "jobs_active": count(JobStatus::Queued) + count(JobStatus::Running),
+        "jobs_done": count(JobStatus::Done),
+        "jobs_failed": count(JobStatus::Failed),
+        "jobs_canceled": count(JobStatus::Canceled),
+        "sources_configured": st.source_infos().iter().filter(|s| s.enabled && s.configured).count() as u64,
+        "blocklist_size": BLOCKED_MEDIA_HOSTS.len(),
+    }))
+}
+
+/// Media proxy with the built-in content blocker: only booru CDN hosts
+/// (same allow-list as downloads) are proxied, known tracker/advertising
+/// hosts are refused, and every redirect hop is re-validated.
+async fn proxy_media(
+    State(st): State<AppState>,
+    Query(params): Query<HashMap<String, String>>,
+) -> Response {
+    let Some(raw) = params.get("url") else {
+        return ApiError::bad("Parametr 'url' jest wymagany.").into_response();
+    };
+    let allowed = lock_read(&st.config).allowed_download_hosts();
+    let mut target = match validate_proxy_url(raw, &allowed) {
+        Ok(u) => u,
+        Err(StatusCode::BAD_REQUEST) => {
+            return ApiError::bad("Nieprawidłowy adres URL.").into_response()
+        }
+        Err(_) => {
+            return ApiError::forbidden(
+                "Zablokowano przez wbudowany bloker treści (tracker/reklama) albo adres spoza dozwolonych CDN.",
+            )
+            .into_response()
+        }
+    };
+
+    let client = match reqwest::Client::builder()
+        .timeout(Duration::from_secs(60))
+        .redirect(reqwest::redirect::Policy::none())
+        .user_agent("TagGallery/1.0 (local booru gallery; +https://local.invalid/tag-gallery)")
+        .build()
+    {
+        Ok(c) => c,
+        Err(_) => return ApiError::internal("Nie udało się utworzyć klienta HTTP.").into_response(),
+    };
+
+    // Follow redirects manually, re-validating the blocker + allow-list per hop.
+    let mut response = None;
+    for _ in 0..4 {
+        match client.get(target.clone()).send().await {
+            Ok(resp) if resp.status().is_redirection() => {
+                let Some(loc) = resp.headers().get(header::LOCATION).and_then(|v| v.to_str().ok()) else {
+                    return ApiError::bad_gateway("Serwer źródłowy zwrócił przekierowanie bez adresu docelowego.").into_response();
+                };
+                target = match target.join(loc) {
+                    Ok(u) => match validate_proxy_url(u.as_str(), &allowed) {
+                        Ok(v) => v,
+                        Err(_) => {
+                            return ApiError::forbidden(
+                                "Zablokowano przekierowanie do niedozwolonego hosta.",
+                            )
+                            .into_response()
+                        }
+                    },
+                    Err(_) => return ApiError::bad("Nieprawidłowy adres przekierowania.").into_response(),
+                };
+            }
+            Ok(resp) => {
+                response = Some(resp);
+                break;
+            }
+            Err(e) => {
+                return ApiError::bad_gateway(format!("Nie udało się pobrać pliku z serwera źródłowego: {e}"))
+                    .into_response();
+            }
+        }
+    }
+    let Some(upstream) = response else {
+        return ApiError::bad_gateway("Za dużo przekierowań z serwera źródłowego.").into_response();
+    };
+    let status = StatusCode::from_u16(upstream.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
+    if !status.is_success() {
+        return ApiError::bad_gateway(format!("Serwer źródłowy odpowiedział statusem {status}."))
+            .into_response();
+    }
+    let content_type = upstream
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream")
+        .to_string();
+    let content_length = upstream.content_length();
+    let stream = futures::StreamExt::map(upstream.bytes_stream(), |item| {
+        item.map_err(std::io::Error::other)
+    });
+    let mut resp = Response::new(Body::from_stream(stream));
+    *resp.status_mut() = status;
+    if let Ok(v) = HeaderValue::from_str(&content_type) {
+        resp.headers_mut().insert(header::CONTENT_TYPE, v);
+    }
+    if let Some(len) = content_length {
+        resp.headers_mut()
+            .insert(header::CONTENT_LENGTH, HeaderValue::from(len));
+    }
+    resp.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, max-age=3600"),
+    );
+    resp
+}
+
+// ---------------------------------------------------------------------------
 // Handlers: local media files (Range support)
 // ---------------------------------------------------------------------------
 
@@ -907,6 +1112,8 @@ pub fn app(state: AppState) -> Router {
         .route("/api/favorites", get(favorites_list))
         .route("/api/favorites/{uid}", put(favorite_put).delete(favorite_delete))
         .route("/api/settings", get(settings_get))
+        .route("/api/stats", get(stats_get))
+        .route("/api/proxy/media", get(proxy_media))
         .route("/api/sources/{id}/credentials", put(put_credentials))
         .layer(middleware::from_fn_with_state(state.clone(), gate))
         .with_state(state)

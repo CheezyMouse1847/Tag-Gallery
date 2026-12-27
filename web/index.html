@@ -45,6 +45,7 @@
     <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7"/></symbol>
     <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/></symbol>
     <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.8 12S6.2 5.8 12 5.8 21.2 12 21.2 12 17.8 18.2 12 18.2 2.8 12 2.8 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M2.8 12S6.2 5.8 12 5.8 21.2 12 21.2 12 17.8 18.2 12 18.2 2.8 12 2.8 12z"/><path d="M4 4l16 16"/></symbol>
     <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.8"/><rect x="13" y="4" width="7" height="7" rx="1.8"/><rect x="4" y="13" width="7" height="7" rx="1.8"/><rect x="13" y="13" width="7" height="7" rx="1.8"/></symbol>
     <symbol id="i-select" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2"/><path d="M8.2 12.3l2.6 2.6 5-5.2"/></symbol>
   </svg>
@@ -90,7 +91,7 @@
         <a class="side-link" href="#/settings" data-route="settings"><svg class="icon"><use href="#i-settings"></use></svg><span>Ustawienia</span></a>
       </nav>
       <div class="side-section">
-        <div class="side-heading">Ostatnie wyszukiwania</div>
+        <div class="side-heading">Ostatnie wyszukiwania <button type="button" class="filter-link" id="clear-recents" style="float:right">Wyczyść</button></div>
         <div class="side-recent" id="side-recent"></div>
       </div>
       <div class="side-section side-sources">
@@ -98,6 +99,8 @@
         <div class="side-source-list" id="side-sources"></div>
       </div>
       <div class="sidebar-foot">
+        <button type="button" class="icon-btn" id="theme-toggle" title="Motyw: automatyczny / jasny / ciemny" aria-label="Przełącz motyw"><svg class="icon"><use href="#i-moon"></use></svg></button>
+        <button type="button" class="icon-btn" id="help-btn" title="Skróty klawiszowe i pomoc" aria-label="Pomoc i skróty klawiszowe"><svg class="icon"><use href="#i-info"></use></svg></button>
         <span class="dot dot-ok"></span><span id="side-status">Połączono lokalnie</span>
       </div>
     </aside>
@@ -133,9 +136,22 @@
           <div class="search-meta">
             <div class="quick-row" id="recent-row"></div>
           </div>
+          <div id="resolve-preview" class="resolve-preview" hidden></div>
           <div class="toolbar-row">
             <button type="button" class="btn btn-soft filter-toggle" id="filter-toggle" aria-haspopup="dialog">
               <svg class="icon"><use href="#i-settings"></use></svg><span>Filtry</span><span class="filter-count" id="filter-count" hidden>0</span>
+            </button>
+            <button type="button" class="btn btn-soft filter-toggle" id="incognito-toggle" aria-pressed="false" title="Tryb incognito: tylko bezpieczne (safe) treści, bez zapisywania historii">
+              <svg class="icon"><use href="#i-eye"></use></svg><span>Incognito</span>
+            </button>
+            <button type="button" class="btn btn-soft filter-toggle" id="download-page-btn" title="Pobierz wszystkie wyniki tej strony">
+              <svg class="icon"><use href="#i-download"></use></svg><span>Pobierz stronę</span>
+            </button>
+            <button type="button" class="btn btn-soft filter-toggle" id="density-btn" title="Rozmiar miniaturek: mała / średnia / duża">
+              <svg class="icon"><use href="#i-grid"></use></svg><span id="density-label">Siatka: średnia</span>
+            </button>
+            <button type="button" class="btn btn-soft filter-toggle" id="view-btn" title="Przełącz widok siatka / lista">
+              <svg class="icon"><use href="#i-image"></use></svg><span id="view-label">Lista</span>
             </button>
             <div class="active-filters" id="active-filters"></div>
           </div>
@@ -153,6 +169,15 @@
             <h1 class="large-title">Biblioteka</h1>
             <p class="page-sub" id="library-summary">Pobrane pliki na tym komputerze</p>
           </div>
+          <label class="field-label" for="library-query">Szukaj w bibliotece</label>
+          <input type="search" class="input input-sm tool-input" id="library-query" placeholder="nazwa pliku, tag, źródło…">
+          <select class="select input-sm tool-select" id="library-sort" aria-label="Sortowanie biblioteki">
+            <option value="newest">Najnowsze</option>
+            <option value="name">Nazwa A–Z</option>
+            <option value="size-desc">Rozmiar: od największych</option>
+            <option value="size-asc">Rozmiar: od najmniejszych</option>
+          </select>
+          <button type="button" class="btn btn-soft" id="library-export"><svg class="icon"><use href="#i-download"></use></svg><span>Eksportuj listę</span></button>
           <button type="button" class="btn btn-soft" id="library-refresh"><svg class="icon"><use href="#i-refresh"></use></svg><span>Odśwież</span></button>
         </header>
         <div id="library-jobs" class="jobs" hidden></div>
@@ -166,6 +191,11 @@
             <h1 class="large-title">Ulubione</h1>
             <p class="page-sub" id="favorites-summary">Twoje ulubione posty z wszystkich źródeł</p>
           </div>
+          <label class="field-label" for="fav-query">Filtruj ulubione</label>
+          <input type="search" class="input input-sm tool-input" id="fav-query" placeholder="tag, źródło, ID…">
+          <input type="file" id="fav-import-file" accept="application/json,.json" hidden>
+          <button type="button" class="btn btn-soft" id="fav-export"><svg class="icon"><use href="#i-download"></use></svg><span>Eksportuj</span></button>
+          <button type="button" class="btn btn-soft" id="fav-import"><svg class="icon"><use href="#i-refresh"></use></svg><span>Importuj</span></button>
         </header>
         <div id="favorites-content"></div>
       </section>
@@ -258,6 +288,32 @@
         <aside class="lb-info" id="lb-info" aria-label="Informacje o poście"></aside>
       </div>
     </div>
+  </div>
+
+  <!-- ===== Help / shortcuts modal ===== -->
+  <div class="modal-layer" id="help-layer" hidden>
+    <div class="modal-backdrop" data-help-close></div>
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="help-title" style="width:min(560px,100%)">
+      <h2 id="help-title">Skróty i składnia</h2>
+      <div class="modal-text" style="text-align:left">
+        <p><b>Skróty klawiszowe</b></p>
+        <p><code>/</code> — fokus na wyszukiwanie · <code>Ctrl/⌘+K</code> — paleta komend · <code>1–4</code> — widoki (Szukaj / Biblioteka / Ulubione / Ustawienia) · <code>?</code> — ta pomoc · <code>Esc</code> — zamknij podgląd/panele · <code>← →</code> — poprzedni/następny w podglądzie · <code>i</code> — informacje w podglądzie</p>
+        <p><b>Składnia zapytań</b></p>
+        <p>Słowa po polsku i angielsku są tłumaczone na tagi (<code>czerwone włosy</code> → <code>red_hair</code>). <code>-tag</code> wyklucza, <code>"dwie frazy"</code> trzyma frazę razem, a <code>rating:safe</code>, <code>order:score</code> ustawiają metadane. Przytrzymaj miniaturkę, aby zaznaczać wiele wyników.</p>
+        <p><b>Tryb incognito</b> — przycisk Incognito przy filtrach: pokazuje wyłącznie treści <i>safe</i> (także w Bibliotece i Ulubionych — pozostałe są ukryte do czasu wyłączenia trybu) i nie zapisuje ostatnich wyszukiwań ani oznaczeń obejrzanych.</p>
+      </div>
+      <div class="modal-actions"><button type="button" class="btn btn-primary btn-block" id="help-close">Rozumiem</button></div>
+    </section>
+  </div>
+
+  <!-- ===== Command palette (Ctrl+K) ===== -->
+  <div class="modal-layer" id="palette-layer" hidden>
+    <div class="modal-backdrop" data-pal-close></div>
+    <section class="modal" role="dialog" aria-modal="true" aria-label="Paleta komend" style="width:min(560px,100%)">
+      <input type="search" class="input" id="palette-input" placeholder="Wpisz komendę lub wyszukiwanie…" aria-label="Komenda" autocomplete="off">
+      <div id="palette-list" style="margin-top:10px"></div>
+      <p class="hint" style="margin-top:10px">↑↓ — nawigacja · Enter — uruchom · Esc — zamknij</p>
+    </section>
   </div>
 
   <!-- ===== Toasts ===== -->

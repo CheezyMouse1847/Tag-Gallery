@@ -1987,3 +1987,18 @@ svg.icon {
   }
   .tile-shimmer, .skel-tile { animation: none !important; }
 }
+
+/* ---------- Feature pack: seen tiles, list view, gradients ---------- */
+.tile.is-seen .tile-img { opacity: .38 !important; filter: grayscale(.65); }
+.grid.list-mode { grid-template-columns: 1fr !important; }
+.grid.list-mode .tile { aspect-ratio: auto; height: 88px; }
+.grid.list-mode .tile-overlay { opacity: 1; }
+.resolve-preview { margin-top: 12px; }
+.tool-input { width: 200px; }
+.tool-select { width: auto; }
+.btn.incognito-on { background: linear-gradient(135deg, var(--accent), #ff8a3d); color: #fff; border-color: transparent; }
+.btn-primary { background: linear-gradient(135deg, var(--accent), #ff8a3d); }
+.btn-primary:hover { filter: brightness(1.08); }
+.sidebar { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 7%, var(--surface)) 0%, var(--surface) 34%); }
+.page-head .btn { flex: none; }
+@media (max-width: 760px) { .tool-input { width: 150px; } }

@@ -25,6 +25,9 @@ pub const DEFAULT_ALLOWED_HOSTS: &[&str] = &[
     "konachan.com",
     "yande.re",
     "paheal.net",
+    "redd.it",
+    "redditmedia.com",
+    "phncdn.com",
 ];
 
 fn default_limit() -> u32 {
@@ -394,6 +397,7 @@ pub fn source_auth_kind(source: &str) -> &'static str {
     match source {
         "rule34" | "gelbooru" => "user_id",
         "danbooru" | "e621" => "login",
+        "reddit" => "client_id",
         _ => "",
     }
 }
@@ -431,6 +435,7 @@ fn apply_env_overrides(cfg: &mut FileConfig) {
     apply(cfg, "gelbooru", "TAG_GALLERY_GELBOORU_USER_ID", "TAG_GALLERY_GELBOORU_API_KEY");
     apply(cfg, "danbooru", "TAG_GALLERY_DANBOORU_LOGIN", "TAG_GALLERY_DANBOORU_API_KEY");
     apply(cfg, "e621", "TAG_GALLERY_E621_LOGIN", "TAG_GALLERY_E621_API_KEY");
+    apply(cfg, "reddit", "TAG_GALLERY_REDDIT_CLIENT_ID", "TAG_GALLERY_REDDIT_CLIENT_SECRET");
 }
 
 /// Returns true for `localhost`, `::1`, `127.0.0.0/8` and `[::1]`.

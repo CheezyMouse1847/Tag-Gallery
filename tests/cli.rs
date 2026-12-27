@@ -288,7 +288,7 @@ fn mcp_stdio_handshake_and_tools() {
     assert_eq!(sources_call["result"]["isError"], false);
     let text = sources_call["result"]["content"][0]["text"].as_str().unwrap();
     let parsed: Value = serde_json::from_str(text).unwrap();
-    assert_eq!(parsed["sources"].as_array().unwrap().len(), 7);
+    assert_eq!(parsed["sources"].as_array().unwrap().len(), 9);
 
     let resolve_call = by_id(5);
     assert_eq!(resolve_call["result"]["isError"], false, "resolve result: {}", resolve_call);

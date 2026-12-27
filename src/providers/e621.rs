@@ -23,7 +23,7 @@ use url::Url;
 pub const ID: &str = "e621";
 pub const LABEL: &str = "e621";
 pub const HOMEPAGE: &str = "https://e621.net";
-pub const NOTES: &str = "Działa bez konta; własny nagłówek User-Agent wymagany przez API.";
+pub const NOTES: &str = "Działa bez konta (limit 8 tagów). Opcjonalnie: login + klucz API z ustawień konta e621 (wyższe limity).";
 pub const TAG_BUDGET: usize = 10;
 
 pub const POSTS_URL: &str = "https://e621.net/posts.json";

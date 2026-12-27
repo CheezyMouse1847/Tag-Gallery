@@ -1,0 +1,211 @@
+{
+  "kind": "Listing",
+  "data": {
+    "after": null,
+    "children": [
+      {
+        "kind": "t3",
+        "data": {
+          "id": "abc123",
+          "title": "A mountain at sunset",
+          "subreddit": "pics",
+          "over_18": false,
+          "permalink": "/r/pics/comments/abc123/a_mountain_at_sunset/",
+          "url": "https://i.redd.it/abc123.jpg",
+          "thumbnail": "https://b.thumbs.redditmedia.com/abc.jpg",
+          "score": 4200,
+          "created_utc": 1766750000,
+          "link_flair_text": "Photography",
+          "media": null,
+          "preview": {
+            "images": [
+              {
+                "source": {
+                  "url": "https://i.redd.it/abc123.jpg?width=1080&format=pjpg",
+                  "width": 1080,
+                  "height": 720
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "kind": "t3",
+        "data": {
+          "id": "vid789",
+          "title": "Ocean waves loop",
+          "subreddit": "videos",
+          "over_18": false,
+          "permalink": "/r/videos/comments/vid789/ocean_waves_loop/",
+          "url": "https://v.redd.it/vid789",
+          "thumbnail": "https://b.thumbs.redditmedia.com/vid.jpg",
+          "score": 900,
+          "created_utc": 1766751000,
+          "media": {
+            "reddit_video": {
+              "fallback_url": "https://v.redd.it/vid789/DASH_1080.mp4?source=fallback",
+              "width": 1920,
+              "height": 1080,
+              "duration": 12
+            }
+          },
+          "preview": {
+            "images": [
+              {
+                "source": {
+                  "url": "https://i.redd.it/vid789.jpg",
+                  "width": 640,
+                  "height": 360
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "kind": "t3",
+        "data": {
+          "id": "txt000",
+          "title": "Just a text post",
+          "subreddit": "self",
+          "over_18": false,
+          "permalink": "/r/self/comments/txt000/just_a_text_post/",
+          "url": "https://www.reddit.com/r/self/comments/txt000/just_a_text_post/",
+          "thumbnail": "self",
+          "score": 5,
+          "created_utc": 1766752000,
+          "selftext": "hello",
+          "media": null
+        }
+      },
+      {
+        "kind": "t3",
+        "data": {
+          "id": "gal111",
+          "title": "Three frames",
+          "subreddit": "pics",
+          "over_18": true,
+          "permalink": "/r/pics/comments/gal111/three_frames/",
+          "url": "https://www.reddit.com/gallery/gal111",
+          "thumbnail": "https://b.thumbs.redditmedia.com/gal.jpg",
+          "score": 77,
+          "created_utc": 1766753000,
+          "is_gallery": true,
+          "media": null,
+          "gallery_data": {
+            "items": [
+              {
+                "media_id": "m1"
+              },
+              {
+                "media_id": "m2"
+              }
+            ]
+          },
+          "media_metadata": {
+            "m1": {
+              "s": {
+                "u": "https://i.redd.it/gal111a.jpg",
+                "width": 800,
+                "height": 600
+              }
+            },
+            "m2": {
+              "s": {
+                "u": "https://i.redd.it/gal111b.jpg",
+                "width": 800,
+                "height": 600
+              }
+            }
+          }
+        }
+      },
+      {
+        "kind": "t3",
+        "data": {
+          "id": "nsf001",
+          "title": "nsf001",
+          "subreddit": "afterdark",
+          "over_18": true,
+          "permalink": "/r/afterdark/comments/nsf001/x/",
+          "url": "https://i.redd.it/nsf001.jpg",
+          "thumbnail": "https://b.thumbs.redditmedia.com/nsf001.jpg",
+          "score": 10,
+          "created_utc": 1766754000,
+          "media": null,
+          "preview": {
+            "images": [
+              {
+                "source": {
+                  "url": "https://i.redd.it/nsf001.jpg",
+                  "width": 800,
+                  "height": 600
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "kind": "t3",
+        "data": {
+          "id": "nsf002",
+          "title": "nsf002",
+          "subreddit": "afterdark",
+          "over_18": true,
+          "permalink": "/r/afterdark/comments/nsf002/x/",
+          "url": "https://v.redd.it/nsf002",
+          "thumbnail": "https://b.thumbs.redditmedia.com/nsf002.jpg",
+          "score": 10,
+          "created_utc": 1766754000,
+          "media": {
+            "reddit_video": {
+              "fallback_url": "https://v.redd.it/nsf002/DASH_720.mp4?source=fallback",
+              "width": 1280,
+              "height": 720,
+              "duration": 30
+            }
+          },
+          "preview": {
+            "images": [
+              {
+                "source": {
+                  "url": "https://v.redd.it/nsf002",
+                  "width": 800,
+                  "height": 600
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "kind": "t3",
+        "data": {
+          "id": "nsf003",
+          "title": "nsf003",
+          "subreddit": "afterdark",
+          "over_18": false,
+          "permalink": "/r/afterdark/comments/nsf003/x/",
+          "url": "https://i.redd.it/nsf003.jpg",
+          "thumbnail": "https://b.thumbs.redditmedia.com/nsf003.jpg",
+          "score": 10,
+          "created_utc": 1766754000,
+          "media": null,
+          "preview": {
+            "images": [
+              {
+                "source": {
+                  "url": "https://i.redd.it/nsf003.jpg",
+                  "width": 800,
+                  "height": 600
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

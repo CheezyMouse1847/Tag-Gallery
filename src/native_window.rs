@@ -29,5 +29,16 @@ pub fn run(url: &str) {
     window.connect_destroy(|_| gtk::main_quit());
     window.show_all();
 
+    // SIGTERM/SIGINT (e.g. `kill`, systemd stop, Ctrl+C in a terminal)
+    // must also leave the GTK loop; otherwise only closing the window exits.
+    gtk::glib::unix_signal_add(15, || {
+        gtk::main_quit();
+        gtk::glib::ControlFlow::Continue
+    });
+    gtk::glib::unix_signal_add(2, || {
+        gtk::main_quit();
+        gtk::glib::ControlFlow::Continue
+    });
+
     gtk::main();
 }

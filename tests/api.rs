@@ -201,7 +201,7 @@ async fn static_assets_are_served_with_security_headers() {
 }
 
 #[tokio::test]
-async fn sources_and_settings_list_all_seven_providers() {
+async fn sources_and_settings_list_all_nine_providers() {
     let dir = tempfile::tempdir().unwrap();
     let state = test_state(dir.path());
 
@@ -211,7 +211,7 @@ async fn sources_and_settings_list_all_seven_providers() {
     let ids: Vec<&str> = sources.iter().map(|s| s.id.as_str()).collect();
     assert_eq!(
         ids,
-        vec!["rule34", "gelbooru", "e621", "danbooru", "safebooru", "konachan", "yandere"]
+        vec!["rule34", "gelbooru", "e621", "danbooru", "safebooru", "konachan", "yandere", "reddit", "pornhub"]
     );
     let rule34 = &sources[0];
     assert!(rule34.requires_auth && !rule34.configured);
@@ -232,7 +232,7 @@ async fn sources_and_settings_list_all_seven_providers() {
     assert_eq!(settings["max_file_mb"], 500);
     assert_eq!(settings["default_limit"], 40);
     assert!(settings["downloads_dir"].as_str().unwrap().ends_with("downloads"));
-    assert_eq!(settings["sources"].as_array().unwrap().len(), 7);
+    assert_eq!(settings["sources"].as_array().unwrap().len(), 9);
 }
 
 // ---------------------------------------------------------------------------
@@ -829,4 +829,56 @@ async fn token_protects_api_but_not_health_or_static_files() {
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["favorite"], true);
+}
+
+#[tokio::test]
+async fn stats_endpoint_reports_counts() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = test_state(dir.path());
+    let (status, _, body) = send_json(&state, get("/api/stats")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["favorites"], 0);
+    assert_eq!(body["library_items"], 0);
+    assert_eq!(body["library_bytes"], 0);
+    assert_eq!(body["jobs_active"], 0);
+    assert!(body["sources_configured"].as_u64().unwrap() >= 5);
+    assert!(body["blocklist_size"].as_u64().unwrap() > 0);
+}
+
+#[tokio::test]
+async fn media_proxy_blocks_trackers_and_unknown_hosts() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = test_state(dir.path());
+
+    // Missing url parameter -> 400.
+    let (status, _, _) = send_raw(&state, get("/api/proxy/media")).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // Known tracker host -> 403 from the built-in blocker.
+    let (status, _, _) = send_raw(
+        &state,
+        get("/api/proxy/media?url=https%3A%2F%2Fwww.google-analytics.com%2Fcollect"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // Host outside the booru CDN allow-list -> 403.
+    let (status, _, _) = send_raw(
+        &state,
+        get("/api/proxy/media?url=https%3A%2F%2Fexample.com%2Fx.jpg"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // Plain http on an allowed host -> 403 (proxy is https-only).
+    let (status, _, _) = send_raw(
+        &state,
+        get("/api/proxy/media?url=http%3A%2F%2Fsafebooru.org%2Fx.jpg"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // Garbage URL -> 400.
+    let (status, _, _) = send_raw(&state, get("/api/proxy/media?url=not-a-url")).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
 }
