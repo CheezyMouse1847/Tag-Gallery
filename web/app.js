@@ -83,7 +83,7 @@ const state = {
   density: localStorage.getItem('tg_density') || 'md',
   copyFmt: localStorage.getItem('tg_copyfmt') || 'url',
   showHiddenLib: localStorage.getItem('tg_lib_show_hidden') === '1',
-  exp: (() => { try { return { crt: false, museum: false, horror: false, boss: false, fakebuild: false, idle: false, achievements: true, ...JSON.parse(localStorage.getItem('tg_exp') || '{}') }; } catch { return { achievements: true }; } })(),
+  exp: (() => { try { return { crt: false, museum: false, horror: false, boss: false, fakebuild: false, idle: false, achievements: true, arousalTest: true, ...JSON.parse(localStorage.getItem('tg_exp') || '{}') }; } catch { return { achievements: true, arousalTest: true }; } })(),
   hrBpm: 72,
   // Tryb demo: GitHub Pages (statyczny hosting bez serwera Rust) — całe API
   // jest wtedy obsługiwane lokalnie przez demoResponse() danymi picsum.photos.
@@ -397,6 +397,7 @@ const EXP_DEFS = [
   ['shake', 'Potrząśnij telefonem (TEL4)', 'Wstrząśnięcie telefonem z otwartą wersją web losuje nowe wyniki.'],
   ['qr', 'Skan QR z kamery (TEL7)', 'Paleta komend: skanuje kod QR/matriks (kamera Iriuna) i traktuje tekst jako zapytanie.'],
   ['hrpulse', 'Smartwatch i puls (ELEKTRONIKA)', 'Slideshow zwalnia przy spokojnym pulsie, przyspiesza przy pobudzonym. Puls z suwaka poniżej albo POST /api/settings/hr (np. skrót iOS z Apple Watch).'],
+  ['arousalTest', 'Tryb testowy telefonu (domyślnie wł.)', 'TEST/parodia: przy bezruchu i spokojnym pulsie pokazuje wybrane zdjęcia, przy skoku pulsu usuwa je z widoku. Kamera analizuje tylko ruch obrazu na urządzeniu — nic nie nagrywa ani nie wysyła; to NIE jest detektor ciała.'], // arousalTest default true (ponizej)
   ['achievements', 'Odznaki (achievements)', 'Lokalne odznaki za wyszukiwania, pobrania i ulubione.'],
 ];
 const ACHIEVEMENTS = [
@@ -504,6 +505,89 @@ function setSober(on) {
   }
 }
 
+let arousal = { stream: null, timer: null, canvas: null, lastFrame: null, shown: [], active: false };
+function arousalPick() {
+  const scored = [...state.posts]
+    .filter((post) => !arousal.shown.includes(post))
+    .map((post) => ({ post, s: (post.rating === 'explicit' ? 2 : 0) + (state.favorites.has(post.uid) ? 3 : 0) + Math.min(2, (post.score || 0) / 5000) }))
+    .sort((a, b) => b.s - a.s);
+  return scored.slice(0, 12).map((x) => x.post);
+}
+async function startArousalTest() {
+  if (arousal.active) return;
+  if (!state.exp.arousalTest) { toast('Tryb testowy jest wyłączony w Ustawieniach.', 'info'); return; }
+  const layer = $('#arousal-layer');
+  const status = (t) => { const el = $('#arousal-status'); if (el) el.textContent = t; };
+  if (layer) layer.hidden = false;
+  arousal.active = true;
+  const video = $('#arousal-video');
+  try {
+    arousal.stream = await navigator.mediaDevices.getUserMedia({ video: true });
+    if (video) { video.srcObject = arousal.stream; await video.play(); }
+    status('Kamera działa: tryb TESTOWY (tylko ruch obrazu, bez nagrywania).');
+  } catch {
+    status('Brak kamery — tryb samego pulsu (HR).');
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = 64; canvas.height = 48;
+  arousal.canvas = canvas;
+  arousal.lastFrame = null;
+  let stillStreak = 0;
+  const tick = async () => {
+    if (!arousal.active) return;
+    let bpm = state.hrBpm || 72;
+    try { const hr = await apiJson('/api/settings/hr'); if (hr.bpm) bpm = hr.bpm; } catch {}
+    let still = true;
+    if (video && video.readyState >= 2 && arousal.stream) {
+      try {
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(video, 0, 0, 64, 48);
+        const data = ctx.getImageData(0, 0, 64, 48).data;
+        if (arousal.lastFrame) {
+          let diff = 0;
+          for (let i = 0; i < data.length; i += 16) diff += Math.abs(data[i] - arousal.lastFrame[i]);
+          diff /= (data.length / 16);
+          still = diff < 6;
+        }
+        arousal.lastFrame = Uint8ClampedArray.from(data);
+      } catch {}
+    }
+    stillStreak = still ? stillStreak + 1 : 0;
+    const grid = $('#arousal-grid');
+    if (bpm > 110) {
+      if (arousal.shown.length) {
+        const n = arousal.shown.length;
+        arousal.shown = [];
+        if (grid) grid.innerHTML = '';
+        status(`Puls ${Math.round(bpm)} BPM — usunięto ${n} zdjęć z widoku (nie z dysku).`);
+        toast('Tryb testowy: zdjęcia usunięte z widoku.', 'info');
+      } else {
+        status(`Puls ${Math.round(bpm)} BPM — za wysoki, nic nie pokazuję.`);
+      }
+    } else if (stillStreak >= 2 && bpm < 85) {
+      if (!arousal.shown.length) {
+        arousal.shown = arousalPick();
+        if (grid) grid.innerHTML = arousal.shown.map((post) => `<img src="${esc(mediaUrl(post.preview_url || post.file_url || ''))}" alt="">`).join('');
+      }
+      status(`Spokojnie (${Math.round(bpm)} BPM, bezruch) — wybrane zdjęcia. Ruch = zostają, skok pulsu = znikają.`);
+    } else {
+      status(`Czekam: puls ${Math.round(bpm)} BPM, ${still ? 'bezruch' : 'ruch'}…`);
+    }
+  };
+  tick();
+  arousal.timer = setInterval(tick, 1200);
+}
+function stopArousalTest() {
+  arousal.active = false;
+  if (arousal.timer) { clearInterval(arousal.timer); arousal.timer = null; }
+  try { arousal.stream?.getTracks().forEach((t) => t.stop()); } catch {}
+  arousal.stream = null;
+  arousal.shown = [];
+  arousal.lastFrame = null;
+  const l = $('#arousal-layer');
+  if (l) l.hidden = true;
+}
+
 function setupExp() {
   applyExp();
   startGamepadPolling();
@@ -531,6 +615,7 @@ function setupExp() {
   });
   $$('[data-bingo-close]').forEach((b) => b.addEventListener('click', () => { const l = $('#bingo-layer'); if (l) l.hidden = true; }));
   ['#qr-close', '#qr-close-btn'].forEach((sel) => $(sel)?.addEventListener('click', () => { const l = $('#qr-layer'); if (l) l.hidden = true; }));
+  $$('[data-arousal-close]').forEach((b) => b.addEventListener('click', () => stopArousalTest()));
   document.addEventListener('keydown', (e) => {
     if (state.exp.boss && e.ctrlKey && e.shiftKey && e.code === 'KeyB') {
       e.preventDefault();
@@ -2982,6 +3067,7 @@ const PALETTE_COMMANDS = [
   { label: 'Losowe wyniki', hint: 'sortowanie losowe dla bieżącego zapytania', run: () => { state.filters.sort = 'random'; updateFilterUI(); if (state.query || $('#search-input')?.value.trim()) submitQuery(state.query || $('#search-input').value); } },
   { label: 'Bingo tagowe', hint: 'karta 5x5 do odhaczania w sesji', run: () => openBingo() },
   { label: 'Skanuj kod QR kamerą', hint: 'tekst z kodu = zapytanie (TEL7)', run: () => openQrScan() },
+  { label: 'Tryb testowy (telefon)', hint: 'bezruch+spokojny puls = zdjęcia; skok pulsu = znikają', run: () => startArousalTest() },
   { label: 'Wyczyść ostatnie wyszukiwania', hint: 'usuwa historię Szukaj', run: () => $('#clear-recents')?.click() },
   { label: 'Pokaż skróty i pomoc', hint: '?', run: () => { $('#help-layer').hidden = false; } },
   { label: 'Odśwież bibliotekę', hint: 'pobierz listę plików ponownie', run: () => loadLibrary() },

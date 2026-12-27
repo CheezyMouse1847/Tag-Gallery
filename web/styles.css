@@ -2011,6 +2011,8 @@ body.incognito-on .side-sources { display: none; }
 .sober-tile { aspect-ratio: 4/3; border-radius: 12px; background: linear-gradient(135deg, var(--c1), var(--c2)); }
 .sober-chat { margin-top: auto; padding: 12px 16px; font-size: 13px; color: #d1d5db; display: grid; gap: 4px; }
 .sober-dim { color: #6b7280; }
+.arousal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin: 12px 0; }
+.arousal-grid img { width: 100%; aspect-ratio: 1/1; object-fit: cover; border-radius: 10px; }
 .demo-banner { background: linear-gradient(90deg, #7c3aed, #2563eb); color: #fff; text-align: center; font-size: 13px; padding: 8px 14px; }
 body.exp-crt #app { filter: sepia(.35) contrast(1.06) saturate(1.25); }
 body.exp-crt::after { content: ""; position: fixed; inset: 0; z-index: 9998; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0,0,0,.16) 0 1px, transparent 1px 3px); }
