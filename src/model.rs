@@ -417,6 +417,10 @@ pub struct SearchRequest {
     /// AI-content filter: all (default) / noai (hide AI-tagged) / onlyai.
     #[serde(default, rename = "ai")]
     pub ai_filter: AiFilter,
+    /// Internal: how many times the zero-results fallback already loosened
+    /// the tag set (not part of the public API).
+    #[serde(default, skip_serializing)]
+    pub fallback_depth: u32,
 }
 
 impl Default for SearchRequest {
@@ -440,6 +444,7 @@ impl Default for SearchRequest {
             ai_filter: AiFilter::All,
             created_after: None,
             created_before: None,
+            fallback_depth: 0,
         }
     }
 }

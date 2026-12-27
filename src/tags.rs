@@ -1287,6 +1287,17 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn resolves_zalana_variants() {
+        // "zalana spermą" (za- prefix, not "oblana") must not leak "zalana" as a tag.
+        let v = test_resolve("jinx zalana spermą z dildem w dupie", true).await;
+        assert_eq!(
+            v.tags,
+            vec!["jinx_(league_of_legends)", "cum", "covered_in_cum", "dildo", "anal"]
+        );
+        assert!(!v.tags.iter().any(|t| t == "zalana"));
+    }
+
+    #[tokio::test]
     async fn resolves_without_diacritics() {
         let v = test_resolve("czerwone wlosy -3d", true).await;
         assert_eq!(v.tags, vec!["red_hair"]);

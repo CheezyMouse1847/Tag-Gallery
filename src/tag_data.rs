@@ -97,6 +97,11 @@ pub static POLISH_ALIASES: &[(&str, &str)] = &[
     ("spermie", "cum"),
     ("oblana spermą", "cum+covered_in_cum"),
     ("oblany spermą", "cum+covered_in_cum"),
+    ("zalana spermą", "cum+covered_in_cum"),
+    ("zalany spermą", "cum+covered_in_cum"),
+    ("umazana spermą", "cum+covered_in_cum"),
+    ("umazany spermą", "cum+covered_in_cum"),
+    ("pokryta spermą", "cum+covered_in_cum"),
 ];
 
 /// English phrases / synonyms → canonical booru tag(s).

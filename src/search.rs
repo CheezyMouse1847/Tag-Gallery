@@ -397,6 +397,29 @@ impl SearchEngine {
             }
         };
 
+        // Zero-results fallback: loosen the last tags (max 2 rounds) instead
+        // of showing an empty gallery for an over-specific tag combination.
+        if items.is_empty() && !browse_all && req.fallback_depth < 2 && view.tags.len() > 2 {
+            let reduced: Vec<String> = view.tags[..view.tags.len() - 1].to_vec();
+            let dropped: Vec<String> = view.tags[reduced.len()..].to_vec();
+            let mut req2 = req.clone();
+            req2.q = reduced.join(" ");
+            req2.smart = false;
+            req2.fallback_depth += 1;
+            if let Ok(mut resp2) = Box::pin(self.search(&req2)).await {
+                if !resp2.items.is_empty() {
+                    resp2.query.notes.insert(
+                        0,
+                        format!(
+                            "Brak wyników dla pełnego zestawu tagów — poluzowano: {}.",
+                            dropped.join(" ")
+                        ),
+                    );
+                    return Ok(resp2);
+                }
+            }
+        }
+
         let took_ms = started.elapsed().as_millis() as u64;
         Ok(SearchResponse {
             query: view,
@@ -807,6 +830,44 @@ mod tests {
         let mut legacy = post("safebooru", "3", Rating::Safe, MediaType::Image, 1, 1, &[]);
         legacy.created_at = Some("Sat Dec 26 13:00:52 2025".to_string());
         assert!(e.post_passes(&legacy, &allowed, &req, &[]));
+    }
+
+    struct FakeProvider;
+
+    #[async_trait::async_trait]
+    impl Provider for FakeProvider {
+        fn id(&self) -> &'static str { "fake" }
+        fn label(&self) -> &'static str { "Fake" }
+        fn homepage(&self) -> &'static str { "https://example.test" }
+        async fn search(&self, q: &ProviderQuery) -> Result<ProviderPage, ProviderError> {
+            let ok = q.tags.iter().all(|t| t == "aa" || t == "bb");
+            Ok(ProviderPage {
+                has_more: false,
+                posts: if ok {
+                    vec![post("fake", "1", Rating::Safe, MediaType::Image, 1, 1, &[])]
+                } else {
+                    Vec::new()
+                },
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn zero_results_fallback_loosens_last_tag() {
+        let e = SearchEngine::new(
+            vec![Arc::new(FakeProvider)],
+            Vec::new(),
+            Duration::from_secs(60),
+        );
+        let req = SearchRequest {
+            q: "aa bb cc".to_string(),
+            smart: false,
+            ..Default::default()
+        };
+        let resp = e.search(&req).await.unwrap();
+        assert_eq!(resp.items.len(), 1);
+        assert!(resp.query.tags == ["aa", "bb"]);
+        assert!(resp.query.notes.iter().any(|n| n.contains("poluzowano")));
     }
 
     #[tokio::test]
