@@ -856,7 +856,29 @@ fn ollama_unavailable_hint() -> String {
     )
 }
 
-/// POST /api/chat — proxy do lokalnej Ollamy (model konfigurowalny w UI).
+/// Konfiguracja chmury AI (opcjonalna): gdy TG_CHAT_API_KEY jest ustawiony,
+/// /api/chat proxy'uje do API zgodnego z OpenAI (OpenAI/OpenRouter/Groq/…)
+/// zamiast lokalnej Ollamy. Zmienne: TG_CHAT_API_KEY, TG_CHAT_BASE_URL
+/// (domyślnie https://api.openai.com/v1), TG_CHAT_CLOUD_MODEL (domyślnie gpt-4o-mini).
+fn chat_cloud_config() -> Option<(String, String, String)> {
+    let key = std::env::var("TG_CHAT_API_KEY")
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())?;
+    let base = std::env::var("TG_CHAT_BASE_URL")
+        .ok()
+        .map(|v| v.trim().trim_end_matches('/').to_string())
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| "https://api.openai.com/v1".to_string());
+    let model = std::env::var("TG_CHAT_CLOUD_MODEL")
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| "gpt-4o-mini".to_string());
+    Some((base, key, model))
+}
+
+/// POST /api/chat — proxy do lokalnej Ollamy lub chmury AI (model konfigurowalny w UI).
 async fn chat_post(
     State(_st): State<AppState>,
     payload: Result<Json<ChatBody>, JsonRejection>,
@@ -871,6 +893,37 @@ async fn chat_post(
         .timeout(std::time::Duration::from_secs(240))
         .build()
         .map_err(|e| ApiError::internal(format!("Nie udało się zbudować klienta HTTP: {e}")))?;
+    if let Some((cbase, ckey, cmodel)) = chat_cloud_config() {
+        let payload = build_ollama_payload(&cmodel, &body.messages, body.context_heat, body.context_memory.as_deref(), body.context_spice, body.context_desc.as_deref(), body.context_name.as_deref());
+        let resp = client
+            .post(format!("{cbase}/chat/completions"))
+            .bearer_auth(&ckey)
+            .json(&payload)
+            .send()
+            .await
+            .map_err(|_| ApiError::bad_gateway("Nie można połączyć się z chmurą AI."))?;
+        let status = resp.status();
+        let text = resp
+            .text()
+            .await
+            .map_err(|e| ApiError::bad_gateway(format!("Chmura AI przerwała odpowiedź: {e}")))?;
+        if !status.is_success() {
+            return Err(ApiError::bad_gateway(format!(
+                "Chmura AI zwróciła błąd HTTP {}: {}",
+                status.as_u16(),
+                text.chars().take(300).collect::<String>()
+            )));
+        }
+        let v: Value = serde_json::from_str(&text)
+            .map_err(|e| ApiError::bad_gateway(format!("Nieprawidłowa odpowiedź chmury AI: {e}")))?;
+        let reply = v["choices"][0]["message"]["content"]
+            .as_str()
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        let model_out = v["model"].as_str().unwrap_or(&cmodel).to_string();
+        return Ok(Json(json!({ "reply": reply, "model": model_out })));
+    }
     let url = format!("{}/api/chat", ollama_base());
     let resp = client
         .post(&url)
@@ -903,6 +956,14 @@ async fn chat_post(
 
 /// GET /api/chat/models — lista modeli pobranych w Ollamie (do wyboru w UI).
 async fn chat_models_get(State(_st): State<AppState>) -> Result<Json<Value>, ApiError> {
+    if let Some((cbase, _ckey, cmodel)) = chat_cloud_config() {
+        return Ok(Json(json!({
+            "models": [cmodel.clone()],
+            "default_model": cmodel,
+            "ollama_url": cbase,
+            "provider": "cloud",
+        })));
+    }
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(15))
         .build()

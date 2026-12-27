@@ -19,6 +19,9 @@ struct ZuzaChatView: View {
     @State private var statusText = "Gotowa na czat"
     @AppStorage("tg_ios_zuza_voice") private var voiceOn = false
     @AppStorage("tg_ios_ai_name") private var aiNameStored = ""
+    @AppStorage("tg_ios_cloud_base") private var cloudBase = "https://api.openai.com/v1"
+    @AppStorage("tg_ios_cloud_model") private var cloudModel = "gpt-4o-mini"
+    @AppStorage("tg_ios_cloud_key") private var cloudKey = ""
     private var aiDisplayName: String {
         let t = aiNameStored.trimmingCharacters(in: .whitespacesAndNewlines)
         return t.isEmpty ? "Zuza" : String(t.prefix(24))
@@ -93,6 +96,18 @@ struct ZuzaChatView: View {
                     Spacer()
                     Button("Wyczyść", role: .destructive) { clearHistory() }
                         .disabled(busy)
+                }
+                VStack(spacing: 6) {
+                    HStack(spacing: 8) {
+                        TextField("Chmura API URL", text: $cloudBase)
+                            .textFieldStyle(.roundedBorder)
+                            .autocorrectionDisabled()
+                        TextField("Model chmury", text: $cloudModel)
+                            .textFieldStyle(.roundedBorder)
+                            .autocorrectionDisabled()
+                    }
+                    SecureField("Klucz API chmury (opcjonalnie)", text: $cloudKey)
+                        .textFieldStyle(.roundedBorder)
                 }
                 .font(.subheadline)
             }
@@ -215,7 +230,12 @@ struct ZuzaChatView: View {
 
         let history = Array(messages.suffix(Self.sendLimit))
 
-        // 1) Serwer Tag Gallery, 2) bezpośrednia Ollama, 3) lokalny komunikat.
+        // 0) Chmura (gdy klucz ustawiony), 1) serwer, 2) Ollama direct, 3) komunikat.
+        if !cloudKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           let reply = await fetchFromCloud(history) {
+            handleReply(reply)
+            return
+        }
         if let reply = await fetchFromServer(history) {
             handleReply(reply)
             return
@@ -238,6 +258,34 @@ struct ZuzaChatView: View {
         statusText = "\(aiDisplayName) odpowiedziała."
         DualSenseBridge.shared.pulseFavorite()
         speak(reply)
+    }
+
+    @MainActor
+    private func fetchFromCloud(_ history: [ZuzaChatMessage]) async -> String? {
+        let key = cloudKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { return nil }
+        var base = cloudBase.trimmingCharacters(in: .whitespacesAndNewlines)
+        if base.isEmpty { base = "https://api.openai.com/v1" }
+        while base.hasSuffix("/") { base.removeLast() }
+        guard let url = URL(string: "\(base)/chat/completions") else { return nil }
+        var messages = [OllamaChatMessage(role: "system", content: Self.ZUZA_SYSTEM_PROMPT.replacingOccurrences(of: "Zuza", with: aiDisplayName))]
+        messages += history.map { OllamaChatMessage(role: $0.role, content: $0.text) }
+        let payload = CloudChatRequest(model: cloudModel.isEmpty ? "gpt-4o-mini" : cloudModel, messages: messages)
+        guard let body = try? JSONEncoder().encode(payload) else { return nil }
+        var request = URLRequest(url: url, timeoutInterval: 120)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        request.httpBody = body
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { return nil }
+            guard let decoded = try? JSONDecoder().decode(CloudChatResponse.self, from: data) else { return nil }
+            let reply = decoded.choices.first?.message.content.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return reply.isEmpty ? nil : reply
+        } catch {
+            return nil
+        }
     }
 
     @MainActor
@@ -387,6 +435,19 @@ struct ZuzaChatView: View {
         let message: String?
         let error: String?
         let detail: String?
+    }
+
+    private struct CloudChatRequest: Encodable {
+        let model: String
+        let messages: [OllamaChatMessage]
+    }
+
+    private struct CloudChatResponse: Decodable {
+        let choices: [CloudChoice]
+    }
+
+    private struct CloudChoice: Decodable {
+        let message: OllamaResponseMessage
     }
 
     private struct OllamaChatMessage: Encodable {

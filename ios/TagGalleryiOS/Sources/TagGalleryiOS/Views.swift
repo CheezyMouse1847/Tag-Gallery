@@ -210,6 +210,10 @@ struct SearchView: View {
     @State private var loading = false
     @State private var searchedOnce = false
     @State private var searchNotes: [String] = []
+    @ObservedObject private var gamification = GamificationStore.shared
+    @State private var showStory = false
+    @State private var storyPosts: [PostData] = []
+    @State private var storyStartIndex = 0
     @FocusState private var searchFocused: Bool
 
     private let columns = [GridItem(.adaptive(minimum: 170), spacing: 8)]
@@ -238,6 +242,38 @@ struct SearchView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 12)
                 }
+
+                HStack(spacing: 12) {
+                    Text("🔥 \(Int(gamification.heatDisplay))%")
+                        .font(.footnote.bold())
+                        .foregroundStyle(.orange)
+                    Spacer()
+                    Button("▶ Story") {
+                        guard !posts.isEmpty else { return }
+                        storyPosts = posts
+                        storyStartIndex = 0
+                        showStory = true
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(posts.isEmpty)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 4)
+
+                CreatorCardView(onSearch: { tags in
+                    query = tags
+                    Task { await runSearch(reset: true) }
+                }, onPlaySequence: { steps in
+                    guard let first = steps.first else { return }
+                    query = first
+                    Task {
+                        await runSearch(reset: true)
+                        storyPosts = posts
+                        storyStartIndex = 0
+                        showStory = true
+                    }
+                })
+                .padding(.horizontal, 12)
 
                 if loading && posts.isEmpty {
                     ProgressView("Wczytywanie…").frame(maxHeight: .infinity)
@@ -295,6 +331,24 @@ struct SearchView: View {
                 }
             }
             .task { if !searchedOnce { await runSearch(reset: true) } }
+            .fullScreenCover(isPresented: $showStory) {
+                StoryView(
+                    posts: storyPosts,
+                    startIndex: storyStartIndex,
+                    onClose: { showStory = false },
+                    onFavorite: { post in favorites.toggle(post) },
+                    onSequenceEnd: {
+                        let idx = GamificationStore.shared.sequenceIndex
+                        let steps = GamificationStore.shared.sequenceSteps
+                        guard idx >= 0, idx < steps.count else { return }
+                        query = steps[idx]
+                        Task {
+                            await runSearch(reset: true)
+                            storyPosts = posts
+                        }
+                    }
+                )
+            }
         }
     }
 
@@ -314,6 +368,7 @@ struct SearchView: View {
             }
             hasMore = resp.hasMore ?? false
             searchNotes = resp.notes ?? []
+            if reset { GamificationStore.shared.bumpHeat(3) }
             if let first = resp.items.first { DualSenseBridge.shared.pulseForSource(first.source) }
             searchedOnce = true
         } catch {
@@ -444,6 +499,7 @@ struct PostDetailView: View {
                     Button {
                         favorites.toggle(post)
                         favoriteToggleCounter += 1
+                        GamificationStore.shared.bumpHeat(4)
                         DualSenseBridge.shared.pulseFavorite()
                     } label: {
                         Label(favorites.contains(post) ? "W ulubionych" : "Dodaj do ulubionych",
@@ -506,7 +562,10 @@ struct PostDetailView: View {
         }
         .navigationTitle(post.sourceLabel ?? post.source)
         .navigationBarTitleDisplayMode(.inline)
-        .task { DualSenseBridge.shared.pulseForPost(post) }
+        .task {
+            DualSenseBridge.shared.pulseForPost(post)
+            GamificationStore.shared.bumpHeat(5)
+        }
         .sensoryFeedback(.impact(weight: .medium), trigger: favoriteToggleCounter)
         .alert("Zdjęcia", isPresented: Binding(get: { photoMsg != nil }, set: { if !$0 { photoMsg = nil } })) {
             Button("OK", role: .cancel) { photoMsg = nil }
@@ -588,6 +647,7 @@ struct FavoritesView: View {
 struct SettingsView: View {
     @StateObject private var client = APIClient.shared
     @StateObject private var bridge = DualSenseBridge.shared
+    @ObservedObject private var gamification = GamificationStore.shared
     @FocusState private var fieldFocused: Bool
     @AppStorage("faceIDLock") private var faceLock = false
     @AppStorage("tg_ios_autolock_min") private var autolockMin = 0
@@ -605,8 +665,12 @@ struct SettingsView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 // Filtry (incognito + AI) mieszkają teraz w menu „Filtry” przy szukaniu.
+                Section("Profil fetyszy") {
+                    FetishProfileSectionView()
+                }
                 Section("Prywatność") {
                     Toggle("Blokada Face ID / kod blokady", isOn: $faceLock)
+                    Toggle("Reżyser Zuzy w Story", isOn: $gamification.directorOn)
                     Picker("Autoblokada po powrocie (min)", selection: $autolockMin) {
                         Text("wył.").tag(0)
                         Text("1 min").tag(1)

@@ -17,7 +17,7 @@
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="stylesheet" href="styles.css?v=4">
   <script defer src="dict.js?v=1"></script>
-  <script defer src="app.js?v=25"></script>
+  <script defer src="app.js?v=27"></script>
 </head>
 <body>
   <!-- SVG icon sprite (SF-Symbols-like, stroke icons) -->
@@ -491,6 +491,22 @@
                 <label class="field-label" for="chat-ai-name">Imię AI</label>
                 <input class="input" id="chat-ai-name" maxlength="24" placeholder="domyślnie: Zuza / AI">
                 <p class="hint">Puste = domyślnie (desktop: Zuza, wersja z GitHuba: AI).</p>
+              </div>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label class="field-label" for="chat-cloud-base">Chmura API URL</label>
+                <input class="input" id="chat-cloud-base" value="https://api.openai.com/v1">
+                <p class="hint">OpenAI / OpenRouter / Groq (format OpenAI). Puste pole klucza = chmura wyłączona.</p>
+              </div>
+              <div class="field">
+                <label class="field-label" for="chat-cloud-model">Model chmury</label>
+                <input class="input" id="chat-cloud-model" value="gpt-4o-mini">
+              </div>
+              <div class="field">
+                <label class="field-label" for="chat-cloud-key">Klucz API chmury</label>
+                <input class="input" id="chat-cloud-key" type="password" autocomplete="off" placeholder="zostaje tylko w tej przeglądarce">
+                <p class="hint">Gdy ustawiony, Zuza odpowiada z chmury jako pierwsza (szybciej). Rozmowa idzie wtedy do wybranego dostawcy.</p>
               </div>
             </div>
             <div class="chat-form" style="margin:8px 0">

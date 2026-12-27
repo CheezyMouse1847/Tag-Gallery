@@ -12,10 +12,10 @@
       "localizedDescription": "Standalone: wyszukiwanie tagow PL/EN bezposrednio ze zrodel booru z telefonu, slownik PL->EN wbudowany, siatka wynikow i ulubione lokalnie. Opcjonalnie serwer PC w LAN (Pornhub, biblioteka plikow, synchronizacja ulubionych).",
       "iconURL": "https://cheezymouse1847.github.io/Tag-Gallery/app/icon-512.png",
       "downloadURL": "https://github.com/CheezyMouse1847/Tag-Gallery/releases/download/ios-ipa/tag-gallery.ipa",
-      "version": "1.0.64",
-      "versionDate": "2026-12-27T22:16:08Z",
-      "versionDescription": "Build 1.0.64 (automatyczna aktualizacja przez AltStore/SideStore).",
-      "size": 850039
+      "version": "1.0.70",
+      "versionDate": "2026-12-27T22:43:05Z",
+      "versionDescription": "Build 1.0.70 (automatyczna aktualizacja przez AltStore/SideStore).",
+      "size": 1006756
     }
   ]
 }

@@ -2956,6 +2956,12 @@ function setupZuza() {
     spiceAuto.addEventListener('change', () => { try { localStorage.setItem('tg_zuza_spice_auto', spiceAuto.checked ? '1' : '0'); } catch {} spicePaint(); });
   }
   spicePaint();
+  const cloudBase = $('#chat-cloud-base');
+  const cloudModel = $('#chat-cloud-model');
+  const cloudKey = $('#chat-cloud-key');
+  if (cloudBase) { cloudBase.value = localStorage.getItem('tg_zuza_cloud_base') || 'https://api.openai.com/v1'; cloudBase.addEventListener('change', () => { try { localStorage.setItem('tg_zuza_cloud_base', cloudBase.value); } catch {} }); }
+  if (cloudModel) { cloudModel.value = localStorage.getItem('tg_zuza_cloud_model') || 'gpt-4o-mini'; cloudModel.addEventListener('change', () => { try { localStorage.setItem('tg_zuza_cloud_model', cloudModel.value); } catch {} }); }
+  if (cloudKey) { cloudKey.value = localStorage.getItem('tg_zuza_cloud_key') || ''; cloudKey.addEventListener('change', () => { try { localStorage.setItem('tg_zuza_cloud_key', cloudKey.value.trim()); } catch {} }); }
   const hapBox = $('#chat-haptics');
   if (hapBox) {
     hapBox.checked = localStorage.getItem('tg_zuza_haptics') !== '0';
@@ -3514,11 +3520,39 @@ function renderZuzaMemory() {
 function zuzaDirectorOn() { return localStorage.getItem('tg_zuza_director') === '1'; }
 let storyTimer = null;
 function directorDelayMs() { return Math.max(5000, 12000 - Math.round(heatLevel()) * 70); }
+function zuzaCloudConfigured() {
+  return !!(localStorage.getItem('tg_zuza_cloud_key') || '').trim();
+}
+async function zuzaCloudReply(messages) {
+  const base = (localStorage.getItem('tg_zuza_cloud_base') || 'https://api.openai.com/v1').trim().replace(/\/$/, '');
+  const key = (localStorage.getItem('tg_zuza_cloud_key') || '').trim();
+  const model = (localStorage.getItem('tg_zuza_cloud_model') || 'gpt-4o-mini').trim() || 'gpt-4o-mini';
+  const res = await fetch(`${base}/chat/completions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+    body: JSON.stringify({
+      model,
+      messages: [{ role: 'system', content: zuzaSystemPrompt() + zuzaHeatSuffix() + zuzaMemorySuffix() + zuzaSpiceSuffix() + zuzaDescSuffix() }, ...messages],
+      temperature: 0.85,
+      max_tokens: 220,
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error?.message || `Chmura AI zwróciła HTTP ${res.status}`);
+  const text = data?.choices?.[0]?.message?.content?.trim();
+  if (!text) throw new Error('Pusta odpowiedź chmury AI');
+  return text;
+}
 async function zuzaReplyForMessages(msgs) {
   startZuzaBreath();
-  try { return await zuzaWebLLMReply(msgs); }
-  catch (e1) { if (state.direct) throw e1; return await zuzaServerReply(msgs); }
-  finally { stopZuzaBreath(); }
+  try {
+    if (zuzaCloudConfigured()) {
+      try { return await zuzaCloudReply(msgs); }
+      catch (eCloud) { if (!navigator.gpu && state.direct) throw eCloud; }
+    }
+    try { return await zuzaWebLLMReply(msgs); }
+    catch (e1) { if (state.direct) throw e1; return await zuzaServerReply(msgs); }
+  } finally { stopZuzaBreath(); }
 }
 async function zuzaCommentForPost(post, el) {
   if (!post || !el) return;

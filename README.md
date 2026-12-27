@@ -7,7 +7,7 @@
 <p align="center"><b>Every source at once. All explicit at once. 🔥</b></p>
 
 <p align="center">
-  <a href="https://github.com/CheezyMouse1847/Tag-Gallery/releases/tag/v1.2.0"><img src="https://img.shields.io/badge/release-v1.2.0-ff375f?style=for-the-badge" alt="release v1.2.0"></a>
+  <a href="https://github.com/CheezyMouse1847/Tag-Gallery/releases/tag/v1.3.0"><img src="https://img.shields.io/badge/release-v1.3.0-ff375f?style=for-the-badge" alt="release v1.3.0"></a>
   <img src="https://img.shields.io/badge/platforms-Linux%20%C2%B7%20Android%20%C2%B7%20iOS%20%C2%B7%20Web-2ea44f?style=for-the-badge" alt="platforms">
   <img src="https://img.shields.io/badge/license-MIT-blue?style=for-the-badge" alt="MIT license">
   <img src="https://img.shields.io/badge/18%2B-only-important-red?style=for-the-badge" alt="adults only 18+">
@@ -16,7 +16,7 @@
 <p align="center">
   <a href="https://cheezymouse1847.github.io/Tag-Gallery/app/"><b>🌐 Open the web app</b></a>
   ·
-  <a href="https://github.com/CheezyMouse1847/Tag-Gallery/releases/tag/v1.2.0"><b>⬇ Download v1.2.0</b></a>
+  <a href="https://github.com/CheezyMouse1847/Tag-Gallery/releases/tag/v1.3.0"><b>⬇ Download v1.3.0</b></a>
   ·
   <a href="https://cheezymouse1847.github.io/Tag-Gallery/altstore-source.json"><b>🍎 AltStore source (iOS)</b></a>
 </p>
@@ -28,9 +28,9 @@
 | Platform | File | Install |
 |---|---|---|
 | 🌐 **Web / PWA** (any phone or computer) | [web app](https://cheezymouse1847.github.io/Tag-Gallery/app/) | open the link; on iPhone: Safari → Share → “Add to Home Screen” |
-| 🐧 **Linux** | [`.tar.gz`](https://github.com/CheezyMouse1847/Tag-Gallery/releases/download/v1.2.0/tag-gallery-linux-x86_64.tar.gz) · [`.rpm`](https://github.com/CheezyMouse1847/Tag-Gallery/releases/download/v1.2.0/tag-gallery-1.2.0-1.x86_64.rpm) · [`.AppImage`](https://github.com/CheezyMouse1847/Tag-Gallery/releases/download/v1.2.0/tag-gallery-x86_64.AppImage) | tar: `./install.sh` from the archive · rpm: `sudo dnf install ./tag-gallery-1.2.0-1.x86_64.rpm` · AppImage: `chmod +x` and run |
-| 🤖 **Android** | [`.apk`](https://github.com/CheezyMouse1847/Tag-Gallery/releases/download/v1.2.0/tag-gallery.apk) | install the APK; in the menu set your PC server address on LAN |
-| 🍎 **iOS** | [`.ipa`](https://github.com/CheezyMouse1847/Tag-Gallery/releases/download/v1.2.0/tag-gallery.ipa) | iLoader / AltStore / SideStore; auto-discovers your PC server on LAN (Bonjour) |
+| 🐧 **Linux** | [`.tar.gz`](https://github.com/CheezyMouse1847/Tag-Gallery/releases/download/v1.3.0/tag-gallery-linux-x86_64.tar.gz) · [`.rpm`](https://github.com/CheezyMouse1847/Tag-Gallery/releases/download/v1.3.0/tag-gallery-1.3.0-1.x86_64.rpm) · [`.AppImage`](https://github.com/CheezyMouse1847/Tag-Gallery/releases/download/v1.3.0/tag-gallery-x86_64.AppImage) | tar: `./install.sh` from the archive · rpm: `sudo dnf install ./tag-gallery-1.3.0-1.x86_64.rpm` · AppImage: `chmod +x` and run |
+| 🤖 **Android** | [`.apk`](https://github.com/CheezyMouse1847/Tag-Gallery/releases/download/v1.3.0/tag-gallery.apk) | install the APK; in the menu set your PC server address on LAN |
+| 🍎 **iOS** | [`.ipa`](https://github.com/CheezyMouse1847/Tag-Gallery/releases/download/v1.3.0/tag-gallery.ipa) | iLoader / AltStore / SideStore; auto-discovers your PC server on LAN (Bonjour) |
 
 ## ✨ Highlights
 
@@ -71,7 +71,7 @@ Poniżej znajduje się pełna dokumentacja po polsku.
 <p align="center"><b>Wszystkie źródła naraz. Cały explicit naraz. 🔥</b></p>
 
 <p align="center">
-  <a href="https://github.com/CheezyMouse1847/Tag-Gallery/releases/tag/v1.2.0"><img src="https://img.shields.io/badge/wydanie-v1.2.0-ff375f?style=for-the-badge" alt="wersja v1.2.0"></a>
+  <a href="https://github.com/CheezyMouse1847/Tag-Gallery/releases/tag/v1.3.0"><img src="https://img.shields.io/badge/wydanie-v1.3.0-ff375f?style=for-the-badge" alt="wersja v1.3.0"></a>
   <img src="https://img.shields.io/badge/platformy-Linux%20%C2%B7%20Android%20%C2%B7%20iOS%20%C2%B7%20Web-2ea44f?style=for-the-badge" alt="platformy">
   <img src="https://img.shields.io/badge/licencja-MIT-blue?style=for-the-badge" alt="licencja MIT">
   <img src="https://img.shields.io/badge/tylko%2018%2B-important-red?style=for-the-badge" alt="tylko dla dorosłych 18+">
@@ -80,7 +80,7 @@ Poniżej znajduje się pełna dokumentacja po polsku.
 <p align="center">
   <a href="https://cheezymouse1847.github.io/Tag-Gallery/app/"><b>🌐 Otwórz wersję webową</b></a>
   ·
-  <a href="https://github.com/CheezyMouse1847/Tag-Gallery/releases/tag/v1.2.0"><b>⬇ Pobierz v1.2.0</b></a>
+  <a href="https://github.com/CheezyMouse1847/Tag-Gallery/releases/tag/v1.3.0"><b>⬇ Pobierz v1.3.0</b></a>
   ·
   <a href="https://cheezymouse1847.github.io/Tag-Gallery/altstore-source.json"><b>🍎 Źródło AltStore (iOS)</b></a>
 </p>
@@ -92,9 +92,9 @@ Poniżej znajduje się pełna dokumentacja po polsku.
 | Platforma | Plik | Instalacja |
 |---|---|---|
 | 🌐 **Web / PWA** (dowolny telefon i komputer) | [wersja webowa](https://cheezymouse1847.github.io/Tag-Gallery/app/) | otwórz link; na iPhonie: Safari → Udostępnij → „Dodaj do ekranu głównego” |
-| 🐧 **Linux** | [`.tar.gz`](https://github.com/CheezyMouse1847/Tag-Gallery/releases/download/v1.2.0/tag-gallery-linux-x86_64.tar.gz) · [`.rpm`](https://github.com/CheezyMouse1847/Tag-Gallery/releases/download/v1.2.0/tag-gallery-1.2.0-1.x86_64.rpm) · [`.AppImage`](https://github.com/CheezyMouse1847/Tag-Gallery/releases/download/v1.2.0/tag-gallery-x86_64.AppImage) | tar: `./install.sh` z paczki · rpm: `sudo dnf install ./tag-gallery-1.2.0-1.x86_64.rpm` · AppImage: `chmod +x` i uruchom |
-| 🤖 **Android** | [`.apk`](https://github.com/CheezyMouse1847/Tag-Gallery/releases/download/v1.2.0/tag-gallery.apk) | zainstaluj APK; w menu ustaw adres serwera PC z LAN |
-| 🍎 **iOS** | [`.ipa`](https://github.com/CheezyMouse1847/Tag-Gallery/releases/download/v1.2.0/tag-gallery.ipa) | iLoader / AltStore / SideStore; automatyczne wykrywanie serwera PC w LAN (Bonjour) |
+| 🐧 **Linux** | [`.tar.gz`](https://github.com/CheezyMouse1847/Tag-Gallery/releases/download/v1.3.0/tag-gallery-linux-x86_64.tar.gz) · [`.rpm`](https://github.com/CheezyMouse1847/Tag-Gallery/releases/download/v1.3.0/tag-gallery-1.3.0-1.x86_64.rpm) · [`.AppImage`](https://github.com/CheezyMouse1847/Tag-Gallery/releases/download/v1.3.0/tag-gallery-x86_64.AppImage) | tar: `./install.sh` z paczki · rpm: `sudo dnf install ./tag-gallery-1.3.0-1.x86_64.rpm` · AppImage: `chmod +x` i uruchom |
+| 🤖 **Android** | [`.apk`](https://github.com/CheezyMouse1847/Tag-Gallery/releases/download/v1.3.0/tag-gallery.apk) | zainstaluj APK; w menu ustaw adres serwera PC z LAN |
+| 🍎 **iOS** | [`.ipa`](https://github.com/CheezyMouse1847/Tag-Gallery/releases/download/v1.3.0/tag-gallery.ipa) | iLoader / AltStore / SideStore; automatyczne wykrywanie serwera PC w LAN (Bonjour) |
 
 ## ✨ Highlighty
 
