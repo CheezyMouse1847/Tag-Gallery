@@ -1,0 +1,8 @@
+[
+  {"id": 101, "name": "red_hair", "count": 40000, "type": 0, "ambiguous": false},
+  {"id": 102, "name": "red_eyes", "count": 31000, "type": 0, "ambiguous": false},
+  {"id": 103, "name": "red_dress", "count": 5200, "type": 0, "ambiguous": false},
+  {"id": 104, "name": "red_artist", "count": 70, "type": 1, "ambiguous": false},
+  {"id": 105, "name": "red_meta", "count": 5, "type": 5, "ambiguous": false},
+  {"id": 106, "name": "red_copyright", "count": 2, "type": 3, "ambiguous": false}
+]

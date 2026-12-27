@@ -1,0 +1,969 @@
+//! Axum HTTP server: JSON API, embedded frontend, token auth, security headers
+//! and the local file server for downloaded media.
+//!
+//! See `API.md` for the full contract.
+
+use crate::config::Config;
+use crate::downloads::DownloadManager;
+use crate::model::{
+    CredentialsUpdate, DownloadedItem, ErrorResponse, HealthResponse, Job, JobListResponse, JobStatus, MediaFilter, Post, Rating, SearchRequest, SettingsResponse, SortBy, SourceInfo, TagSuggestion,
+};
+use crate::providers::{build_providers, Provider};
+use crate::search::{SearchEngine, MAX_LIMIT};
+use crate::store::Store;
+use anyhow::{Context, Result as AnyResult};
+use axum::body::Body;
+use axum::extract::rejection::JsonRejection;
+use axum::extract::{Path, Query, Request, State};
+use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{delete, get, post, put};
+use axum::{Json, Router};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::sync::{Arc, RwLock};
+use std::time::Duration;
+use tokio::io::{AsyncReadExt, AsyncSeekExt};
+use tokio_util::io::ReaderStream;
+
+// ---------------------------------------------------------------------------
+// Embedded frontend assets (compiled into the binary)
+// ---------------------------------------------------------------------------
+
+const INDEX_HTML: &str = include_str!("../web/index.html");
+const APP_JS: &str = include_str!("../web/app.js");
+const STYLES_CSS: &str = include_str!("../web/styles.css");
+const MANIFEST: &str = include_str!("../web/manifest.webmanifest");
+const ICON_SVG: &str = include_str!("../web/icon.svg");
+
+const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; media-src 'self' blob: https: http:; connect-src 'self'; font-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+
+fn lock_read<T>(lock: &RwLock<T>) -> std::sync::RwLockReadGuard<'_, T> {
+    lock.read().unwrap_or_else(|e| e.into_inner())
+}
+
+fn lock_write<T>(lock: &RwLock<T>) -> std::sync::RwLockWriteGuard<'_, T> {
+    lock.write().unwrap_or_else(|e| e.into_inner())
+}
+
+// ---------------------------------------------------------------------------
+// Application state
+// ---------------------------------------------------------------------------
+
+/// Shared state for the HTTP server and the MCP server.
+#[derive(Clone)]
+pub struct AppState {
+    pub config: Arc<RwLock<Config>>,
+    pub engine: Arc<SearchEngine>,
+    pub store: Arc<Store>,
+    pub downloads: Arc<DownloadManager>,
+}
+
+fn disabled_source_ids(config: &Config) -> Vec<String> {
+    let mut ids: Vec<String> = Vec::new();
+    for id in ["rule34", "gelbooru", "e621", "danbooru", "safebooru", "konachan", "yandere"] {
+        if !config.source_enabled(id) {
+            ids.push(id.to_string());
+        }
+    }
+    ids
+}
+
+impl AppState {
+    /// Build state from configuration: store, download manager, providers and search engine.
+    pub fn new(config: Config) -> AnyResult<AppState> {
+        let store = Store::shared(&config)?;
+        let downloads = DownloadManager::new(&config, Arc::clone(&store));
+        let providers = build_providers(&config);
+        let ttl = Duration::from_secs(config.file.search.cache_ttl_secs);
+        let engine = SearchEngine::new(
+            providers,
+            config.file.safety.extra_blocked_tags.clone(),
+            ttl,
+        )
+        .with_limits(
+            config.file.search.default_limit,
+            config.file.search.max_limit,
+            config.file.search.sources.clone(),
+        );
+        engine.set_disabled(disabled_source_ids(&config));
+        Ok(AppState {
+            config: Arc::new(RwLock::new(config)),
+            engine: Arc::new(engine),
+            store,
+            downloads,
+        })
+    }
+
+    /// Rebuild providers from the current configuration (after a credentials change).
+    pub fn reload_providers(&self) {
+        let (providers, disabled) = {
+            let cfg = lock_read(&self.config);
+            (build_providers(&cfg), disabled_source_ids(&cfg))
+        };
+        self.engine.set_providers(providers);
+        self.engine.set_disabled(disabled);
+    }
+
+    /// Public description of every source (never includes secrets).
+    pub fn source_infos(&self) -> Vec<SourceInfo> {
+        let cfg = lock_read(&self.config);
+        self.engine
+            .providers()
+            .iter()
+            .map(|p| build_source_info(p.as_ref(), &cfg))
+            .collect()
+    }
+}
+
+fn build_source_info(p: &dyn Provider, cfg: &Config) -> SourceInfo {
+    let creds = cfg.source_creds(p.id());
+    SourceInfo {
+        id: p.id().to_string(),
+        label: p.label().to_string(),
+        homepage: p.homepage().to_string(),
+        requires_auth: p.requires_auth(),
+        configured: p.configured(),
+        enabled: creds.is_enabled(),
+        safe_only: p.safe_only(),
+        supports_video: p.supports_video(),
+        notes: p.notes().to_string(),
+        auth_kind: p.auth_kind().to_string(),
+        user_id_hint: creds.effective_login().map(|s| s.to_string()),
+        has_api_key: creds.effective_api_key().is_some(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Error type
+// ---------------------------------------------------------------------------
+
+#[derive(Debug)]
+pub struct ApiError {
+    pub status: StatusCode,
+    pub message: String,
+}
+
+impl ApiError {
+    pub fn bad(msg: impl Into<String>) -> Self {
+        ApiError {
+            status: StatusCode::BAD_REQUEST,
+            message: msg.into(),
+        }
+    }
+    pub fn not_found(msg: impl Into<String>) -> Self {
+        ApiError {
+            status: StatusCode::NOT_FOUND,
+            message: msg.into(),
+        }
+    }
+    pub fn internal(msg: impl Into<String>) -> Self {
+        ApiError {
+            status: StatusCode::INTERNAL_SERVER_ERROR,
+            message: msg.into(),
+        }
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        let body = ErrorResponse {
+            error: self.message,
+            detail: None,
+        };
+        (self.status, Json(body)).into_response()
+    }
+}
+
+fn json_body<T: serde::de::DeserializeOwned>(payload: Result<Json<T>, JsonRejection>) -> Result<T, ApiError> {
+    match payload {
+        Ok(Json(v)) => Ok(v),
+        Err(rej) => Err(ApiError::bad(format!(
+            "Nieprawidłowe dane wejściowe JSON: {}",
+            rej.body_text()
+        ))),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Parameter parsing helpers (shared with the CLI)
+// ---------------------------------------------------------------------------
+
+pub fn csv(value: &str) -> Vec<String> {
+    value
+        .split(',')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+pub fn parse_rating(raw: &str) -> Result<Rating, String> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "safe" | "s" | "general" | "g" => Ok(Rating::Safe),
+        "questionable" | "q" | "sensitive" => Ok(Rating::Questionable),
+        "explicit" | "e" => Ok(Rating::Explicit),
+        _ => Err(format!(
+            "Nieprawidłowa ocena: '{raw}' (dozwolone: safe, questionable, explicit)."
+        )),
+    }
+}
+
+pub fn parse_media(raw: &str) -> Result<MediaFilter, String> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "all" | "" => Ok(MediaFilter::All),
+        "image" | "images" | "photo" | "photos" => Ok(MediaFilter::Image),
+        "gif" => Ok(MediaFilter::Gif),
+        "video" | "videos" => Ok(MediaFilter::Video),
+        "animated" | "moving" => Ok(MediaFilter::Animated),
+        _ => Err(format!(
+            "Nieprawidłowy typ mediów: '{raw}' (dozwolone: all, image, gif, video, animated)."
+        )),
+    }
+}
+
+pub fn parse_sort(raw: &str) -> Result<SortBy, String> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "relevance" | "" => Ok(SortBy::Relevance),
+        "newest" | "new" => Ok(SortBy::Newest),
+        "score" => Ok(SortBy::Score),
+        "random" | "rand" => Ok(SortBy::Random),
+        _ => Err(format!(
+            "Nieprawidłowy sposób sortowania: '{raw}' (dozwolone: relevance, newest, score, random)."
+        )),
+    }
+}
+
+/// Convert seconds (float allowed) to milliseconds.
+pub fn secs_to_ms(secs: f64) -> Result<u64, String> {
+    if !secs.is_finite() || secs < 0.0 {
+        return Err("Czas trwania musi być liczbą nieujemną (w sekundach).".to_string());
+    }
+    let ms = secs * 1000.0;
+    if ms > 31_536_000_000.0 {
+        return Err("Czas trwania jest zbyt duży.".to_string());
+    }
+    Ok(ms.round() as u64)
+}
+
+fn parse_u32_param(name: &str, raw: &str) -> Result<u32, ApiError> {
+    raw.parse::<u32>()
+        .map_err(|_| ApiError::bad(format!("Nieprawidłowa wartość parametru '{name}': '{raw}' (oczekiwano liczby całkowitej ≥ 0).")))
+}
+
+fn parse_search_query(params: &HashMap<String, String>) -> Result<SearchRequest, ApiError> {
+    let get = |k: &str| {
+        params
+            .get(k)
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+    };
+    let q = params.get("q").map(|s| s.trim().to_string()).unwrap_or_default();
+    if q.is_empty() {
+        return Err(ApiError::bad("Brak parametru 'q' — podaj zapytanie."));
+    }
+    let mut req = SearchRequest {
+        q,
+        ..Default::default()
+    };
+    if let Some(s) = get("sources") {
+        req.sources = csv(s);
+    }
+    if let Some(s) = get("rating").or_else(|| get("ratings")) {
+        for r in csv(s) {
+            req.ratings.push(parse_rating(&r).map_err(ApiError::bad)?);
+        }
+    }
+    if let Some(s) = get("media") {
+        req.media = parse_media(s).map_err(ApiError::bad)?;
+    }
+    if let Some(s) = get("sort") {
+        req.sort = parse_sort(s).map_err(ApiError::bad)?;
+    }
+    if let Some(s) = get("min_width") {
+        req.min_width = Some(parse_u32_param("min_width", s)?);
+    }
+    if let Some(s) = get("min_height") {
+        req.min_height = Some(parse_u32_param("min_height", s)?);
+    }
+    if let Some(s) = get("max_width") {
+        req.max_width = Some(parse_u32_param("max_width", s)?);
+    }
+    if let Some(s) = get("max_height") {
+        req.max_height = Some(parse_u32_param("max_height", s)?);
+    }
+    if let Some(s) = get("min_duration") {
+        let v: f64 = s
+            .parse()
+            .map_err(|_| ApiError::bad(format!("Nieprawidłowa wartość min_duration: '{s}'.")))?;
+        req.min_duration_ms = Some(secs_to_ms(v).map_err(ApiError::bad)?);
+    }
+    if let Some(s) = get("max_duration") {
+        let v: f64 = s
+            .parse()
+            .map_err(|_| ApiError::bad(format!("Nieprawidłowa wartość max_duration: '{s}'.")))?;
+        req.max_duration_ms = Some(secs_to_ms(v).map_err(ApiError::bad)?);
+    }
+    if let Some(s) = get("min_score") {
+        req.min_score = Some(
+            s.parse::<i64>()
+                .map_err(|_| ApiError::bad(format!("Nieprawidłowa wartość min_score: '{s}'.")))?,
+        );
+    }
+    if let Some(s) = get("page") {
+        let p = parse_u32_param("page", s)?;
+        if p == 0 {
+            return Err(ApiError::bad("Parametr 'page' musi być ≥ 1."));
+        }
+        req.page = p;
+    }
+    if let Some(s) = get("limit") {
+        let l = parse_u32_param("limit", s)?;
+        if !(1..=MAX_LIMIT).contains(&l) {
+            return Err(ApiError::bad(format!(
+                "Parametr 'limit' musi być w zakresie 1..={MAX_LIMIT}."
+            )));
+        }
+        req.limit = l;
+    }
+    if let Some(s) = get("smart") {
+        req.smart = !matches!(s.to_ascii_lowercase().as_str(), "0" | "false" | "no" | "off");
+    }
+
+    if let (Some(a), Some(b)) = (req.min_width, req.max_width) {
+        if a > b {
+            return Err(ApiError::bad("min_width nie może być większe niż max_width."));
+        }
+    }
+    if let (Some(a), Some(b)) = (req.min_height, req.max_height) {
+        if a > b {
+            return Err(ApiError::bad("min_height nie może być większe niż max_height."));
+        }
+    }
+    if let (Some(a), Some(b)) = (req.min_duration_ms, req.max_duration_ms) {
+        if a > b {
+            return Err(ApiError::bad("min_duration nie może być większe niż max_duration."));
+        }
+    }
+    Ok(req)
+}
+
+// ---------------------------------------------------------------------------
+// Handlers: static assets
+// ---------------------------------------------------------------------------
+
+fn static_response(body: &'static str, content_type: &'static str) -> Response {
+    let mut resp = Response::new(Body::from(body));
+    resp.headers_mut()
+        .insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+    resp.headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    resp
+}
+
+async fn index() -> Response {
+    static_response(INDEX_HTML, "text/html; charset=utf-8")
+}
+async fn app_js() -> Response {
+    static_response(APP_JS, "text/javascript; charset=utf-8")
+}
+async fn styles_css() -> Response {
+    static_response(STYLES_CSS, "text/css; charset=utf-8")
+}
+async fn manifest() -> Response {
+    static_response(MANIFEST, "application/manifest+json; charset=utf-8")
+}
+async fn icon() -> Response {
+    static_response(ICON_SVG, "image/svg+xml")
+}
+
+// ---------------------------------------------------------------------------
+// Handlers: public API
+// ---------------------------------------------------------------------------
+
+async fn health(State(st): State<AppState>) -> Json<HealthResponse> {
+    let (auth_required, age_gate, downloads_dir, disabled) = {
+        let cfg = lock_read(&st.config);
+        let auth = cfg.auth_required();
+        (
+            auth,
+            cfg.file.safety.age_gate,
+            if auth {
+                String::new()
+            } else {
+                cfg.downloads_dir.to_string_lossy().to_string()
+            },
+            disabled_source_ids(&cfg),
+        )
+    };
+    let sources_configured: Vec<String> = st
+        .engine
+        .providers()
+        .iter()
+        .filter(|p| p.configured() && !disabled.iter().any(|d| d.as_str() == p.id()))
+        .map(|p| p.id().to_string())
+        .collect();
+    Json(HealthResponse {
+        status: "ok".to_string(),
+        version: crate::APP_VERSION.to_string(),
+        name: "Tag Gallery".to_string(),
+        auth_required,
+        age_gate,
+        downloads_dir,
+        sources_configured,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Handlers: sources, search, tags
+// ---------------------------------------------------------------------------
+
+async fn list_sources(State(st): State<AppState>) -> Json<Value> {
+    Json(json!({ "sources": st.source_infos() }))
+}
+
+async fn search_get(
+    State(st): State<AppState>,
+    Query(params): Query<HashMap<String, String>>,
+) -> Result<Json<Value>, ApiError> {
+    let req = parse_search_query(&params)?;
+    let resp = st.engine.search(&req).await.map_err(ApiError::bad)?;
+    serde_json::to_value(resp)
+        .map(Json)
+        .map_err(|_| ApiError::internal("Nie udało się zserializować odpowiedzi."))
+}
+
+async fn search_post(
+    State(st): State<AppState>,
+    payload: Result<Json<SearchRequest>, JsonRejection>,
+) -> Result<Json<Value>, ApiError> {
+    let req = json_body(payload)?;
+    let resp = st.engine.search(&req).await.map_err(ApiError::bad)?;
+    serde_json::to_value(resp)
+        .map(Json)
+        .map_err(|_| ApiError::internal("Nie udało się zserializować odpowiedzi."))
+}
+
+async fn tags_suggest(
+    State(st): State<AppState>,
+    Query(params): Query<HashMap<String, String>>,
+) -> Json<Value> {
+    let q = params.get("q").map(|s| s.as_str()).unwrap_or("");
+    let limit = params
+        .get("limit")
+        .and_then(|s| s.trim().parse::<usize>().ok())
+        .unwrap_or(10)
+        .clamp(1, 25);
+    let suggestions: Vec<TagSuggestion> = st.engine.suggest(q, limit).await;
+    Json(json!({ "suggestions": suggestions }))
+}
+
+#[derive(Debug, Deserialize)]
+struct ResolveBody {
+    #[serde(default)]
+    q: String,
+    #[serde(default = "default_true")]
+    smart: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+async fn tags_resolve(
+    State(st): State<AppState>,
+    payload: Result<Json<ResolveBody>, JsonRejection>,
+) -> Result<Json<Value>, ApiError> {
+    let body = json_body(payload)?;
+    if body.q.trim().is_empty() {
+        return Err(ApiError::bad("Pole 'q' nie może być puste."));
+    }
+    let view = st.engine.resolve(&body.q, body.smart).await;
+    Ok(Json(json!({ "query": view })))
+}
+
+// ---------------------------------------------------------------------------
+// Handlers: downloads, jobs, library, favorites
+// ---------------------------------------------------------------------------
+
+async fn download(
+    State(st): State<AppState>,
+    payload: Result<Json<Post>, JsonRejection>,
+) -> Result<Response, ApiError> {
+    let post = json_body(payload)?;
+    match st.downloads.enqueue(post) {
+        Ok(job) => {
+            let status = if job.status == JobStatus::Done {
+                StatusCode::OK
+            } else {
+                StatusCode::ACCEPTED
+            };
+            Ok((status, Json(json!({ "job": job }))).into_response())
+        }
+        Err(msg) => Err(ApiError::bad(msg)),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct DownloadBatchBody {
+    items: Vec<Post>,
+}
+
+async fn download_batch(
+    State(st): State<AppState>,
+    payload: Result<Json<DownloadBatchBody>, JsonRejection>,
+) -> Result<Response, ApiError> {
+    let body = json_body(payload)?;
+    if body.items.is_empty() {
+        return Err(ApiError::bad("Lista elementów do pobrania jest pusta."));
+    }
+    if body.items.len() > 100 {
+        return Err(ApiError::bad(
+            "Maksymalnie 100 elementów w jednej partii pobierania.",
+        ));
+    }
+    let jobs: Vec<Job> = st.downloads.enqueue_batch(body.items);
+    Ok((StatusCode::ACCEPTED, Json(json!({ "jobs": jobs }))).into_response())
+}
+
+async fn jobs_list(State(st): State<AppState>) -> Json<JobListResponse> {
+    Json(JobListResponse {
+        jobs: st.downloads.jobs(),
+    })
+}
+
+async fn job_cancel(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    match st.downloads.cancel(&id) {
+        Some(job) => Ok(Json(json!({ "job": job }))),
+        None => Err(ApiError::not_found(format!("Nie znaleziono zadania: {id}"))),
+    }
+}
+
+async fn library_list(State(st): State<AppState>) -> Json<Value> {
+    let items: Vec<DownloadedItem> = st.store.library();
+    let total_bytes: u64 = items.iter().map(|i| i.bytes).sum();
+    Json(json!({ "items": items, "total_bytes": total_bytes }))
+}
+
+async fn library_delete(
+    State(st): State<AppState>,
+    Path(uid): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    match st.downloads.delete_library_item(&uid) {
+        Ok(true) => Ok(Json(json!({ "ok": true }))),
+        Ok(false) => Err(ApiError::not_found("Nie znaleziono elementu w bibliotece.")),
+        Err(e) => {
+            tracing::error!("usuwanie elementu biblioteki {uid}: {e:#}");
+            Err(ApiError::internal("Nie udało się usunąć pliku z biblioteki."))
+        }
+    }
+}
+
+async fn favorites_list(State(st): State<AppState>) -> Json<Value> {
+    Json(json!({ "items": st.store.favorites() }))
+}
+
+async fn favorite_put(
+    State(st): State<AppState>,
+    Path(uid): Path<String>,
+    payload: Result<Json<Post>, JsonRejection>,
+) -> Result<Json<Value>, ApiError> {
+    let post = json_body(payload)?;
+    if post.uid.trim().is_empty() {
+        return Err(ApiError::bad("Post nie ma identyfikatora uid."));
+    }
+    if post.uid != uid {
+        return Err(ApiError::bad(
+            "Identyfikator uid w ścieżce nie zgadza się z uid w treści żądania.",
+        ));
+    }
+    st.store.add_favorite(post).map_err(|e| {
+        tracing::error!("zapis ulubionych: {e:#}");
+        ApiError::internal("Nie udało się zapisać ulubionych.")
+    })?;
+    Ok(Json(json!({ "ok": true, "favorite": true })))
+}
+
+async fn favorite_delete(
+    State(st): State<AppState>,
+    Path(uid): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    st.store.remove_favorite(&uid).map_err(|e| {
+        tracing::error!("usuwanie ulubionego {uid}: {e:#}");
+        ApiError::internal("Nie udało się usunąć z ulubionych.")
+    })?;
+    Ok(Json(json!({ "ok": true, "favorite": false })))
+}
+
+// ---------------------------------------------------------------------------
+// Handlers: settings & credentials
+// ---------------------------------------------------------------------------
+
+async fn settings_get(State(st): State<AppState>) -> Json<SettingsResponse> {
+    let sources = st.source_infos();
+    let (auth_required, age_gate, downloads_dir, max_file_mb, default_limit) = {
+        let cfg = lock_read(&st.config);
+        (
+            cfg.auth_required(),
+            cfg.file.safety.age_gate,
+            cfg.downloads_dir.to_string_lossy().to_string(),
+            cfg.file.downloads.max_file_mb,
+            cfg.file.search.default_limit,
+        )
+    };
+    Json(SettingsResponse {
+        version: crate::APP_VERSION.to_string(),
+        auth_required,
+        age_gate,
+        downloads_dir,
+        max_file_mb,
+        default_limit,
+        sources,
+    })
+}
+
+async fn put_credentials(
+    State(st): State<AppState>,
+    Path(id): Path<String>,
+    payload: Result<Json<CredentialsUpdate>, JsonRejection>,
+) -> Result<Json<Value>, ApiError> {
+    let body = json_body(payload)?;
+    let id_norm = id.trim().to_ascii_lowercase();
+    if id_norm.is_empty() || st.engine.provider(&id_norm).is_none() {
+        return Err(ApiError::not_found(format!("Nieznane źródło: {id}")));
+    }
+    {
+        let mut cfg = lock_write(&st.config);
+        cfg.update_source_credentials(
+            &id_norm,
+            body.user_id.as_deref(),
+            body.api_key.as_deref(),
+            body.enabled,
+        )
+        .map_err(|e| {
+            tracing::error!("zapis konfiguracji: {e:#}");
+            ApiError::internal("Nie udało się zapisać konfiguracji.")
+        })?;
+    }
+    st.reload_providers();
+    let info = st
+        .source_infos()
+        .into_iter()
+        .find(|s| s.id == id_norm)
+        .ok_or_else(|| ApiError::internal("Nie znaleziono źródła po aktualizacji."))?;
+    Ok(Json(json!({ "source": info })))
+}
+
+// ---------------------------------------------------------------------------
+// Handlers: local media files (Range support)
+// ---------------------------------------------------------------------------
+
+fn is_plain_filename(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 200
+        && !name.starts_with('.')
+        && !name.contains('/')
+        && !name.contains('\\')
+        && !name.contains("..")
+        && !name.contains('\0')
+        && !name.contains(':')
+}
+
+enum ByteRange {
+    Full,
+    Partial(u64, u64),
+    Unsatisfiable,
+}
+
+fn parse_range(header_value: &str, total: u64) -> ByteRange {
+    let Some(spec) = header_value.trim().strip_prefix("bytes=") else {
+        return ByteRange::Full;
+    };
+    let first = spec.split(',').next().unwrap_or("").trim();
+    let Some((start_s, end_s)) = first.split_once('-') else {
+        return ByteRange::Full;
+    };
+    if total == 0 {
+        return ByteRange::Unsatisfiable;
+    }
+    let start_s = start_s.trim();
+    let end_s = end_s.trim();
+    if start_s.is_empty() {
+        let Ok(suffix) = end_s.parse::<u64>() else {
+            return ByteRange::Full;
+        };
+        if suffix == 0 {
+            return ByteRange::Unsatisfiable;
+        }
+        let start = total.saturating_sub(suffix);
+        return ByteRange::Partial(start, total - 1);
+    }
+    let Ok(start) = start_s.parse::<u64>() else {
+        return ByteRange::Full;
+    };
+    if start >= total {
+        return ByteRange::Unsatisfiable;
+    }
+    let end = if end_s.is_empty() {
+        total - 1
+    } else {
+        match end_s.parse::<u64>() {
+            Ok(e) => e.min(total - 1),
+            Err(_) => return ByteRange::Full,
+        }
+    };
+    if end < start {
+        return ByteRange::Unsatisfiable;
+    }
+    ByteRange::Partial(start, end)
+}
+
+fn file_error(status: StatusCode, msg: &'static str) -> Response {
+    (status, Json(ErrorResponse::new(msg))).into_response()
+}
+
+async fn files_get(
+    State(st): State<AppState>,
+    Path(filename): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    if !is_plain_filename(&filename) {
+        return file_error(StatusCode::NOT_FOUND, "Nie znaleziono pliku.");
+    }
+    let dir = lock_read(&st.config).downloads_dir.clone();
+    let path = dir.join(&filename);
+
+    let meta = match tokio::fs::symlink_metadata(&path).await {
+        Ok(m) => m,
+        Err(_) => return file_error(StatusCode::NOT_FOUND, "Nie znaleziono pliku."),
+    };
+    if !meta.file_type().is_file() {
+        return file_error(StatusCode::NOT_FOUND, "Nie znaleziono pliku.");
+    }
+    let total = meta.len();
+
+    let mime = mime_guess::from_path(&filename)
+        .first_or_octet_stream()
+        .to_string();
+
+    let range_header = headers
+        .get(header::RANGE)
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.to_string());
+    let requested_range = match range_header.as_deref() {
+        Some(h)
+            if h.as_bytes()
+                .get(..6)
+                .map(|p| p.eq_ignore_ascii_case(b"bytes="))
+                .unwrap_or(false) =>
+        {
+            Some(parse_range(&h.to_ascii_lowercase(), total))
+        }
+        _ => None,
+    };
+
+    let (status, start, len) = match requested_range {
+        Some(ByteRange::Unsatisfiable) => {
+            let mut resp = file_error(StatusCode::RANGE_NOT_SATISFIABLE, "Żądany zakres jest spoza pliku.");
+            resp.headers_mut().insert(
+                header::CONTENT_RANGE,
+                HeaderValue::from_str(&format!("bytes */{total}")).unwrap_or(HeaderValue::from_static("bytes */0")),
+            );
+            return resp;
+        }
+        Some(ByteRange::Partial(a, b)) => (StatusCode::PARTIAL_CONTENT, a, b - a + 1),
+        Some(ByteRange::Full) | None => (StatusCode::OK, 0, total),
+    };
+
+    let mut file = match tokio::fs::File::open(&path).await {
+        Ok(f) => f,
+        Err(_) => return file_error(StatusCode::NOT_FOUND, "Nie znaleziono pliku."),
+    };
+    if start > 0 && file.seek(std::io::SeekFrom::Start(start)).await.is_err() {
+        return file_error(StatusCode::INTERNAL_SERVER_ERROR, "Nie udało się odczytać pliku.");
+    }
+    let limited = file.take(len);
+    let stream = ReaderStream::with_capacity(limited, 64 * 1024);
+    let body = Body::from_stream(stream);
+
+    let mut resp = Response::builder()
+        .status(status)
+        .header(header::CONTENT_TYPE, HeaderValue::from_str(&mime).unwrap_or(HeaderValue::from_static("application/octet-stream")))
+        .header(header::CONTENT_LENGTH, len.to_string())
+        .header(header::ACCEPT_RANGES, "bytes")
+        .header(header::CONTENT_DISPOSITION, format!("inline; filename=\"{filename}\""))
+        .header(header::CACHE_CONTROL, "private, max-age=3600")
+        .body(body)
+        .unwrap_or_else(|_| Response::new(Body::empty()));
+    if let Some(ByteRange::Partial(a, b)) = requested_range {
+        if let Ok(val) = HeaderValue::from_str(&format!("bytes {a}-{b}/{total}")) {
+            resp.headers_mut().insert(header::CONTENT_RANGE, val);
+        }
+    }
+    resp
+}
+
+// ---------------------------------------------------------------------------
+// Middleware: bearer auth + security headers
+// ---------------------------------------------------------------------------
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (x, y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
+fn add_security_headers(headers: &mut HeaderMap, path: &str) {
+    headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    headers.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(CONTENT_SECURITY_POLICY),
+    );
+    if path.starts_with("/api/") && !path.starts_with("/api/files/") {
+        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    }
+}
+
+async fn gate(State(st): State<AppState>, req: Request, next: Next) -> Response {
+    let path = req.uri().path().to_string();
+    let method = req.method().clone();
+    let token: Option<String> = {
+        let cfg = lock_read(&st.config);
+        cfg.token().map(|t| t.to_string())
+    };
+    if let Some(expected) = token {
+        let public = path == "/api/health" && method == Method::GET;
+        let needs_auth = path.starts_with("/api/") && !public;
+        if needs_auth {
+            let ok = req
+                .headers()
+                .get(header::AUTHORIZATION)
+                .and_then(|v| v.to_str().ok())
+                .map(|h| {
+                    let h = h.trim();
+                    let hb = h.as_bytes();
+                    let candidate = if hb.len() >= 7 && hb[..7].eq_ignore_ascii_case(b"bearer ") {
+                        h[7..].trim()
+                    } else {
+                        h
+                    };
+                    constant_time_eq(candidate.as_bytes(), expected.as_bytes())
+                })
+                .unwrap_or(false);
+            if !ok {
+                let mut resp =
+                    (StatusCode::UNAUTHORIZED, Json(ErrorResponse::new("unauthorized"))).into_response();
+                resp.headers_mut()
+                    .insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
+                add_security_headers(resp.headers_mut(), &path);
+                return resp;
+            }
+        }
+    }
+    let mut resp = next.run(req).await;
+    add_security_headers(resp.headers_mut(), &path);
+    resp
+}
+
+// ---------------------------------------------------------------------------
+// Router assembly
+// ---------------------------------------------------------------------------
+
+/// Build the complete axum application (API + embedded frontend).
+pub fn app(state: AppState) -> Router {
+    Router::new()
+        // Public static assets
+        .route("/", get(index))
+        .route("/index.html", get(index))
+        .route("/app.js", get(app_js))
+        .route("/styles.css", get(styles_css))
+        .route("/manifest.webmanifest", get(manifest))
+        .route("/icon.svg", get(icon))
+        .route("/favicon.ico", get(icon))
+        // API
+        .route("/api/health", get(health))
+        .route("/api/sources", get(list_sources))
+        .route("/api/search", get(search_get).post(search_post))
+        .route("/api/tags/suggest", get(tags_suggest))
+        .route("/api/tags/resolve", post(tags_resolve))
+        .route("/api/download", post(download))
+        .route("/api/download/batch", post(download_batch))
+        .route("/api/jobs", get(jobs_list))
+        .route("/api/jobs/{id}/cancel", post(job_cancel))
+        .route("/api/library", get(library_list))
+        .route("/api/library/{uid}", delete(library_delete))
+        .route("/api/files/{filename}", get(files_get))
+        .route("/api/favorites", get(favorites_list))
+        .route("/api/favorites/{uid}", put(favorite_put).delete(favorite_delete))
+        .route("/api/settings", get(settings_get))
+        .route("/api/sources/{id}/credentials", put(put_credentials))
+        .layer(middleware::from_fn_with_state(state.clone(), gate))
+        .with_state(state)
+}
+
+// ---------------------------------------------------------------------------
+// Server bootstrap helper
+// ---------------------------------------------------------------------------
+
+/// Bind and serve until Ctrl-C/SIGTERM. Returns the bound address via callback.
+pub async fn serve_http(
+    state: AppState,
+    host: &str,
+    port: u16,
+    on_bound: impl FnOnce(std::net::SocketAddr) + Send + 'static,
+) -> AnyResult<()> {
+    let host_clean = host.trim().trim_start_matches('[').trim_end_matches(']');
+    let addr = if host_clean.contains(':') {
+        format!("[{host_clean}]:{port}")
+    } else {
+        format!("{host_clean}:{port}")
+    };
+    let listener = tokio::net::TcpListener::bind(&addr)
+        .await
+        .with_context(|| format!("nie można nasłuchiwać na {addr} (port {port} może być zajęty)"))?;
+    let bound = listener.local_addr().unwrap_or_else(|_| {
+        format!("127.0.0.1:{port}")
+            .parse()
+            .unwrap_or_else(|_| std::net::SocketAddr::from(([127, 0, 0, 1], port)))
+    });
+    on_bound(bound);
+
+    let router = app(state);
+    axum::serve(listener, router)
+        .with_graceful_shutdown(shutdown_signal())
+        .await
+        .context("błąd serwera HTTP")?;
+    Ok(())
+}
+
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    #[cfg(unix)]
+    let terminate = async {
+        if let Ok(mut sig) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            sig.recv().await;
+        } else {
+            std::future::pending::<()>().await;
+        }
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
+        _ = ctrl_c => {},
+        _ = terminate => {},
+    }
+}

@@ -1,0 +1,58 @@
+{
+  "@attributes": {
+    "limit": 3,
+    "offset": 0,
+    "count": 3
+  },
+  "post": [
+    {
+      "id": 9001,
+      "created_at": "2026-12-26T10:00:00-05:00",
+      "score": 15,
+      "md5": "44444444444444444444444444444444",
+      "file_url": "https://img3.gelbooru.com/images/aa/bb/aabbccddeeff00112233445566778899.jpg",
+      "sample_url": "https://img3.gelbooru.com/samples/aa/bb/sample_aabbccddeeff00112233445566778899.jpg",
+      "preview_url": "https://img3.gelbooru.com/thumbnails/aa/bb/thumbnail_aabbccddeeff00112233445566778899.jpg",
+      "rating": "general",
+      "source": "https://example.invalid/art/9001",
+      "status": "active",
+      "width": 1920,
+      "height": 1080,
+      "file_size": 345678,
+      "tags": "1girl landscape sky clouds outdoors day"
+    },
+    {
+      "id": 9002,
+      "created_at": "2026-12-26T10:05:00-05:00",
+      "score": 4,
+      "md5": "55555555555555555555555555555555",
+      "file_url": "https://img3.gelbooru.com/images/cc/dd/ccddeeff00112233445566778899aabb.png",
+      "sample_url": "https://img3.gelbooru.com/samples/cc/dd/sample_ccddeeff00112233445566778899aabb.png",
+      "preview_url": "https://img3.gelbooru.com/thumbnails/cc/dd/thumbnail_ccddeeff00112233445566778899aabb.jpg",
+      "rating": "sensitive",
+      "source": "-",
+      "status": "active",
+      "width": 1200,
+      "height": 1600,
+      "file_size": 567890,
+      "tags": "solo landscape mountains sunset"
+    },
+    {
+      "id": 9003,
+      "created_at": "2026-12-26T10:10:00-05:00",
+      "score": 0,
+      "md5": "66666666666666666666666666666666",
+      "file_url": "https://img3.gelbooru.com/images/ee/ff/eeff00112233445566778899aabbccdd.mp4",
+      "sample_url": "https://img3.gelbooru.com/samples/ee/ff/sample_eeff00112233445566778899aabbccdd.jpg",
+      "preview_url": "https://img3.gelbooru.com/thumbnails/ee/ff/thumbnail_eeff00112233445566778899aabbccdd.jpg",
+      "rating": "general",
+      "source": "https://example.invalid/art/9003",
+      "status": "active",
+      "width": 1280,
+      "height": 720,
+      "file_size": 9999999,
+      "duration": 15.0,
+      "tags": "animated video landscape river"
+    }
+  ]
+}

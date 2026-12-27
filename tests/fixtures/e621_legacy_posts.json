@@ -1,0 +1,124 @@
+{
+  "posts": [
+    {
+      "id": 5000001,
+      "created_at": "2025-05-01T12:34:56.789-04:00",
+      "rating": "s",
+      "duration": null,
+      "file": {
+        "width": 1600,
+        "height": 1200,
+        "ext": "jpg",
+        "size": 456789,
+        "md5": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "url": "https://static1.e621.net/data/aa/aa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.jpg"
+      },
+      "preview": {
+        "width": 400,
+        "height": 300,
+        "url": "https://static1.e621.net/data/preview/aa/aa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.jpg"
+      },
+      "sample": {
+        "has": true,
+        "width": 1000,
+        "height": 750,
+        "url": "https://static1.e621.net/data/sample/aa/aa/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.jpg"
+      },
+      "score": {
+        "up": 120,
+        "down": 5,
+        "total": 115
+      },
+      "tags": {
+        "general": ["landscape", "sky", "clouds", "outdoors", "day"],
+        "species": ["canid", "fox"],
+        "character": ["legacy_example_(character)"],
+        "copyright": ["legacy_example_(series)"],
+        "artist": ["sample_artist"],
+        "meta": ["highres"],
+        "lore": ["some_lore"]
+      },
+      "sources": ["https://example.invalid/art/5000001"]
+    },
+    {
+      "id": 5000002,
+      "created_at": "2025-05-02T08:00:00.000-04:00",
+      "rating": "s",
+      "duration": 12.5,
+      "file": {
+        "width": 1280,
+        "height": 720,
+        "ext": "webm",
+        "size": 2345678,
+        "md5": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "url": "https://static1.e621.net/data/bb/bb/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.webm"
+      },
+      "preview": {
+        "width": 320,
+        "height": 180,
+        "url": "https://static1.e621.net/data/preview/bb/bb/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.jpg"
+      },
+      "sample": {
+        "has": false,
+        "width": 1280,
+        "height": 720,
+        "url": "https://static1.e621.net/data/bb/bb/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.webm"
+      },
+      "score": {
+        "up": 30,
+        "down": 1,
+        "total": 29
+      },
+      "tags": {
+        "general": ["animated", "video", "landscape", "waterfall"],
+        "species": [],
+        "character": [],
+        "copyright": [],
+        "artist": ["sample_animator"],
+        "meta": ["animated_webm"],
+        "lore": []
+      },
+      "sources": ["https://example.invalid/art/5000002"]
+    },
+    {
+      "id": 5000003,
+      "created_at": "2025-05-03T09:15:00.000-04:00",
+      "rating": "s",
+      "duration": null,
+      "file": {
+        "width": 480,
+        "height": 480,
+        "ext": "gif",
+        "size": 512000,
+        "md5": "cccccccccccccccccccccccccccccccc",
+        "url": "https://static1.e621.net/data/cc/cc/cccccccccccccccccccccccccccccccc.gif"
+      },
+      "preview": {
+        "width": 240,
+        "height": 240,
+        "url": "https://static1.e621.net/data/preview/cc/cc/cccccccccccccccccccccccccccccccc.jpg"
+      },
+      "sample": {
+        "has": false,
+        "width": 480,
+        "height": 480,
+        "url": "https://static1.e621.net/data/cc/cc/cccccccccccccccccccccccccccccccc.gif"
+      },
+      "score": {
+        "up": 7,
+        "down": 0,
+        "total": 7
+      },
+      "tags": {
+        "general": ["animated", "gif", "simple_background", "smile"],
+        "species": ["feline"],
+        "character": [],
+        "copyright": [],
+        "artist": ["sample_gif_artist"],
+        "meta": ["animated_gif"],
+        "lore": []
+      },
+      "sources": []
+    }
+  ]
+}

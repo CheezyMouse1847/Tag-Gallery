@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Tag Gallery
+Comment=Multi-source booru gallery and tag translator (18+)
+Comment[pl]=Wieloźródłowa galeria i wyszukiwarka tagów z tłumaczem (18+)
+Exec=tag-gallery app
+Icon=tag-gallery
+Terminal=false
+Categories=Graphics;
+Keywords=gallery;booru;tags;anime;images;videos;galeria;tagi;
+StartupNotify=false
+StartupWMClass=tag-gallery

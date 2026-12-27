@@ -1,0 +1,6 @@
+[
+  {"id": 1, "name": "red_hair", "count": 12000, "type": 0},
+  {"id": 2, "name": "red_dress", "count": 340, "type": 0},
+  {"id": 3, "name": "red_artist", "count": 50, "type": 1},
+  {"id": 4, "name": "red_character", "count": 10, "type": 4}
+]

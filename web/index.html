@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b0b0d" media="(prefers-color-scheme: dark)">
+  <meta name="description" content="Tag Gallery — prywatna galeria i wyszukiwarka treści z wielu źródeł (18+).">
+  <title>Tag Gallery</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <!-- SVG icon sprite (SF-Symbols-like, stroke icons) -->
+  <svg xmlns="http://www.w3.org/2000/svg" class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+    <symbol id="i-library" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3.5"/><circle cx="8.4" cy="10" r="1.5"/><path d="M3.5 16.5l4.6-4.2a1.6 1.6 0 0 1 2.2 0l3.2 3 1.7-1.6a1.6 1.6 0 0 1 2.2 0l2.9 2.8"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.3s-7.5-4.4-7.5-10.1A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.6c0 5.7-7.5 10.1-7.5 10.1z"/></symbol>
+    <symbol id="i-heart-fill" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 20.8s-8-4.7-8-10.7A4.9 4.9 0 0 1 12 6.9a4.9 4.9 0 0 1 8 3.2c0 6-8 10.7-8 10.7z"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M4 12h3M11 12h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/><circle cx="7" cy="12" r="2"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-chev-left" viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5"/></symbol>
+    <symbol id="i-chev-right" viewBox="0 0 24 24"><path d="M9.5 5.5L16 12l-6.5 6.5"/></symbol>
+    <symbol id="i-chev-down" viewBox="0 0 24 24"><path d="M5.5 9.5L12 16l6.5-6.5"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9.5 7V4.8h5V7M6.5 7l.9 12.2h9.2L17.5 7M10 11v4.5M14 11v4.5"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5"/><circle cx="12" cy="7.8" r=".6" fill="currentColor"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M13 5h6v6M19 5l-8.5 8.5M18 14v3.5a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 5 17.5v-10A1.5 1.5 0 0 1 6.5 6H10"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M7 4.8v14.4a.8.8 0 0 0 1.2.7l11.5-7.2a.8.8 0 0 0 0-1.4L8.2 4.1A.8.8 0 0 0 7 4.8z"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 15.5H3L12 4z"/><path d="M12 10v4"/><circle cx="12" cy="16.8" r=".6" fill="currentColor"/></symbol>
+    <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M11 4l1.7 4.6L17 10.3l-4.3 1.7L11 16.6l-1.7-4.6L5 10.3l4.3-1.7L11 4z"/><path d="M18.2 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2z"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V6.5A2 2 0 0 0 13.5 4.5h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="3"/><circle cx="9" cy="10" r="1.4"/><path d="M4 16.5l4.4-4a1.6 1.6 0 0 1 2.2 0l3 2.9 1.6-1.5a1.6 1.6 0 0 1 2.2 0l3 2.8"/></symbol>
+    <symbol id="i-film" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M8 5v14M16 5v14M3.5 9.5H8M3.5 14.5H8M16 9.5h4.5M16 14.5h4.5"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="3.8"/><path d="M10.8 12.2L19 4M15.5 7.5l2.5 2.5M13 10l2 2"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.9 5.3 3.9 8.5s-1.3 6.1-3.9 8.5c-2.6-2.4-3.9-5.3-3.9-8.5S9.4 5.9 12 3.5z"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5l7.5 2.8v5.4c0 4.5-3 7.7-7.5 9.3-4.5-1.6-7.5-4.8-7.5-9.3V6.3L12 3.5z"/><path d="M8.8 12.2l2.2 2.2 4.2-4.4"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h4l2 2.3h7a2 2 0 0 1 2 2v7.7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V7.5z"/></symbol>
+    <symbol id="i-logo" viewBox="0 0 64 64"><rect x="6" y="6" width="52" height="52" rx="15" fill="currentColor" opacity=".14"/><circle cx="32" cy="32" r="13.5" fill="none" stroke="currentColor" stroke-width="4"/><circle cx="32" cy="32" r="4.2" fill="currentColor"/><path d="M32 12.5v6M32 45.5v6M12.5 32h6M45.5 32h6M18.2 18.2l4.2 4.2M41.6 41.6l4.2 4.2M45.8 18.2l-4.2 4.2M22.4 41.6l-4.2 4.2" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" fill="none"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.8 12S6.2 5.8 12 5.8 21.2 12 21.2 12 17.8 18.2 12 18.2 2.8 12 2.8 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.8"/><rect x="13" y="4" width="7" height="7" rx="1.8"/><rect x="4" y="13" width="7" height="7" rx="1.8"/><rect x="13" y="13" width="7" height="7" rx="1.8"/></symbol>
+    <symbol id="i-select" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2"/><path d="M8.2 12.3l2.6 2.6 5-5.2"/></symbol>
+  </svg>
+
+  <!-- ===== Age gate (18+) ===== -->
+  <div id="age-gate" class="gate" hidden>
+    <div class="gate-bg" aria-hidden="true"></div>
+    <section class="gate-card" role="dialog" aria-modal="true" aria-labelledby="gate-title">
+      <span class="brand-mark gate-logo" aria-hidden="true"><svg class="icon"><use href="#i-logo"></use></svg></span>
+      <p class="gate-wordmark">Tag Gallery</p>
+      <span class="pill pill-18">18+</span>
+      <h1 id="gate-title">Treści dla dorosłych</h1>
+      <p class="gate-lead">Ta aplikacja wyszukuje i porządkuje treści z zewnętrznych serwisów booru. Część materiałów ma charakter wyłącznie dla osób dorosłych.</p>
+      <ul class="gate-list">
+        <li>Wchodząc, potwierdzasz, że masz ukończone <strong>18 lat</strong> i działasz zgodnie z prawem swojej jurysdykcji.</li>
+        <li>Treści pochodzą z zewnętrznych źródeł i mogą zawierać materiały dla dorosłych oraz nagą twórczość artystyczną.</li>
+        <li>Wyrażasz zgodę na oglądanie takich treści wyłącznie z własnej woli.</li>
+        <li>Materiały przedstawiające osoby nieletnie lub tworzone bez zgody są zabronione i nieakceptowane.</li>
+      </ul>
+      <div class="gate-actions">
+        <button type="button" class="btn btn-primary btn-lg" id="age-accept">Mam ukończone 18 lat — wejdź</button>
+        <button type="button" class="btn btn-ghost" id="age-decline">Nie mam 18 lat</button>
+      </div>
+      <p class="gate-foot">Aplikacja działa lokalnie. Treści ładują się bezpośrednio z zewnętrznych serwisów.</p>
+    </section>
+  </div>
+
+  <!-- ===== App shell ===== -->
+  <div id="app" class="app" hidden>
+    <aside class="sidebar" aria-label="Nawigacja">
+      <div class="sidebar-brand">
+        <span class="brand-mark" aria-hidden="true"><svg class="icon"><use href="#i-logo"></use></svg></span>
+        <div class="brand-text">
+          <span class="brand-name">Tag Gallery</span>
+          <span class="brand-sub">Galeria wielu źródeł</span>
+        </div>
+        <span class="pill pill-18">18+</span>
+      </div>
+      <nav class="side-nav" aria-label="Główne">
+        <a class="side-link" href="#/search" data-route="search"><svg class="icon"><use href="#i-search"></use></svg><span>Szukaj</span></a>
+        <a class="side-link" href="#/library" data-route="library"><svg class="icon"><use href="#i-library"></use></svg><span>Biblioteka</span><span class="count-badge" id="side-library-count" hidden>0</span></a>
+        <a class="side-link" href="#/favorites" data-route="favorites"><svg class="icon"><use href="#i-heart"></use></svg><span>Ulubione</span><span class="count-badge" id="side-favorites-count" hidden>0</span></a>
+        <a class="side-link" href="#/settings" data-route="settings"><svg class="icon"><use href="#i-settings"></use></svg><span>Ustawienia</span></a>
+      </nav>
+      <div class="side-section">
+        <div class="side-heading">Ostatnie wyszukiwania</div>
+        <div class="side-recent" id="side-recent"></div>
+      </div>
+      <div class="side-section side-sources">
+        <div class="side-heading">Źródła</div>
+        <div class="side-source-list" id="side-sources"></div>
+      </div>
+      <div class="sidebar-foot">
+        <span class="dot dot-ok"></span><span id="side-status">Połączono lokalnie</span>
+      </div>
+    </aside>
+
+    <div class="mobile-top">
+      <div class="mobile-brand">
+        <span class="brand-mark brand-mark-sm" aria-hidden="true"><svg class="icon"><use href="#i-logo"></use></svg></span>
+        <span class="mobile-title" id="mobile-title">Galeria</span>
+      </div>
+      <span class="pill pill-18">18+</span>
+    </div>
+
+    <main class="main" id="main" tabindex="-1">
+      <!-- ===== Search view ===== -->
+      <section class="view" id="view-search" data-view="search" hidden>
+        <header class="page-head">
+          <div>
+            <h1 class="large-title">Galeria</h1>
+            <p class="page-sub">Odkrywaj w wielu źródłach</p>
+          </div>
+        </header>
+
+        <div class="search-area">
+          <form class="search-form" id="search-form" role="search" autocomplete="off">
+            <div class="search-field" id="search-field">
+              <svg class="icon search-ico"><use href="#i-search"></use></svg>
+              <input type="search" id="search-input" name="q" placeholder="np. czerwone włosy anime girl" aria-label="Szukaj tagów lub opisów" aria-autocomplete="list" aria-controls="suggest-list" enterkeyhint="search" spellcheck="false" autocapitalize="off">
+              <button type="button" class="icon-btn input-clear" id="search-clear" aria-label="Wyczyść" hidden><svg class="icon"><use href="#i-x"></use></svg></button>
+              <button type="submit" class="btn btn-primary search-submit">Szukaj</button>
+            </div>
+            <div class="suggest" id="suggest" role="listbox" aria-label="Podpowiedzi tagów" hidden></div>
+          </form>
+          <div class="search-meta">
+            <div class="quick-row" id="recent-row"></div>
+          </div>
+          <div class="toolbar-row">
+            <button type="button" class="btn btn-soft filter-toggle" id="filter-toggle" aria-haspopup="dialog">
+              <svg class="icon"><use href="#i-settings"></use></svg><span>Filtry</span><span class="filter-count" id="filter-count" hidden>0</span>
+            </button>
+            <div class="active-filters" id="active-filters"></div>
+          </div>
+        </div>
+
+        <div id="search-results">
+          <div id="search-errors" class="errors" hidden></div>
+        </div>
+      </section>
+
+      <!-- ===== Library view ===== -->
+      <section class="view" id="view-library" data-view="library" hidden>
+        <header class="page-head">
+          <div>
+            <h1 class="large-title">Biblioteka</h1>
+            <p class="page-sub" id="library-summary">Pobrane pliki na tym komputerze</p>
+          </div>
+          <button type="button" class="btn btn-soft" id="library-refresh"><svg class="icon"><use href="#i-refresh"></use></svg><span>Odśwież</span></button>
+        </header>
+        <div id="library-jobs" class="jobs" hidden></div>
+        <div id="library-content"></div>
+      </section>
+
+      <!-- ===== Favorites view ===== -->
+      <section class="view" id="view-favorites" data-view="favorites" hidden>
+        <header class="page-head">
+          <div>
+            <h1 class="large-title">Ulubione</h1>
+            <p class="page-sub" id="favorites-summary">Twoje ulubione posty z wszystkich źródeł</p>
+          </div>
+        </header>
+        <div id="favorites-content"></div>
+      </section>
+
+      <!-- ===== Settings view ===== -->
+      <section class="view" id="view-settings" data-view="settings" hidden>
+        <header class="page-head">
+          <div>
+            <h1 class="large-title">Ustawienia</h1>
+            <p class="page-sub">Źródła, pobieranie, wygląd i dostęp</p>
+          </div>
+        </header>
+        <div id="settings-content" class="settings"></div>
+      </section>
+    </main>
+
+    <nav class="tabbar" aria-label="Nawigacja mobilna">
+      <a class="tab" href="#/search" data-route="search"><svg class="icon"><use href="#i-search"></use></svg><span>Szukaj</span></a>
+      <a class="tab" href="#/library" data-route="library"><svg class="icon"><use href="#i-library"></use></svg><span>Biblioteka</span><span class="tab-badge" id="tab-library-count" hidden>0</span></a>
+      <a class="tab" href="#/favorites" data-route="favorites"><svg class="icon"><use href="#i-heart"></use></svg><span>Ulubione</span><span class="tab-badge" id="tab-favorites-count" hidden>0</span></a>
+      <a class="tab" href="#/settings" data-route="settings"><svg class="icon"><use href="#i-settings"></use></svg><span>Ustawienia</span></a>
+    </nav>
+  </div>
+
+  <!-- ===== Filter sheet ===== -->
+  <div class="sheet-layer" id="filter-layer" hidden>
+    <div class="sheet-backdrop" data-filter-close></div>
+    <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="filter-title">
+      <header class="sheet-head">
+        <button type="button" class="btn btn-ghost btn-sm" id="filter-reset">Wyczyść</button>
+        <h2 id="filter-title">Filtry</h2>
+        <button type="button" class="btn btn-primary btn-sm" id="filter-apply">Zastosuj</button>
+      </header>
+      <div class="sheet-body" id="filter-body"></div>
+    </section>
+  </div>
+
+  <!-- ===== Token modal ===== -->
+  <div class="modal-layer" id="token-layer" hidden>
+    <div class="modal-backdrop" id="token-backdrop"></div>
+    <section class="modal token-modal" role="dialog" aria-modal="true" aria-labelledby="token-title">
+      <span class="modal-icon"><svg class="icon"><use href="#i-key"></use></svg></span>
+      <h2 id="token-title">Ten serwer wymaga tokenu dostępu</h2>
+      <p class="modal-text" id="token-desc">Aby korzystać z Tag Gallery, podaj token ustawiony przy uruchomieniu serwera (<code>--token</code> lub <code>TAG_GALLERY_TOKEN</code>). Zostanie zapisany tylko w tej przeglądarce.</p>
+      <form id="token-form" class="stack" autocomplete="off">
+        <label class="field-label" for="token-input">Token dostępu</label>
+        <input type="password" class="input" id="token-input" name="token" placeholder="Wpisz token" autocomplete="off" spellcheck="false" required>
+        <p class="form-error" id="token-error" role="alert" hidden></p>
+        <div class="modal-actions">
+          <button type="submit" class="btn btn-primary btn-block" id="token-submit">Zapisz i połącz</button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <!-- ===== Confirm dialog ===== -->
+  <div class="modal-layer" id="confirm-layer" hidden>
+    <div class="modal-backdrop" id="confirm-backdrop"></div>
+    <section class="modal confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+      <h2 id="confirm-title">Potwierdź</h2>
+      <p class="modal-text" id="confirm-message"></p>
+      <div class="modal-actions modal-actions-row">
+        <button type="button" class="btn btn-soft" id="confirm-cancel">Anuluj</button>
+        <button type="button" class="btn btn-danger" id="confirm-ok">OK</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- ===== Lightbox ===== -->
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Podgląd posta" hidden>
+    <div class="lb-backdrop" data-lb-close></div>
+    <div class="lb-shell" id="lb-shell">
+      <header class="lb-top">
+        <button type="button" class="lb-btn lb-btn-round" id="lb-close" aria-label="Zamknij podgląd"><svg class="icon"><use href="#i-x"></use></svg></button>
+        <div class="lb-counter" id="lb-counter" aria-live="polite"></div>
+        <div class="lb-actions">
+          <button type="button" class="lb-btn lb-fav" id="lb-fav" aria-label="Dodaj do ulubionych" aria-pressed="false"><svg class="icon"><use href="#i-heart"></use></svg></button>
+          <button type="button" class="lb-btn lb-btn-round" id="lb-info-btn" aria-label="Pokaż informacje" aria-pressed="false"><svg class="icon"><use href="#i-info"></use></svg></button>
+          <button type="button" class="lb-btn lb-download" id="lb-download"><svg class="icon"><use href="#i-download"></use></svg><span id="lb-download-label">Pobierz</span></button>
+          <button type="button" class="lb-btn lb-btn-round lb-danger" id="lb-delete" aria-label="Usuń z biblioteki" hidden><svg class="icon"><use href="#i-trash"></use></svg></button>
+          <a class="lb-btn lb-btn-round" id="lb-external" target="_blank" rel="noopener noreferrer" aria-label="Otwórz post w źródle"><svg class="icon"><use href="#i-external"></use></svg></a>
+        </div>
+      </header>
+      <div class="lb-body">
+        <div class="lb-stage" id="lb-stage">
+          <button type="button" class="lb-nav lb-prev" id="lb-prev" aria-label="Poprzedni"><svg class="icon"><use href="#i-chev-left"></use></svg></button>
+          <div class="lb-media" id="lb-media"></div>
+          <button type="button" class="lb-nav lb-next" id="lb-next" aria-label="Następny"><svg class="icon"><use href="#i-chev-right"></use></svg></button>
+        </div>
+        <aside class="lb-info" id="lb-info" aria-label="Informacje o poście"></aside>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Toasts ===== -->
+  <div id="toasts" class="toasts" role="status" aria-live="polite" aria-atomic="false"></div>
+
+  <noscript>
+    <div class="noscript">Tag Gallery wymaga włączonego JavaScriptu.</div>
+  </noscript>
+</body>
+</html>

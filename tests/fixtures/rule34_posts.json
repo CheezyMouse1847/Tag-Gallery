@@ -1,0 +1,53 @@
+[
+  {
+    "id": 1001,
+    "created_at": "Sat Dec 26 09:00:00 -0500 2026",
+    "score": 42,
+    "width": 1280,
+    "height": 720,
+    "md5": "11111111111111111111111111111111",
+    "file_url": "https://api-cdn.rule34.xxx/images/1234/abc.jpg",
+    "sample_url": "https://api-cdn.rule34.xxx/samples/1234/sample_abc.jpg",
+    "preview_url": "https://api-cdn.rule34.xxx/thumbnails/1234/thumbnail_abc.jpg",
+    "rating": "safe",
+    "tags": "1girl solo red_hair landscape sky",
+    "source": "https://example.invalid/art/1001",
+    "file_size": 123456,
+    "directory": 1234,
+    "image": "abc.jpg",
+    "owner": "tester"
+  },
+  {
+    "id": 1002,
+    "created_at": "Sat Dec 26 09:05:00 -0500 2026",
+    "score": "17",
+    "width": "640",
+    "height": "360",
+    "md5": "22222222222222222222222222222222",
+    "file_url": "https://api-cdn.rule34.xxx/images/1234/def.mp4",
+    "sample_url": "https://api-cdn.rule34.xxx/samples/1234/sample_def.jpg",
+    "preview_url": "https://api-cdn.rule34.xxx/thumbnails/1234/thumbnail_def.jpg",
+    "rating": "safe",
+    "tags": "animated video 1girl landscape",
+    "source": "",
+    "file_size": "999999",
+    "duration": 8.5,
+    "directory": 1234,
+    "image": "def.mp4",
+    "owner": "tester"
+  },
+  {
+    "id": 1003,
+    "created_at": "Sat Dec 26 09:10:00 -0500 2026",
+    "score": 3,
+    "width": 800,
+    "height": 600,
+    "md5": "33333333333333333333333333333333",
+    "file_url": "https://api-cdn.rule34.xxx/images/1234/ghi.webp?ver=2",
+    "sample_url": "",
+    "preview_url": "",
+    "rating": "safe",
+    "tags": ["solo", "landscape", "sunset"],
+    "source": "https://example.invalid/art/1003"
+  }
+]
