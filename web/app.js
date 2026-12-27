@@ -3045,9 +3045,9 @@ async function loadSettings() {
     <div>
       <div class="settings-group-title">WYGLĄD</div>
       <div class="card"><div class="set-row">
-        <span class="set-row-main"><span class="set-row-title">Motyw</span><span class="set-row-desc">Jasny, ciemny albo automatyczny (zgodnie z systemem).</span></span>
+        <span class="set-row-main"><span class="set-row-title">Motyw</span><span class="set-row-desc">Auto = zgodnie z systemem. Godzina = jasny 6:00–19:00 i ciemny nocą — przełącza się sam o właściwej porze.</span></span>
         <div class="theme-seg" role="radiogroup" aria-label="Motyw">
-          ${[['auto', 'i-sun', 'Auto'], ['light', 'i-sun', 'Jasny'], ['dark', 'i-moon', 'Ciemny']].map(([v, ic, label]) =>
+          ${[['auto', 'i-sun', 'Auto'], ['time', 'i-clock', 'Godzina'], ['light', 'i-sun', 'Jasny'], ['dark', 'i-moon', 'Ciemny']].map(([v, ic, label]) =>
             `<button type="button" class="seg" role="radio" aria-checked="${String(theme === v)}" data-theme-val="${v}">${icon(ic)} ${label}</button>`).join('')}
         </div></div></div>
     </div>
@@ -3266,13 +3266,32 @@ async function saveCredentials(id, body) {
   }
 }
 
+let themeTimer = null;
+// Motyw godzinowy: jasny 6:00-19:00, ciemny nocą.
+function themeByHour() {
+  const h = new Date().getHours();
+  return (h >= 6 && h < 19) ? 'light' : 'dark';
+}
 function applyTheme(t) {
   localStorage.setItem('tg_theme', t);
   const root = document.documentElement;
-  if (t === 'dark') root.dataset.theme = 'dark';
+  if (themeTimer) { clearTimeout(themeTimer); themeTimer = null; }
+  if (t === 'time') {
+    root.dataset.theme = themeByHour();
+    const now = new Date();
+    const next = new Date(now);
+    next.setHours(6, 0, 0, 0);
+    if (now >= next) next.setHours(19, 0, 0, 0);
+    if (now >= next) { next.setDate(next.getDate() + 1); next.setHours(6, 0, 0, 0); }
+    themeTimer = setTimeout(() => applyTheme('time'), Math.max(1000, next - now));
+  }
+  else if (t === 'dark') root.dataset.theme = 'dark';
   else if (t === 'light') root.dataset.theme = 'light';
   else delete root.dataset.theme; // auto: media query in CSS
 }
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && localStorage.getItem('tg_theme') === 'time') applyTheme('time');
+});
 
 /* ============================= token modal =========================== */
 
@@ -3407,11 +3426,13 @@ function setupToolbar() {
   });
 
   $('#theme-toggle')?.addEventListener('click', () => {
+    const order = ['auto', 'time', 'dark', 'light'];
+    const labels = { auto: 'automatyczny (system)', time: 'godzinowy (6:00–19:00 jasny)', dark: 'ciemny', light: 'jasny' };
     const cur = localStorage.getItem('tg_theme') || 'auto';
-    const next = cur === 'auto' ? 'dark' : cur === 'dark' ? 'light' : 'auto';
+    const next = order[(order.indexOf(cur) + 1) % order.length] || 'auto';
     applyTheme(next);
     $$('[data-theme-val]').forEach((x) => x.setAttribute('aria-checked', String(x.dataset.themeVal === next)));
-    toast(`Motyw: ${next === 'dark' ? 'ciemny' : next === 'light' ? 'jasny' : 'automatyczny'}`, 'info');
+    toast(`Motyw: ${labels[next]}`, 'info');
   });
 
   $('#help-btn')?.addEventListener('click', () => { $('#help-layer').hidden = false; });
