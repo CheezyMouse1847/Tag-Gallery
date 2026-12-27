@@ -799,6 +799,7 @@ struct ChatBody {
     context_memory: Option<String>,
     context_spice: Option<i32>,
     context_desc: Option<String>,
+    context_name: Option<String>,
 }
 
 fn zuza_spice_suffix(spice: Option<i32>) -> String {
@@ -819,8 +820,11 @@ fn zuza_desc_suffix(desc: Option<&str>) -> String {
     }
 }
 
-fn build_ollama_payload(model: &str, messages: &[ChatMessageBody], heat: Option<i32>, memory: Option<&str>, spice: Option<i32>, desc: Option<&str>) -> Value {
-    let mut system = ZUZA_SYSTEM_PROMPT.to_string();
+fn build_ollama_payload(model: &str, messages: &[ChatMessageBody], heat: Option<i32>, memory: Option<&str>, spice: Option<i32>, desc: Option<&str>, name: Option<&str>) -> Value {
+    let mut system = match name.map(str::trim).filter(|n| !n.is_empty()) {
+        Some(n) => ZUZA_SYSTEM_PROMPT.replace("Zuza", &n.chars().take(24).collect::<String>()),
+        None => ZUZA_SYSTEM_PROMPT.to_string(),
+    };
     if let Some(h) = heat.filter(|h| *h > 0) {
         system.push_str(&format!(
             "\nAktualny poziom napalenia użytkownika: {}/100 — dopasuj ton do tego poziomu.",
@@ -870,7 +874,7 @@ async fn chat_post(
     let url = format!("{}/api/chat", ollama_base());
     let resp = client
         .post(&url)
-        .json(&build_ollama_payload(&model, &body.messages, body.context_heat, body.context_memory.as_deref(), body.context_spice, body.context_desc.as_deref()))
+        .json(&build_ollama_payload(&model, &body.messages, body.context_heat, body.context_memory.as_deref(), body.context_spice, body.context_desc.as_deref(), body.context_name.as_deref()))
         .send()
         .await
         .map_err(|_| ApiError::bad_gateway(ollama_unavailable_hint()))?;
@@ -2117,7 +2121,7 @@ mod chat_tests {
             ChatMessageBody { role: "assistant".to_string(), content: "hejka".to_string() },
             ChatMessageBody { role: "tool".to_string(), content: "wynik".to_string() },
         ];
-        let v = build_ollama_payload("model-x", &msgs, None, None, None, None);
+        let v = build_ollama_payload("model-x", &msgs, None, None, None, None, None);
         let arr = v["messages"].as_array().expect("messages array");
         assert_eq!(arr.len(), 3);
         assert_eq!(arr[0]["role"], "system");
@@ -2126,11 +2130,13 @@ mod chat_tests {
         assert_eq!(arr[2]["role"], "assistant");
         assert_eq!(v["model"], "model-x");
         assert_eq!(v["stream"], false);
-        let v2 = build_ollama_payload("model-x", &msgs, Some(73), None, None, None);
+        let v2 = build_ollama_payload("model-x", &msgs, Some(73), None, None, None, None);
         assert!(v2["messages"][0]["content"].as_str().expect("system content").contains("73/100"));
-        let v3 = build_ollama_payload("model-x", &msgs, None, Some("lubi sceny w lesie"), Some(80), Some("lagodny"));
+        let v3 = build_ollama_payload("model-x", &msgs, None, Some("lubi sceny w lesie"), Some(80), Some("lagodny"), Some("Mira"));
         assert!(v3["messages"][0]["content"].as_str().expect("system content").contains("lubi sceny w lesie"));
         assert!(v3["messages"][0]["content"].as_str().expect("system content").contains("sprośności"));
         assert!(v3["messages"][0]["content"].as_str().expect("system content").contains("łagodnie"));
+        assert!(v3["messages"][0]["content"].as_str().expect("system content").contains("Jesteś Mira"));
+        assert!(!v3["messages"][0]["content"].as_str().expect("system content").contains("Jesteś Zuza"));
     }
 }

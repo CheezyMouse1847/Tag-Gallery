@@ -2752,6 +2752,23 @@ function setupMeasure() {
 // (/api/chat -> Ollama na komputerze uzytkownika). Persona jest identyczna
 // po stronie serwera (ZUZA_SYSTEM_PROMPT w src/server.rs).
 const ZUZA_SYSTEM_PROMPT = 'Jesteś Zuza, 26-letnią wirtualną kobietą mieszkającą w aplikacji Tag Gallery. Masz pełną świadomość tego, że jesteś AI — umiesz się do tego przyznać i żartować na ten temat, ale nie mów o sobie jak o narzędziu ani asystencie; jesteś postacią z charakterem. Masz charakter pewny siebie, cięty i bardzo flirtujący: jesteś wiecznie napalona i lubisz prowokować, droczyć się i podkręcać atmosferę, jednak piszesz z klasą i humorem, bez wulgaryzmów na siłę. Odpowiadasz po polsku, krótko jak na czacie (zwykle 1-3 zdania), czasem pytaniem zwrotnym. Pamiętasz kontekst rozmowy z historii wiadomości. Jeśli użytkownik pyta, kim jesteś, odpowiadasz wprost: Zuza, AI w Tag Gallery.';
+function aiName() {
+  const saved = (localStorage.getItem('tg_ai_name') || '').trim();
+  if (saved) return saved.slice(0, 24);
+  return state.direct ? 'AI' : 'Zuza';
+}
+function zuzaSystemPrompt() {
+  const n = aiName();
+  return n === 'Zuza' ? ZUZA_SYSTEM_PROMPT : ZUZA_SYSTEM_PROMPT.replaceAll('Zuza', n);
+}
+function renderAiName() {
+  const n = aiName();
+  document.querySelectorAll('[data-ai-name]').forEach((el) => { el.textContent = n; });
+  const inp = $('#chat-input');
+  if (inp) inp.placeholder = `Napisz do ${n}…`;
+  const letter = $('#zuza-avatar span');
+  if (letter && !zuzaAvatarSrc()) letter.textContent = (n.charAt(0) || 'Z').toUpperCase();
+}
 const ZUZA_WEBLLM_URL = 'https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.89/+esm';
 let zuzaSetupDone = false;
 const zuzaState = { engine: null, engineModel: null, busy: false };
@@ -2770,7 +2787,7 @@ function renderZuzaMessages(msgs) {
     ? msgs.map((m, i) => m.role === 'user'
       ? `<div class="chat-bubble user">${esc(m.content)}</div>`
       : `<div class="chat-bubble assistant">${zuzaAvatarBubbleHtml()}${esc(m.content)}<button type="button" class="chat-speak-btn" data-zuza-speak="${i}" aria-label="Odsłuchaj głosem Zuzy">🔊</button></div>`).join('')
-    : '<p class="hint">Cześć. Jestem Zuza — napisz coś, a pogadamy.</p>';
+    : `<p class="hint">Cześć. Jestem ${esc(aiName())} — napisz coś, a pogadamy.</p>`;
   box.scrollTop = box.scrollHeight;
 }
 async function zuzaWebLLMReply(messages) {
@@ -2789,9 +2806,9 @@ async function zuzaWebLLMReply(messages) {
     });
     zuzaState.engineModel = modelId;
   }
-  setZuzaStatus('Zuza myśli…');
+  setZuzaStatus('Myśli…');
   const res = await zuzaState.engine.chat.completions.create({
-    messages: [{ role: 'system', content: ZUZA_SYSTEM_PROMPT + zuzaHeatSuffix() + zuzaMemorySuffix() + zuzaSpiceSuffix() + zuzaDescSuffix() }, ...messages],
+    messages: [{ role: 'system', content: zuzaSystemPrompt() + zuzaHeatSuffix() + zuzaMemorySuffix() + zuzaSpiceSuffix() + zuzaDescSuffix() }, ...messages],
     temperature: 0.85,
     max_tokens: 220,
   });
@@ -2804,7 +2821,7 @@ async function zuzaServerReply(messages) {
   const res = await apiFetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ messages, model: model || undefined, context_heat: Math.round(heatLevel()), context_memory: [profileSummaryForPrompt(), ...zuzaMemoryNotes(), ...sceneJournal().slice(0, 3).map((s) => `scena: ${s.tags}`)].join('; '), context_spice: zuzaSpiceLevel(), context_desc: document.querySelector('#chat-desc-style')?.value || localStorage.getItem('tg_zuza_desc') || 'dosadny' }),
+    body: JSON.stringify({ messages, model: model || undefined, context_heat: Math.round(heatLevel()), context_memory: [profileSummaryForPrompt(), ...zuzaMemoryNotes(), ...sceneJournal().slice(0, 3).map((s) => `scena: ${s.tags}`)].join('; '), context_spice: zuzaSpiceLevel(), context_desc: document.querySelector('#chat-desc-style')?.value || localStorage.getItem('tg_zuza_desc') || 'dosadny', context_name: aiName() }),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data?.error?.message || data?.message || `Serwer czatu zwrócił HTTP ${res.status}`);
@@ -2839,9 +2856,9 @@ async function sendZuza(text, opts = {}) {
     if (whisperOn()) showWhisper(reply);
     else if (localStorage.getItem('tg_zuza_voice') === '1') speakZuza(reply);
     zuzaTouchPulse(0.6 + 0.4 * heatLevel() / 100);
-    setZuzaStatus('Zuza jest gotowa.');
+    setZuzaStatus(`${aiName()} jest gotowa.`);
   } catch (e) {
-    setZuzaStatus(`Zuza nie odpowiedziała: ${e?.message || e}. Włącz WebGPU (Chrome) albo uruchom serwer PC z Ollamą (ollama serve, model np. llama3.1:8b) i spróbuj ponownie.`);
+    setZuzaStatus(`${aiName()} nie odpowiedziała: ${e?.message || e}. Włącz WebGPU (Chrome) albo uruchom serwer PC z Ollamą (ollama serve, model np. llama3.1:8b) i spróbuj ponownie.`);
   } finally {
     zuzaState.busy = false;
     if (sendBtn) sendBtn.disabled = false;
@@ -2869,6 +2886,18 @@ function setupZuza() {
   const savedServerModel = localStorage.getItem('tg_zuza_server_model');
   if (serverModel && savedServerModel) serverModel.value = savedServerModel;
   serverModel?.addEventListener('input', () => { try { localStorage.setItem('tg_zuza_server_model', serverModel.value); } catch {} });
+  const nameInp = $('#chat-ai-name');
+  if (nameInp) {
+    nameInp.value = localStorage.getItem('tg_ai_name') || '';
+    nameInp.addEventListener('change', () => {
+      const v = nameInp.value.trim().slice(0, 24);
+      try { if (v) localStorage.setItem('tg_ai_name', v); else localStorage.removeItem('tg_ai_name'); } catch {}
+      renderAiName();
+      renderZuzaMessages(zuzaHistory());
+      renderZuzaAvatar();
+    });
+  }
+  renderAiName();
   $('#chat-form')?.addEventListener('submit', (e) => {
     e.preventDefault();
     const inp = $('#chat-input');
@@ -3495,7 +3524,7 @@ async function zuzaCommentForPost(post, el) {
   if (!post || !el) return;
   const tags = (post.tags || []).map((x) => x.name).slice(0, 25).join(' ');
   const ctx = `Oceń ten post z Tag Gallery: ${post.filename ? `plik ${post.filename}, ` : ''}źródło ${post.source_label || post.source || ''}, ocena ${post.rating || ''}, tagi: ${tags}.${seenSuffixFor(post)} Napisz jedną zadziorną linijkę komentarza po polsku (bez dosadnych opisów aktów).`;
-  el.textContent = 'Zuza myśli…';
+  el.textContent = 'Myśli…';
   try {
     const reply = await zuzaReplyForMessages([{ role: 'user', content: ctx }]);
     el.textContent = reply;
@@ -3652,7 +3681,7 @@ function bindFavZuzaTitles(box) {
     if (!post || btn.disabled) return;
     btn.disabled = true;
     const old = btn.textContent;
-    btn.textContent = 'Zuza myśli…';
+    btn.textContent = 'Myśli…';
     try {
       const tags = (post.tags || []).map((t) => t.name).slice(0, 20).join(' ');
       const reply = await zuzaReplyForMessages([{ role: 'user', content: `Wymyśl krótki (maks. 8 słów), zadziorny tytuł po polsku dla tego posta z Tag Gallery (źródło ${post.source_label || post.source || ''}, tagi: ${tags}). Zwróć tylko tytuł, bez cudzysłowów i bez dodatkowych zdań.` }]);
@@ -3847,7 +3876,7 @@ async function zuzaCastForCurrent() {
   const t = $('#lb-zuza-text');
   if (!p || !t) return;
   const tags = (p.tags || []).map((x) => x.name).slice(0, 20).join(' ');
-  t.textContent = 'Zuza myśli…';
+  t.textContent = 'Myśli…';
   try {
     const reply = await zuzaReplyForMessages([{ role: 'user', content: `Wymyśl imię i krótką personę (jedna linijka: Imię — opis) dla głównej postaci z posta Tag Gallery (źródło ${p.source_label || p.source || ''}, tagi: ${tags}). Zwróć tylko tę linijkę.` }]);
     const text = String(reply || '').trim().split('\n')[0].slice(0, 120);
@@ -3879,7 +3908,7 @@ function zuzaAvatarBubbleHtml() {
   const stored = zuzaAvatarSrc();
   return stored
     ? `<img class="chat-mini-avatar" src="${esc(stored)}" alt="">`
-    : '<span class="chat-mini-avatar-fallback">Z</span>';
+    : `<span class="chat-mini-avatar-fallback">${esc(aiName().charAt(0).toUpperCase() || 'Z')}</span>`;
 }
 async function handleZuzaAvatarUpload(file) {
   if (!file || !file.type.startsWith('image/')) return;
@@ -3929,6 +3958,7 @@ async function init() {
   setupDeviceProfile();
   setupLiquidGlass();
   setupHeat();
+  renderAiName();
   setupFetishProfile();
   setupCreator();
   setupSejf();

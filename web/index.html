@@ -17,7 +17,7 @@
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="stylesheet" href="styles.css?v=4">
   <script defer src="dict.js?v=1"></script>
-  <script defer src="app.js?v=24"></script>
+  <script defer src="app.js?v=25"></script>
 </head>
 <body>
   <!-- SVG icon sprite (SF-Symbols-like, stroke icons) -->
@@ -99,7 +99,7 @@
         <a class="side-link" href="#/library" data-route="library"><svg class="icon"><use href="#i-library"></use></svg><span>Biblioteka</span><span class="count-badge" id="side-library-count" hidden>0</span></a>
         <a class="side-link" href="#/favorites" data-route="favorites"><svg class="icon"><use href="#i-heart"></use></svg><span>Ulubione</span><span class="count-badge" id="side-favorites-count" hidden>0</span></a>
         <a class="side-link" href="#/measure" data-route="measure"><svg class="icon"><use href="#i-ruler"></use></svg><span>Miara</span></a>
-        <a class="side-link" href="#/chat" data-route="chat"><svg class="icon"><use href="#i-chat"></use></svg><span>Zuza</span></a>
+        <a class="side-link" href="#/chat" data-route="chat"><svg class="icon"><use href="#i-chat"></use></svg><span data-ai-name>Zuza</span></a>
         <a class="side-link" href="#/settings" data-route="settings"><svg class="icon"><use href="#i-settings"></use></svg><span>Ustawienia</span></a>
       </nav>
       <div class="side-section">
@@ -453,7 +453,7 @@
       <section class="view" id="view-chat" data-view="chat" hidden>
         <header class="page-head">
           <div>
-            <h1 class="large-title">Zuza</h1>
+            <h1 class="large-title" data-ai-name>Zuza</h1>
             <p class="page-sub">Czat z AI — model wbudowany w przeglądarkę, bez serwera PC</p>
           </div>
         </header>
@@ -472,7 +472,7 @@
               <button type="button" class="btn btn-soft btn-sm" id="zuza-avatar-v2-btn">Wersja 2</button>
               <input type="file" id="chat-avatar-input" accept="image/*" hidden>
             </div>
-            <p class="hint">Zuza działa lokalnie w Twojej przeglądarce: przy pierwszej wiadomości pobierze model (raz, do cache przeglądarki) i od tej pory odpowiada już na urządzeniu — rozmowa nigdzie nie wychodzi. Wymaga przeglądarki z WebGPU (Chrome/Android; na iPhonie najnowszy Safari/Chrome). Gdy WebGPU jest niedostępne, czat spróbuje serwera PC z Ollamą (jeśli aplikacja działa przez serwer).</p>
+            <p class="hint">Czat działa lokalnie w Twojej przeglądarce: przy pierwszej wiadomości pobierze model (raz, do cache przeglądarki) i od tej pory odpowiada już na urządzeniu — rozmowa nigdzie nie wychodzi. Wymaga przeglądarki z WebGPU (Chrome/Android; na iPhonie najnowszy Safari/Chrome). Gdy WebGPU jest niedostępne, czat spróbuje serwera PC z Ollamą (jeśli aplikacja działa przez serwer).</p>
             <div class="form-grid">
               <div class="field">
                 <label class="field-label" for="chat-web-model">Model wbudowany w przeglądarkę</label>
@@ -487,6 +487,11 @@
                 <input class="input" id="chat-server-model" value="llama3.1:8b" placeholder="np. llama3.1:8b">
                 <p class="hint">Używany tylko bez WebGPU, gdy aplikacja łączy się z serwerem PC (Ollama na tym komputerze).</p>
               </div>
+              <div class="field">
+                <label class="field-label" for="chat-ai-name">Imię AI</label>
+                <input class="input" id="chat-ai-name" maxlength="24" placeholder="domyślnie: Zuza / AI">
+                <p class="hint">Puste = domyślnie (desktop: Zuza, wersja z GitHuba: AI).</p>
+              </div>
             </div>
             <div class="chat-form" style="margin:8px 0">
               <label class="field-label" for="chat-spice">Sprośność Zuzy: <span id="chat-spice-val"></span></label>
@@ -496,7 +501,7 @@
             <p class="hint" id="chat-status">Gotowa. Napisz coś do Zuzy.</p>
             <div class="chat-messages" id="chat-messages" aria-live="polite"></div>
             <form class="chat-form" id="chat-form">
-              <input class="input" id="chat-input" placeholder="Napisz do Zuzy…" autocomplete="off" enterkeyhint="send" aria-label="Wiadomość do Zuzy">
+              <input class="input" id="chat-input" placeholder="Napisz wiadomość…" autocomplete="off" enterkeyhint="send" aria-label="Wiadomość do Zuzy">
               <button type="submit" class="btn btn-primary" id="chat-send">Wyślij</button>
               <button type="button" class="btn btn-soft" id="chat-scene-btn">🎲 Zuza wymyśla scenę</button>
               <button type="button" class="btn btn-primary" id="chat-scene-search" hidden>🔎 Szukaj sceny Zuzy</button>
@@ -610,7 +615,7 @@
       <a class="tab" href="#/library" data-route="library"><svg class="icon"><use href="#i-library"></use></svg><span>Biblioteka</span><span class="tab-badge" id="tab-library-count" hidden>0</span></a>
       <a class="tab" href="#/favorites" data-route="favorites"><svg class="icon"><use href="#i-heart"></use></svg><span>Ulubione</span><span class="tab-badge" id="tab-favorites-count" hidden>0</span></a>
       <a class="tab" href="#/measure" data-route="measure"><svg class="icon"><use href="#i-ruler"></use></svg><span>Miara</span></a>
-      <a class="tab" href="#/chat" data-route="chat"><svg class="icon"><use href="#i-chat"></use></svg><span>Zuza</span></a>
+      <a class="tab" href="#/chat" data-route="chat"><svg class="icon"><use href="#i-chat"></use></svg><span data-ai-name>Zuza</span></a>
       <a class="tab" href="#/settings" data-route="settings"><svg class="icon"><use href="#i-settings"></use></svg><span>Ustawienia</span></a>
     </nav>
   </div>
