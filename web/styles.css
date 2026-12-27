@@ -2308,3 +2308,11 @@ body[data-device="iphone13"] input[type="range"].measure-range-vertical { width:
 body[data-device="iphone13"] input[type="range"].measure-pitch { width: 100%; flex: 1 1 auto; }
 #measure-photo-meta { margin-top: 2px; }
 #measure-photo-model:disabled { opacity: 0.55; }
+
+/* Zuza: czat */
+.chat-messages { display: flex; flex-direction: column; gap: 8px; max-height: 52vh; overflow-y: auto; padding: 12px; border: 1px solid var(--hairline); border-radius: 16px; background: var(--fill); margin: 10px 0; }
+.chat-bubble { max-width: 82%; padding: 9px 13px; border-radius: 16px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+.chat-bubble.assistant { align-self: flex-start; background: var(--surface-2); border: 1px solid var(--hairline); border-bottom-left-radius: 4px; }
+.chat-bubble.user { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
+.chat-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.chat-form .input { flex: 1 1 220px; }

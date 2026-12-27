@@ -2708,6 +2708,130 @@ function setupMeasure() {
   renderMeasureHistory();
 }
 
+/* =============================== Zuza (czat AI) ================================ */
+// Zuza dziala glownie lokalnie w przegladarce (WebLLM/WebGPU: runtime z CDN,
+// model pobierany raz do cache przegladarki). Bez WebGPU probuje serwera PC
+// (/api/chat -> Ollama na komputerze uzytkownika). Persona jest identyczna
+// po stronie serwera (ZUZA_SYSTEM_PROMPT w src/server.rs).
+const ZUZA_SYSTEM_PROMPT = 'Jesteś Zuza, 26-letnią wirtualną kobietą mieszkającą w aplikacji Tag Gallery. Masz pełną świadomość tego, że jesteś AI — umiesz się do tego przyznać i żartować na ten temat, ale nie mów o sobie jak o narzędziu ani asystencie; jesteś postacią z charakterem. Masz charakter pewny siebie, cięty i bardzo flirtujący: jesteś wiecznie napalona i lubisz prowokować, droczyć się i podkręcać atmosferę, jednak piszesz z klasą i humorem, bez wulgaryzmów na siłę. Odpowiadasz po polsku, krótko jak na czacie (zwykle 1-3 zdania), czasem pytaniem zwrotnym. Pamiętasz kontekst rozmowy z historii wiadomości. Jeśli użytkownik pyta, kim jesteś, odpowiadasz wprost: Zuza, AI w Tag Gallery.';
+const ZUZA_WEBLLM_URL = 'https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.89/+esm';
+let zuzaSetupDone = false;
+const zuzaState = { engine: null, engineModel: null, busy: false };
+function zuzaHistory() {
+  try {
+    const h = JSON.parse(localStorage.getItem('tg_zuza_history') || '[]');
+    return Array.isArray(h) ? h.filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string') : [];
+  } catch { return []; }
+}
+function saveZuzaHistory(h) { try { localStorage.setItem('tg_zuza_history', JSON.stringify(h.slice(-40))); } catch {} }
+function setZuzaStatus(t) { const el = $('#chat-status'); if (el) el.textContent = t; }
+function renderZuzaMessages(msgs) {
+  const box = $('#chat-messages');
+  if (!box) return;
+  box.innerHTML = msgs.length
+    ? msgs.map((m) => `<div class="chat-bubble ${m.role === 'user' ? 'user' : 'assistant'}">${esc(m.content)}</div>`).join('')
+    : '<p class="hint">Cześć. Jestem Zuza — napisz coś, a pogadamy.</p>';
+  box.scrollTop = box.scrollHeight;
+}
+async function zuzaWebLLMReply(messages) {
+  if (!navigator.gpu) throw new Error('Brak WebGPU w tej przeglądarce');
+  const modelId = $('#chat-web-model')?.value || 'Qwen2.5-1.5B-Instruct-q4f32_1-MLC';
+  if (!zuzaState.engine || zuzaState.engineModel !== modelId) {
+    setZuzaStatus('Pobieranie modelu Zuzy (tylko pierwszy raz, do cache przeglądarki)… 0%');
+    const webllm = await import(/* @vite-ignore */ ZUZA_WEBLLM_URL);
+    zuzaState.engine = await webllm.CreateMLCEngine(modelId, {
+      initProgressCallback: (p) => {
+        const pc = Math.round(((p && p.progress) || 0) * 100);
+        setZuzaStatus(`Pobieranie modelu ${modelId}… ${pc}%`);
+      },
+    });
+    zuzaState.engineModel = modelId;
+  }
+  setZuzaStatus('Zuza myśli…');
+  const res = await zuzaState.engine.chat.completions.create({
+    messages: [{ role: 'system', content: ZUZA_SYSTEM_PROMPT }, ...messages],
+    temperature: 0.85,
+    max_tokens: 220,
+  });
+  const text = res?.choices?.[0]?.message?.content?.trim();
+  if (!text) throw new Error('Pusta odpowiedź modelu');
+  return text;
+}
+async function zuzaServerReply(messages) {
+  const model = $('#chat-server-model')?.value?.trim() || '';
+  const res = await apiFetch('/api/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messages, model: model || undefined }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error?.message || data?.message || `Serwer czatu zwrócił HTTP ${res.status}`);
+  return String(data.reply || '').trim();
+}
+async function sendZuza(text) {
+  if (zuzaState.busy) return;
+  zuzaState.busy = true;
+  const sendBtn = $('#chat-send');
+  if (sendBtn) sendBtn.disabled = true;
+  const msgs = zuzaHistory();
+  msgs.push({ role: 'user', content: text });
+  saveZuzaHistory(msgs);
+  renderZuzaMessages(msgs);
+  try {
+    let reply;
+    try {
+      reply = await zuzaWebLLMReply(msgs);
+    } catch (e1) {
+      if (state.direct) throw e1;
+      reply = await zuzaServerReply(msgs);
+    }
+    msgs.push({ role: 'assistant', content: reply });
+    saveZuzaHistory(msgs);
+    renderZuzaMessages(msgs);
+    setZuzaStatus('Zuza jest gotowa.');
+  } catch (e) {
+    setZuzaStatus(`Zuza nie odpowiedziała: ${e?.message || e}. Włącz WebGPU (Chrome) albo uruchom serwer PC z Ollamą (ollama serve, model np. llama3.1:8b) i spróbuj ponownie.`);
+  } finally {
+    zuzaState.busy = false;
+    if (sendBtn) sendBtn.disabled = false;
+  }
+}
+function setupZuza() {
+  const msgs = zuzaHistory();
+  if (zuzaSetupDone) { renderZuzaMessages(msgs); return; }
+  zuzaSetupDone = true;
+  renderZuzaMessages(msgs);
+  const webModel = $('#chat-web-model');
+  const savedWebModel = localStorage.getItem('tg_zuza_web_model');
+  if (webModel && savedWebModel) webModel.value = savedWebModel;
+  webModel?.addEventListener('change', async () => {
+    try { localStorage.setItem('tg_zuza_web_model', webModel.value); } catch {}
+    if (zuzaState.engine) {
+      try { await zuzaState.engine.unload?.(); } catch {}
+      zuzaState.engine = null;
+      zuzaState.engineModel = null;
+      setZuzaStatus('Model zostanie pobrany przy następnej wiadomości.');
+    }
+  });
+  const serverModel = $('#chat-server-model');
+  const savedServerModel = localStorage.getItem('tg_zuza_server_model');
+  if (serverModel && savedServerModel) serverModel.value = savedServerModel;
+  serverModel?.addEventListener('input', () => { try { localStorage.setItem('tg_zuza_server_model', serverModel.value); } catch {} });
+  $('#chat-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const inp = $('#chat-input');
+    const v = inp?.value?.trim();
+    if (!v) return;
+    inp.value = '';
+    sendZuza(v);
+  });
+  $('#chat-clear')?.addEventListener('click', () => {
+    try { localStorage.removeItem('tg_zuza_history'); } catch {}
+    renderZuzaMessages([]);
+    setZuzaStatus('Historia wyczyszczona. Napisz coś do Zuzy.');
+  });
+}
+
 /* =============================== init ================================ */
 
 document.addEventListener('DOMContentLoaded', init);
@@ -2790,10 +2914,10 @@ function setupRouter() {
 async function handleRoute() {
   if ($('#app').hidden) return;
   const route = (window.location.hash || '#/search').slice(2).split('/')[0] || 'search';
-  state.route = ['search', 'library', 'favorites', 'measure', 'settings'].includes(route) ? route : 'search';
+  state.route = ['search', 'library', 'favorites', 'measure', 'chat', 'settings'].includes(route) ? route : 'search';
   $$('.view').forEach((v) => { v.hidden = v.dataset.view !== state.route; });
   $$('.side-link, .tab').forEach((l) => l.classList.toggle('active', l.dataset.route === state.route));
-  const titles = { search: 'Galeria', library: 'Biblioteka', favorites: 'Ulubione', measure: 'Miara', settings: 'Ustawienia' };
+  const titles = { search: 'Galeria', library: 'Biblioteka', favorites: 'Ulubione', measure: 'Miara', chat: 'Zuza', settings: 'Ustawienia' };
   const mt = $('#mobile-title');
   if (mt) mt.textContent = titles[state.route];
 
@@ -2808,6 +2932,7 @@ async function handleRoute() {
   if (state.route === 'library') await loadLibrary();
   else if (state.route === 'favorites') await loadFavorites();
   else if (state.route === 'measure') requestAnimationFrame(() => { syncMeasureCalibrationField(false); updateMeasureResult(); updateMeasurePhotoResult(); });
+  else if (state.route === 'chat') setupZuza();
   else if (state.route === 'settings') await loadSettings();
   else if (state.posts.length === 0 && (state.query || state.browseAll)) await performSearch(false);
   else if (state.posts.length === 0) renderEmptySearch(true);
