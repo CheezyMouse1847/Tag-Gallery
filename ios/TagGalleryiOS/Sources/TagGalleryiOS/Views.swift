@@ -171,6 +171,18 @@ struct SearchView: View {
     }
 }
 
+private extension View {
+    /// Liquid Glass (iOS 26+) z fallbackiem do ultraThinMaterial na starszych systemach.
+    @ViewBuilder
+    func liquidTileBackground() -> some View {
+        if #available(iOS 26.0, *) {
+            self.glassEffect(.regular, in: RoundedRectangle(cornerRadius: 10))
+        } else {
+            self.background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
+        }
+    }
+}
+
 struct PostTile: View {
     var post: PostData
     var isFavorite: Bool
@@ -198,7 +210,7 @@ struct PostTile: View {
             }
             .padding(6)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.ultraThinMaterial)
+            .liquidTileBackground()
         }
         .clipShape(RoundedRectangle(cornerRadius: 10))
     }

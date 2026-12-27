@@ -638,6 +638,17 @@ function setupDeviceProfile() {
   window.addEventListener('orientationchange', () => setTimeout(detectDevice, 250));
 }
 
+// Liquid Glass: refleks swiatla podaza za wskaznikiem po szklanych powierzchniach.
+function setupLiquidGlass() {
+  document.addEventListener('pointermove', (e) => {
+    const el = e.target?.closest?.('.modal, .tabbar, .mobile-top, .sidebar');
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    el.style.setProperty('--mx', `${e.clientX - r.left}px`);
+    el.style.setProperty('--my', `${e.clientY - r.top}px`);
+  }, { passive: true });
+}
+
 function setupExp() {
   applyExp();
   startGamepadPolling();
@@ -1014,6 +1025,7 @@ async function init() {
   applyTheme(localStorage.getItem('tg_theme') || 'auto');
   setupExp();
   setupDeviceProfile();
+  setupLiquidGlass();
   if (state.demo) {
     document.title = 'Tag Gallery — DEMO (GitHub Pages)';
     const banner = document.createElement('div');
