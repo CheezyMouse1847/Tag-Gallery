@@ -487,6 +487,7 @@ function setSober(on) {
     setFavicon(SOBER_FAVICON);
     if (ov) ov.hidden = false;
     if (!state.incognito) applyIncognito(true, false);
+    apiJson('/api/window/sober', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: true }) }).catch(() => {});
     apiJson('/api/window/minimize', { method: 'POST' }).catch(() => {});
   } else {
     if (bn) bn.textContent = 'Tag Gallery';
@@ -496,6 +497,7 @@ function setSober(on) {
     if (ov) ov.hidden = true;
     if (state.soberPrevIncognito === false) applyIncognito(false, true);
     state.soberPrevIncognito = null;
+    apiJson('/api/window/sober', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: false }) }).catch(() => {});
     apiJson('/api/window/restore', { method: 'POST' }).catch(() => {});
   }
 }
@@ -504,6 +506,14 @@ function setupExp() {
   applyExp();
   startGamepadPolling();
   setupShake();
+  // Awaryjnie: potrojne klikniecie logo tez przelacza tryb Sober.
+  let brandClicks = 0, brandTimer = null;
+  $$('.brand-mark').forEach((el) => el.addEventListener('click', () => {
+    brandClicks++;
+    clearTimeout(brandTimer);
+    brandTimer = setTimeout(() => { brandClicks = 0; }, 900);
+    if (brandClicks >= 3) { brandClicks = 0; setSober(!state.soberMode); }
+  }));
   // Tapniecie samego Ctrl (bez innych klawiszy) przelacza tryb Sober.
   let ctrlDownAt = 0, ctrlAlone = true;
   document.addEventListener('keydown', (e) => {
@@ -511,7 +521,7 @@ function setupExp() {
     else if (ctrlDownAt) ctrlAlone = false;
   });
   document.addEventListener('keyup', (e) => {
-    if (e.key === 'Control' && ctrlDownAt && ctrlAlone && Date.now() - ctrlDownAt < 700) {
+    if (e.key === 'Control' && ctrlDownAt && ctrlAlone && Date.now() - ctrlDownAt < 1500) {
       setSober(!state.soberMode);
     }
     ctrlDownAt = 0;

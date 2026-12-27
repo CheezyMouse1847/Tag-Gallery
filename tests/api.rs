@@ -717,8 +717,13 @@ async fn library_bunkier_garden_and_breath() {
 async fn window_minimize_restore_endpoints_ok() {
     let dir = tempfile::tempdir().unwrap();
     let state = test_state(dir.path());
-    for path in ["/api/window/minimize", "/api/window/restore"] {
-        let (status, _, body) = send_json(&state, json_req(Method::POST, path, &json!({}))).await;
+    for (path, payload) in [
+        ("/api/window/minimize", json!({})),
+        ("/api/window/restore", json!({})),
+        ("/api/window/sober", json!({"on": true})),
+        ("/api/window/sober", json!({"on": false})),
+    ] {
+        let (status, _, body) = send_json(&state, json_req(Method::POST, path, &payload)).await;
         assert_eq!(status, StatusCode::OK, "{path}");
         assert_eq!(body["ok"], true);
     }

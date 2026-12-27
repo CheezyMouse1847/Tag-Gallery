@@ -14,6 +14,7 @@ use wry::{WebViewBuilder, WebViewBuilderExtUnix};
 enum WindowAction {
     Minimize,
     Restore,
+    SetSober(bool),
 }
 
 /// gtk::Window is not Send/Sync, so server threads talk to the GTK main
@@ -25,6 +26,13 @@ static TX: std::sync::OnceLock<std::sync::Mutex<std::sync::mpsc::Sender<WindowAc
 pub fn minimize() {
     if let Some(tx) = TX.get() {
         let _ = tx.lock().unwrap_or_else(|e| e.into_inner()).send(WindowAction::Minimize);
+    }
+}
+
+/// Switch window title/icon between Tag Gallery and Sober camouflage.
+pub fn set_sober(on: bool) {
+    if let Some(tx) = TX.get() {
+        let _ = tx.lock().unwrap_or_else(|e| e.into_inner()).send(WindowAction::SetSober(on));
     }
 }
 
@@ -61,6 +69,20 @@ pub fn run(url: &str) {
                 WindowAction::Restore => {
                     win_clone.deiconify();
                     win_clone.present();
+                }
+                WindowAction::SetSober(on) => {
+                    if on {
+                        win_clone.set_title("Sober");
+                        let has_sober = gtk::IconTheme::default().map(|t| t.has_icon("sober")).unwrap_or(false);
+                        if has_sober {
+                            win_clone.set_icon_name(Some("sober"));
+                        } else {
+                            win_clone.set_icon_name(Some("applications-games"));
+                        }
+                    } else {
+                        win_clone.set_title("Tag Gallery");
+                        win_clone.set_icon_name(Some("tag-gallery"));
+                    }
                 }
             }
         }

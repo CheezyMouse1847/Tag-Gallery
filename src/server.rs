@@ -1077,6 +1077,27 @@ async fn window_minimize() -> Json<Value> {
     Json(json!({ "ok": true, "native": false }))
 }
 
+#[derive(Debug, Deserialize)]
+struct SoberBody {
+    on: bool,
+}
+
+async fn window_sober(
+    payload: Result<Json<SoberBody>, JsonRejection>,
+) -> Result<Json<Value>, ApiError> {
+    let body = json_body(payload)?;
+    #[cfg(feature = "native-window")]
+    {
+        crate::native_window::set_sober(body.on);
+        Ok(Json(json!({ "ok": true, "native": true, "sober": body.on })))
+    }
+    #[cfg(not(feature = "native-window"))]
+    {
+        let _ = body;
+        Ok(Json(json!({ "ok": true, "native": false, "sober": body.on })))
+    }
+}
+
 async fn window_restore() -> Json<Value> {
     #[cfg(feature = "native-window")]
     {
@@ -1570,6 +1591,7 @@ pub fn app(state: AppState) -> Router {
         .route("/api/settings/led", post(led_post))
         .route("/api/window/minimize", post(window_minimize))
         .route("/api/window/restore", post(window_restore))
+        .route("/api/window/sober", post(window_sober))
         .route("/api/library/bunkier", post(library_bunkier))
         .route("/api/library/garden", post(library_garden))
         .route("/api/library/breath", get(library_breath))
