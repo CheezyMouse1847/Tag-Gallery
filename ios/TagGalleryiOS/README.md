@@ -67,6 +67,24 @@ tag-gallery serve --host 0.0.0.0 --port 3037 --token "$(openssl rand -hex 24)"
 W aplikacji: Ustawienia → adres `http://<IP-komputera>:3037` + ten sam token.
 Bez adresu aplikacja działa w trybie demo (picsum.photos).
 
+## Budowanie i publikacja IPA ze źródłem AltStore (automatyczne aktualizacje)
+
+```bash
+./scripts/build-ios.sh            # build + IPA (~/Pobrane/tag-gallery.ipa) + docs/altstore-source.json
+./scripts/build-ios.sh --publish  # dodatkowo: upload IPA do GitHub Release "ios-ipa"
+```
+
+Źródło AltStore/SideStore jest publiczne na GitHub Pages:
+`https://cheezymouse1847.github.io/Tag-Gallery/altstore-source.json`.
+Po dodaniu go w AltStore/SideStore telefon sam sprawdza nowe wersje
+z release `ios-ipa` i instaluje je jednym tapnięciem — bez ręcznego
+sideloadowania każdego `.ipa`. Darmowe (free provisioning) certyfikaty
+wygasają po 7 dniach: AltStore odświeża je z komputera w LAN, SideStore
+sam na telefonie. Po zbudowaniu i `--publish` wystarczy zacommitować
+zaktualizowane `docs/altstore-source.json` (skrypt je nadpisuje
+wersją `1.0.<liczba-commitów>`, rozmiarem i datą), żeby Pages
+udostępniło nową wersję.
+
 ## Uwagi
 
 - `xtool.yml` zawiera bundle ID `com.cheezymouse1847.taggallery`.

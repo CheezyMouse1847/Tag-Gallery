@@ -1,0 +1,21 @@
+{
+  "name": "Tag Gallery",
+  "subtitle": "Galeria booru 18+ (iOS)",
+  "description": "Natywny klient Tag Gallery na iPhone'a. Aktualizacje przez AltStore/SideStore z tego zrodla.",
+  "iconURL": "https://cheezymouse1847.github.io/Tag-Gallery/app/icon-512.png",
+  "sourceURL": "https://cheezymouse1847.github.io/Tag-Gallery/altstore-source.json",
+  "apps": [
+    {
+      "name": "Tag Gallery",
+      "bundleIdentifier": "com.cheezymouse1847.taggallery",
+      "developerName": "CheezyMouse1847",
+      "localizedDescription": "Wyszukiwanie tagow PL/EN po zrodlach booru, siatka wynikow, ulubione, tryb incognito. Wymaga serwera Tag Gallery w sieci LAN (Ustawienia w aplikacji); bez serwera dane demonstracyjne.",
+      "iconURL": "https://cheezymouse1847.github.io/Tag-Gallery/app/icon-512.png",
+      "downloadURL": "https://github.com/CheezyMouse1847/Tag-Gallery/releases/download/ios-ipa/tag-gallery.ipa",
+      "version": "1.0.45",
+      "versionDate": "2026-12-27T20:18:52Z",
+      "versionDescription": "Build 1.0.45 (automatyczna aktualizacja przez AltStore/SideStore).",
+      "size": 163111
+    }
+  ]
+}
