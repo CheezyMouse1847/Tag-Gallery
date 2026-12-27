@@ -41,20 +41,45 @@ struct RootView: View {
     // Wartość początkowa liczona raz przy starcie: włączenie przełącznika
     // w Ustawieniach w trakcie sesji NIE wyrzuca od razu do blokady.
     @State private var unlocked: Bool = !UserDefaults.standard.bool(forKey: "faceIDLock")
+    @AppStorage("tg_ios_autolock_min") private var autolockMin = 0
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var backgroundedAt: Date?
 
     var body: some View {
-        Group {
-            if ageAccepted {
-                if faceIDLock && !unlocked {
-                    LockView { unlocked = true }
+        ZStack {
+            Group {
+                if ageAccepted {
+                    if faceIDLock && !unlocked {
+                        LockView { unlocked = true }
+                    } else {
+                        MainTabsView()
+                    }
                 } else {
-                    MainTabsView()
+                    AgeGateView { ageAccepted = true }
                 }
-            } else {
-                AgeGateView { ageAccepted = true }
+            }
+            .task { DualSenseBridge.shared.start() }
+
+            // Rozmycie w przełączniku aplikacji: podgląd tylko dla nas.
+            if scenePhase != .active {
+                Color.black.ignoresSafeArea()
+                VStack(spacing: 8) {
+                    Image(systemName: "lock.fill").font(.largeTitle)
+                    Text("Tag Gallery").font(.headline)
+                }
             }
         }
-        .task { DualSenseBridge.shared.start() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background || phase == .inactive {
+                backgroundedAt = Date()
+            } else if phase == .active {
+                if faceIDLock, autolockMin > 0, let bg = backgroundedAt,
+                   Date().timeIntervalSince(bg) > TimeInterval(autolockMin * 60) {
+                    unlocked = false
+                }
+                backgroundedAt = nil
+            }
+        }
     }
 }
 
@@ -487,6 +512,7 @@ struct SettingsView: View {
     @StateObject private var bridge = DualSenseBridge.shared
     @FocusState private var fieldFocused: Bool
     @AppStorage("faceIDLock") private var faceLock = false
+    @AppStorage("tg_ios_autolock_min") private var autolockMin = 0
 
     var body: some View {
         NavigationStack {
@@ -509,6 +535,12 @@ struct SettingsView: View {
                 }
                 Section("Prywatność") {
                     Toggle("Blokada Face ID / kod blokady", isOn: $faceLock)
+                    Picker("Autoblokada po powrocie (min)", selection: $autolockMin) {
+                        Text("wył.").tag(0)
+                        Text("1 min").tag(1)
+                        Text("5 min").tag(5)
+                        Text("15 min").tag(15)
+                    }
                     Text("Blokada aktywuje się od następnego uruchomienia aplikacji.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
