@@ -139,6 +139,14 @@ fn fold_key(s: &str) -> String {
     collapse_spaces(&fold_diacritics(s))
 }
 
+/// Function words (folded, diacritic-free) dropped from queries instead of
+/// passing through as (meaningless) tags, e.g. Polish "z dildem w dupie".
+const STOPWORDS: &[&str] = &[
+    "z", "ze", "w", "na", "i", "do", "od", "po", "za", "przy", "nad", "pod", "przed", "miedzy",
+    "sie", "nie", "jest", "to", "oraz", "lub", "albo", "the", "a", "an", "in", "on", "at", "of",
+    "with", "by", "to", "and", "or", "is", "are",
+];
+
 struct AliasTables {
     map: HashMap<String, Vec<String>>,
     max_words: usize,
@@ -743,6 +751,24 @@ async fn resolve_dictionary_candidates(
     if cands.is_empty() {
         return (String::new(), Vec::new());
     }
+    // Conjunctive candidate ("tag_a+tag_b"): every part applies at once.
+    // Space-separated candidates remain alternatives (first verified wins).
+    if cands.len() == 1 && cands[0].contains('+') {
+        let parts: Vec<String> = cands[0]
+            .split('+')
+            .map(normalize_tag)
+            .filter(|n| !n.is_empty() && !is_blocked_tag(n, extra_blocked))
+            .collect();
+        if parts.is_empty() {
+            return (String::new(), Vec::new());
+        }
+        let chosen = parts.join(" ");
+        let cands_out = parts
+            .into_iter()
+            .map(|name| TagCandidate { name, post_count: None, kind: None, sources: Vec::new() })
+            .collect();
+        return (chosen, cands_out);
+    }
     if cands.len() == 1 {
         let name = normalize_tag(&cands[0]);
         return (
@@ -867,15 +893,17 @@ pub async fn resolve_query(
                     i += 1;
                     continue;
                 }
-                push_resolved(
-                    &mut view,
-                    &mut included,
-                    &mut excluded,
-                    word,
-                    chosen,
-                    cands,
-                    tok.negated,
-                );
+                for part in chosen.split_whitespace() {
+                    push_resolved(
+                        &mut view,
+                        &mut included,
+                        &mut excluded,
+                        word,
+                        part.to_string(),
+                        cands.clone(),
+                        tok.negated,
+                    );
+                }
                 i += 1;
                 continue;
             }
@@ -917,15 +945,17 @@ pub async fn resolve_query(
                             chosen
                         ));
                     } else if !chosen.is_empty() {
-                        push_resolved(
-                            &mut view,
-                            &mut included,
-                            &mut excluded,
-                            &input_text,
-                            chosen,
-                            cands,
-                            tok.negated,
-                        );
+                        for part in chosen.split_whitespace() {
+                            push_resolved(
+                                &mut view,
+                                &mut included,
+                                &mut excluded,
+                                &input_text,
+                                part.to_string(),
+                                cands.clone(),
+                                tok.negated,
+                            );
+                        }
                     }
                     i += len;
                     continue;
@@ -1019,6 +1049,11 @@ pub async fn resolve_query(
                         tok.negated,
                     );
                 }
+                i += 1;
+                continue;
+            }
+
+            if !tok.negated && STOPWORDS.contains(&folded.as_str()) {
                 i += 1;
                 continue;
             }
@@ -1226,6 +1261,16 @@ mod tests {
         assert_eq!(v.resolved, "red_hair 1girl");
         assert_eq!(v.chunks.len(), 2);
         assert_eq!(v.chunks[0].input, "czerwone włosy");
+    }
+
+    #[tokio::test]
+    async fn resolves_descriptive_phrase_to_multiple_tags() {
+        let v = test_resolve("jinx z dildem w dupie oblana spermą", true).await;
+        assert_eq!(
+            v.tags,
+            vec!["jinx_(league_of_legends)", "dildo", "anal", "cum", "covered_in_cum"]
+        );
+        assert_eq!(v.resolved, "jinx_(league_of_legends) dildo anal cum covered_in_cum");
     }
 
     #[tokio::test]

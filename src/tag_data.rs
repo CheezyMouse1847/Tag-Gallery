@@ -82,6 +82,21 @@ pub static POLISH_ALIASES: &[(&str, &str)] = &[
     ("anime", "anime"),
     ("gra wideo", "video_game"),
     ("komiks", "comic"),
+    ("jinx", "jinx_(league_of_legends)"),
+    ("dildo", "dildo"),
+    ("dildem", "dildo"),
+    ("dilda", "dildo"),
+    ("w dupie", "anal"),
+    ("dupie", "anal"),
+    ("analnie", "anal"),
+    ("dildo w dupie", "dildo+anal"),
+    ("dildem w dupie", "dildo+anal"),
+    ("dilda w dupie", "dildo+anal"),
+    ("sperma", "cum"),
+    ("spermą", "cum"),
+    ("spermie", "cum"),
+    ("oblana spermą", "cum+covered_in_cum"),
+    ("oblany spermą", "cum+covered_in_cum"),
 ];
 
 /// English phrases / synonyms → canonical booru tag(s).
@@ -93,6 +108,8 @@ pub static ENGLISH_ALIASES: &[(&str, &str)] = &[
     ("schoolgirl", "school_uniform 1girl"),
     ("highres", "highres absurdres"),
     ("masterpiece", "masterpiece best_quality"),
+    ("covered in cum", "cum+covered_in_cum"),
+    ("dildo in ass", "dildo+anal"),
 ];
 
 /// Exact tag names that are always blocked (removed from queries and results).
