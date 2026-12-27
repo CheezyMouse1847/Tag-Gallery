@@ -2858,7 +2858,7 @@ async function sendZuza(text, opts = {}) {
     zuzaTouchPulse(0.6 + 0.4 * heatLevel() / 100);
     setZuzaStatus(`${aiName()} jest gotowa.`);
   } catch (e) {
-    setZuzaStatus(`${aiName()} nie odpowiedziała: ${e?.message || e}. Włącz WebGPU (Chrome) albo uruchom serwer PC z Ollamą (ollama serve, model np. Huihui-Qwen3.5-9B-abliterated (unrestricted)) i spróbuj ponownie.`);
+    setZuzaStatus(`${aiName()} nie odpowiedziała: ${e?.message || e}. Włącz WebGPU (Chrome) albo uruchom serwer PC z Ollamą (ollama serve, model np. Huihui-Qwen3.5-4B-abliterated (unrestricted)) i spróbuj ponownie.`);
   } finally {
     zuzaState.busy = false;
     if (sendBtn) sendBtn.disabled = false;

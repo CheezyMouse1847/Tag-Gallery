@@ -251,7 +251,7 @@ struct ZuzaChatView: View {
 
         let fallback = "Nie udało się połączyć ani z serwerem Tag Gallery, ani z Ollamą. "
             + "Ustaw adres serwera w Ustawieniach i uruchom serwer albo uruchom `ollama serve` "
-            + "na komputerze z pobranym modelem (np. `ollama pull hf.co/mradermacher/Huihui-Qwen3.5-9B-abliterated-GGUF:Q4_K_M`)."
+            + "na komputerze z pobranym modelem (np. `ollama pull hf.co/mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF:Q4_K_M`)."
         appendMessage(role: "assistant", text: fallback)
         statusText = "Błąd połączenia — sprawdź serwer w Ustawieniach albo Ollamę."
     }
@@ -342,7 +342,7 @@ struct ZuzaChatView: View {
         var ollamaMessages = [OllamaChatMessage(role: "system", content: Self.ZUZA_SYSTEM_PROMPT.replacingOccurrences(of: "Zuza", with: aiDisplayName))]
         ollamaMessages += history.map { OllamaChatMessage(role: $0.role, content: $0.text) }
 
-        let payload = OllamaChatRequest(model: "hf.co/mradermacher/Huihui-Qwen3.5-9B-abliterated-GGUF:Q4_K_M", stream: false, messages: ollamaMessages, options: OllamaOptions(num_predict: 150, num_ctx: 4096), think: false)
+        let payload = OllamaChatRequest(model: "hf.co/mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF:Q4_K_M", stream: false, messages: ollamaMessages, options: OllamaOptions(num_predict: 150, num_ctx: 4096), think: false)
         guard let body = try? JSONEncoder().encode(payload) else { return nil }
 
         var request = URLRequest(url: url, timeoutInterval: 120)

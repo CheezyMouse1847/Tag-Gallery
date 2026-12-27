@@ -410,7 +410,7 @@ final class GamificationStore: ObservableObject {
         var ollamaMessages = [GamificationChatMessageDTO(role: "system", content: systemPrompt)]
         ollamaMessages += messages.map { GamificationChatMessageDTO(role: $0.role, content: $0.text) }
 
-        let payload = GamificationOllamaChatRequest(model: "hf.co/mradermacher/Huihui-Qwen3.5-9B-abliterated-GGUF:Q4_K_M", stream: false, messages: ollamaMessages, options: GamificationOllamaOptions(num_predict: 150, num_ctx: 4096), think: false)
+        let payload = GamificationOllamaChatRequest(model: "hf.co/mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF:Q4_K_M", stream: false, messages: ollamaMessages, options: GamificationOllamaOptions(num_predict: 150, num_ctx: 4096), think: false)
         guard let body = try? JSONEncoder().encode(payload) else { return nil }
 
         var request = URLRequest(url: url, timeoutInterval: 120)

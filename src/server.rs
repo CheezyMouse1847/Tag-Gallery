@@ -786,7 +786,7 @@ fn chat_default_model() -> String {
         .ok()
         .map(|v| v.trim().to_string())
         .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| "hf.co/mradermacher/Huihui-Qwen3.5-9B-abliterated-GGUF:Q4_K_M".to_string())
+        .unwrap_or_else(|| "hf.co/mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF:Q4_K_M".to_string())
 }
 
 #[derive(Debug, Deserialize)]
