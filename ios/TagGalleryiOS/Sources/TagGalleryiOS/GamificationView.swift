@@ -819,7 +819,7 @@ struct StoryView: View {
                 .id(post.uid)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            AsyncImage(url: URL(string: post.fileUrl ?? post.previewUrl ?? "")) { phase in
+            AsyncImage(url: URL(string: (isVideo(post) ? (post.previewUrl ?? post.fileUrl) : (post.fileUrl ?? post.previewUrl)) ?? "")) { phase in
                 switch phase {
                 case .success(let image):
                     image
@@ -847,6 +847,7 @@ struct StoryView: View {
     @MainActor
     private func preparePlayer(for post: PostData?) async {
         guard let post, isVideo(post),
+              URL(string: post.fileUrl ?? "")?.pathExtension.lowercased() != "webm",
               let urlString = post.fileUrl ?? post.previewUrl,
               let url = URL(string: urlString) else {
             player = nil

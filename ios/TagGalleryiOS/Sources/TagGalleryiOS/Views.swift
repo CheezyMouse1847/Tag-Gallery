@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import Photos
+import AVKit
 import LocalAuthentication
 
 @MainActor
@@ -483,16 +484,38 @@ struct PostDetailView: View {
     @State private var favoriteToggleCounter = 0
     @State private var savingPhoto = false
     @State private var photoMsg: String?
+    @State private var player: AVPlayer?
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                AsyncImage(url: URL(string: post.fileUrl ?? post.previewUrl ?? "")) { image in
-                    image.resizable().scaledToFit()
-                } placeholder: {
-                    ProgressView().frame(height: 300)
+                if isWebmPost {
+                    VStack(alignment: .leading, spacing: 8) {
+                        AsyncImage(url: URL(string: post.previewUrl ?? post.fileUrl ?? "")) { image in
+                            image.resizable().scaledToFit()
+                        } placeholder: {
+                            ProgressView().frame(height: 240)
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        Label("Film w formacie WebM — odtwarzacz iOS go nie obsługuje. Otwórz oryginał w Safari (przycisk poniżej).", systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote).foregroundStyle(.orange)
+                    }
+                } else if isVideoPost {
+                    if let player {
+                        VideoPlayer(player: player)
+                            .frame(height: 300)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                    } else {
+                        ProgressView().frame(height: 300)
+                    }
+                } else {
+                    AsyncImage(url: URL(string: post.fileUrl ?? post.previewUrl ?? "")) { image in
+                        image.resizable().scaledToFit()
+                    } placeholder: {
+                        ProgressView().frame(height: 300)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 12))
 
                 ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) {
@@ -565,13 +588,44 @@ struct PostDetailView: View {
         .task {
             DualSenseBridge.shared.pulseForPost(post)
             GamificationStore.shared.bumpHeat(5)
+            preparePlayerIfVideo()
         }
+        .onDisappear { player?.pause() }
         .sensoryFeedback(.impact(weight: .medium), trigger: favoriteToggleCounter)
         .alert("Zdjęcia", isPresented: Binding(get: { photoMsg != nil }, set: { if !$0 { photoMsg = nil } })) {
             Button("OK", role: .cancel) { photoMsg = nil }
         } message: {
             Text(photoMsg ?? "")
         }
+    }
+
+    private var fileExtension: String {
+        URL(string: post.fileUrl ?? "")?.pathExtension.lowercased() ?? ""
+    }
+
+    private var isVideoPost: Bool {
+        ["mp4", "mov", "webm", "m4v"].contains(fileExtension)
+            || (post.mediaType?.lowercased().contains("video") ?? false)
+    }
+
+    private var isWebmPost: Bool { fileExtension == "webm" }
+
+    /// Zdalne http -> https (ATS blokuje czysty http do CDN-ów); adresy lokalne bez zmian.
+    private func playableURL() -> URL? {
+        guard let s = post.fileUrl ?? post.previewUrl, var comps = URLComponents(string: s) else { return nil }
+        let host = (comps.host ?? "").lowercased()
+        let isLocal = host == "localhost" || host.hasSuffix(".local")
+            || host.hasPrefix("192.168.") || host.hasPrefix("10.")
+            || (16...31).contains(where: { host.hasPrefix("172.\($0).") })
+        if comps.scheme == "http", !isLocal { comps.scheme = "https" }
+        return comps.url
+    }
+
+    private func preparePlayerIfVideo() {
+        guard isVideoPost, !isWebmPost, player == nil, let url = playableURL() else { return }
+        let p = AVPlayer(url: url)
+        player = p
+        p.play()
     }
 
     private func saveToPhotos() async {
@@ -591,6 +645,10 @@ struct PostDetailView: View {
             || (post.mediaType?.lowercased().contains("video") ?? false)
         do {
             if isVideo {
+                if ext == "webm" {
+                    photoMsg = "Format WebM nie jest obsługiwany przez Zdjęcia iOS — użyj przycisku „Pobierz na serwer”, aby zapisać plik na komputerze."
+                    return
+                }
                 let (tempURL, _) = try await URLSession.shared.download(from: url)
                 let fileExt = ["mp4", "mov", "m4v"].contains(ext) ? ext : "mp4"
                 let dest = FileManager.default.temporaryDirectory
