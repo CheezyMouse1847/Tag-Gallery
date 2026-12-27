@@ -44,6 +44,7 @@ struct RootView: View {
     @AppStorage("tg_ios_autolock_min") private var autolockMin = 0
     @Environment(\.scenePhase) private var scenePhase
     @State private var backgroundedAt: Date?
+    @State private var showFaceIDPrompt = false
 
     var body: some View {
         ZStack {
@@ -59,6 +60,16 @@ struct RootView: View {
                 }
             }
             .task { DualSenseBridge.shared.start() }
+        .onAppear {
+            if ageAccepted, UserDefaults.standard.object(forKey: "faceIDLock") == nil, UserDefaults.standard.object(forKey: "tg_faceid_onboarded") == nil {
+                showFaceIDPrompt = true
+            }
+        }
+        .onChange(of: ageAccepted) { _, _ in
+            if ageAccepted, UserDefaults.standard.object(forKey: "faceIDLock") == nil, UserDefaults.standard.object(forKey: "tg_faceid_onboarded") == nil {
+                showFaceIDPrompt = true
+            }
+        }
 
             // Rozmycie w przełączniku aplikacji: podgląd tylko dla nas.
             if scenePhase != .active {
@@ -79,6 +90,17 @@ struct RootView: View {
                 }
                 backgroundedAt = nil
             }
+        }
+        .alert("Blokada Face ID", isPresented: $showFaceIDPrompt) {
+            Button("Włącz") {
+                faceIDLock = true
+                UserDefaults.standard.set(true, forKey: "tg_faceid_onboarded")
+            }
+            Button("Pomiń", role: .cancel) {
+                UserDefaults.standard.set(true, forKey: "tg_faceid_onboarded")
+            }
+        } message: {
+            Text("Od następnego uruchomienia aplikacja będzie wymagała Face ID lub kodu blokady. Zmienisz to w Ustawienia → Prywatność.")
         }
     }
 }
