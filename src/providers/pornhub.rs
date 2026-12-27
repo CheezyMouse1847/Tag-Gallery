@@ -71,6 +71,11 @@ impl Provider for PornhubProvider {
         let page = util::clamp_page(q.page);
         let url = build_search_url(q, page);
         let resp = util::send_request(self.client.get(&url).header(reqwest::header::ACCEPT_LANGUAGE, "en-US,en;q=0.9"), LABEL).await?;
+        if resp.status == 404 {
+            // Pornhub answers 404 (not an empty 200 page) when a search has
+            // no matches — treat it as an empty result page, not an error.
+            return Ok(ProviderPage { has_more: false, posts: Vec::new() });
+        }
         if !util::is_success(resp.status) {
             return Err(error_for_status(resp.status));
         }
@@ -144,12 +149,30 @@ fn pct_encode(s: &str) -> String {
     out
 }
 
+/// `jinx_(league_of_legends)` -> `jinx` — Pornhub search has no use for
+/// booru-style parenthetical disambiguation and returns 404 for it.
+fn strip_parentheticals(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut depth = 0i32;
+    for ch in s.chars() {
+        match ch {
+            '(' => depth += 1,
+            ')' => depth = (depth - 1).max(0),
+            _ if depth == 0 => out.push(ch),
+            _ => {}
+        }
+    }
+    out.trim().to_string()
+}
+
 pub fn build_search_url(q: &ProviderQuery, page: u32) -> String {
     let raw = q.upstream_tags(false, 0);
     let query = raw
         .split_whitespace()
         .filter(|t| !t.starts_with('-'))
         .map(|t| t.replace('_', " "))
+        .map(|t| strip_parentheticals(&t))
+        .filter(|t| !t.trim().is_empty())
         .collect::<Vec<_>>()
         .join(" ");
     format!(

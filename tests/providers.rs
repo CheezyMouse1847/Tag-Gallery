@@ -2013,3 +2013,15 @@ fn pornhub_parses_search_and_watch_fixtures() {
     assert!(pornhub::parse_search_page("").is_empty());
     assert!(pornhub::parse_search_page("<html></html>").is_empty());
 }
+
+#[test]
+fn pornhub_search_url_strips_parenthetical_disambiguation() {
+    use tag_gallery::providers::pornhub;
+    let q = make_query(&["jinx_(league_of_legends)", "cum"], &[], false, 10, 1);
+    let url = pornhub::build_search_url(&q, 1);
+    assert!(url.contains("search=jinx%20cum"), "url: {url}");
+    assert!(!url.contains("league"), "url: {url}");
+    // error_for_status still classifies a genuine 404 body as Query upstream;
+    // the provider maps 404 to an empty page in search() itself.
+    assert_eq!(pornhub::error_for_status(404).kind, ErrorKind::Query);
+}
