@@ -1,0 +1,56 @@
+name: Linux build
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Zależności natywnego okna (WebKitGTK/GTK)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev pkg-config
+      - name: Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+      - name: Build + paczki (tar.gz, RPM, AppImage)
+        run: |
+          cargo build --release --features native-window
+          ./scripts/package-linux.sh --no-build
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then export VERSION="${GITHUB_REF_NAME#v}"; fi
+          ./scripts/package-rpm.sh
+          ./scripts/package-appimage.sh
+      - name: Upload artefaktów buildu
+        uses: actions/upload-artifact@v4
+        with:
+          name: tag-gallery-linux-paczki
+          path: |
+            dist/tag-gallery-linux-x86_64.tar.gz
+            dist/*.rpm
+            dist/*.AppImage
+      - name: Publikuj do GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [ "$GITHUB_REF_TYPE" != "tag" ]; then TAG="linux-build"; fi
+          ASSETS=(dist/tag-gallery-linux-x86_64.tar.gz dist/*.rpm dist/*.AppImage)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            for f in "${ASSETS[@]}"; do
+              n="$(basename "$f")"
+              mkdir -p /tmp/existing
+              if gh release download "$TAG" --pattern "$n" --dir /tmp/existing >/dev/null 2>&1; then
+                echo "Asset $n już istnieje w $TAG — pomijam."
+              else
+                gh release upload "$TAG" "$f" --clobber
+              fi
+            done
+          else
+            gh release create "$TAG" "${ASSETS[@]}" --title "Tag Gallery $TAG" --notes "Buildy Linux x86_64 (tar.gz / RPM / AppImage, natywne okno GTK/WebKit). Szczegóły instalacji w README paczki tar.gz."
+          fi
