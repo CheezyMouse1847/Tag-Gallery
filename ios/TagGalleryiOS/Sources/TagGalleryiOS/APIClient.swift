@@ -54,8 +54,8 @@ final class APIClient: ObservableObject {
 
     private var base: URL? {
         let s = serverURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !s.isEmpty, let u = URL(string: s) else { return nil }
-        return u
+        guard !s.isEmpty else { return nil }
+        return URL(string: s.contains("://") ? s : "http://\(s)")
     }
 
     func search(query: String, page: Int) async throws -> SearchResponse {

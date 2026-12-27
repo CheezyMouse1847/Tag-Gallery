@@ -173,6 +173,11 @@ struct AgeGateView: View {
 struct MainTabsView: View {
     @StateObject private var favorites = FavoritesStore()
     @State private var tab = 0
+    @AppStorage("tg_ios_ai_name") private var aiNameStored = ""
+    private var aiTabName: String {
+        let t = aiNameStored.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? "Zuza" : String(t.prefix(24))
+    }
 
     var body: some View {
         TabView(selection: $tab) {
@@ -182,7 +187,7 @@ struct MainTabsView: View {
                 .tabItem { Label("Ulubione", systemImage: "heart") }.tag(1)
                 .onReceive(NotificationCenter.default.publisher(for: Notification.Name("TagGalleryOpenTag"))) { _ in tab = 0 }
             ZuzaChatView()
-                .tabItem { Label("Zuza", systemImage: "bubble.left.and.bubble.right") }.tag(2)
+                .tabItem { Label(aiTabName, systemImage: "bubble.left.and.bubble.right") }.tag(2)
             LibraryDownloadsView()
                 .tabItem { Label("Biblioteka", systemImage: "folder") }.tag(3)
             MeasureView()

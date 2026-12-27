@@ -144,7 +144,7 @@ enum LibraryDownloads {
     static var baseURL: URL? {
         let s = trimmedServerURL
         guard !s.isEmpty else { return nil }
-        return URL(string: s)
+        return URL(string: s.contains("://") ? s : "http://\(s)")
     }
 
     @MainActor

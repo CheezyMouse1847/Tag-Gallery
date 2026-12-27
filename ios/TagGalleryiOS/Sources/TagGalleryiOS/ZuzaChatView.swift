@@ -16,8 +16,13 @@ struct ZuzaChatView: View {
     @State private var draft = ""
     @State private var messages: [ZuzaChatMessage] = ZuzaChatView.loadHistory()
     @State private var busy = false
-    @State private var statusText = "Napisz coś do Zuzy"
+    @State private var statusText = "Gotowa na czat"
     @AppStorage("tg_ios_zuza_voice") private var voiceOn = false
+    @AppStorage("tg_ios_ai_name") private var aiNameStored = ""
+    private var aiDisplayName: String {
+        let t = aiNameStored.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? "Zuza" : String(t.prefix(24))
+    }
     @State private var speechSynthesizer = AVSpeechSynthesizer()
 
     private static let historyKey = "tg_ios_zuza_history"
@@ -49,7 +54,7 @@ struct ZuzaChatView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 10) {
                         if messages.isEmpty {
-                            Text("Cześć! Jestem Zuza. Napisz coś, a pogadamy.")
+                            Text("Cześć! Jestem \(aiDisplayName). Napisz coś, a pogadamy.")
                                 .foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity, alignment: .center)
                                 .padding(.top, 24)
@@ -80,7 +85,10 @@ struct ZuzaChatView: View {
                 }
 
                 HStack(spacing: 12) {
-                    Toggle("Głos Zuzy", isOn: $voiceOn)
+                    TextField("Imię AI", text: $aiNameStored)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 130)
+                    Toggle(isOn: $voiceOn) { Text("Głos: \(aiDisplayName)") }
                         .controlSize(.small)
                     Spacer()
                     Button("Wyczyść", role: .destructive) { clearHistory() }
@@ -111,7 +119,7 @@ struct ZuzaChatView: View {
             .frame(width: 44, height: 44)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("Zuza")
+                Text(aiDisplayName)
                     .font(.headline)
                 Text(statusText)
                     .font(.caption)
@@ -203,7 +211,7 @@ struct ZuzaChatView: View {
 
         busy = true
         defer { busy = false }
-        statusText = "Zuza pisze…"
+        statusText = "\(aiDisplayName) pisze…"
 
         let history = Array(messages.suffix(Self.sendLimit))
 
@@ -227,7 +235,7 @@ struct ZuzaChatView: View {
     @MainActor
     private func handleReply(_ reply: String) {
         appendMessage(role: "assistant", text: reply)
-        statusText = "Zuza odpowiedziała."
+        statusText = "\(aiDisplayName) odpowiedziała."
         DualSenseBridge.shared.pulseFavorite()
         speak(reply)
     }
@@ -235,10 +243,12 @@ struct ZuzaChatView: View {
     @MainActor
     private func fetchFromServer(_ history: [ZuzaChatMessage]) async -> String? {
         let rawBase = apiClient.serverURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !rawBase.isEmpty, let baseURL = URL(string: rawBase) else { return nil }
+        guard !rawBase.isEmpty else { return nil }
+        guard let baseURL = URL(string: rawBase.contains("://") ? rawBase : "http://\(rawBase)") else { return nil }
 
         let payload = ServerChatRequest(
-            messages: history.map { ServerChatMessage(role: $0.role, content: $0.text) }
+            messages: history.map { ServerChatMessage(role: $0.role, content: $0.text) },
+            context_name: aiDisplayName
         )
         guard let body = try? JSONEncoder().encode(payload) else { return nil }
 
@@ -277,7 +287,7 @@ struct ZuzaChatView: View {
     private func fetchFromOllama(_ history: [ZuzaChatMessage]) async -> String? {
         guard let url = ollamaChatURL() else { return nil }
 
-        var ollamaMessages = [OllamaChatMessage(role: "system", content: Self.ZUZA_SYSTEM_PROMPT)]
+        var ollamaMessages = [OllamaChatMessage(role: "system", content: Self.ZUZA_SYSTEM_PROMPT.replacingOccurrences(of: "Zuza", with: aiDisplayName))]
         ollamaMessages += history.map { OllamaChatMessage(role: $0.role, content: $0.text) }
 
         let payload = OllamaChatRequest(model: "llama3.1:8b", stream: false, messages: ollamaMessages)
@@ -364,6 +374,7 @@ struct ZuzaChatView: View {
 
     private struct ServerChatRequest: Encodable {
         let messages: [ServerChatMessage]
+        let context_name: String?
     }
 
     private struct ServerChatResponse: Decodable {
