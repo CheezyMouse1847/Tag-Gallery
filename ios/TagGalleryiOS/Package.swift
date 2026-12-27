@@ -14,7 +14,8 @@ let package = Package(
     ],
     targets: [
         .target(
-            name: "TagGalleryiOS"
+            name: "TagGalleryiOS",
+            resources: [.process("Resources")]
         ),
     ]
 )

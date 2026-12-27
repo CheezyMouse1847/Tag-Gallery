@@ -1,4 +1,7 @@
 import SwiftUI
+import UIKit
+import Photos
+import LocalAuthentication
 
 @MainActor
 final class FavoritesStore: ObservableObject {
@@ -34,12 +37,57 @@ final class FavoritesStore: ObservableObject {
 
 struct RootView: View {
     @AppStorage("ageAccepted") private var ageAccepted = false
+    @AppStorage("faceIDLock") private var faceIDLock = false
+    // Wartość początkowa liczona raz przy starcie: włączenie przełącznika
+    // w Ustawieniach w trakcie sesji NIE wyrzuca od razu do blokady.
+    @State private var unlocked: Bool = !UserDefaults.standard.bool(forKey: "faceIDLock")
 
     var body: some View {
         if ageAccepted {
-            MainTabsView()
+            if faceIDLock && !unlocked {
+                LockView { unlocked = true }
+            } else {
+                MainTabsView()
+            }
         } else {
             AgeGateView { ageAccepted = true }
+        }
+    }
+}
+
+struct LockView: View {
+    var onUnlock: () -> Void
+    @State private var authenticating = false
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "faceid")
+                .font(.system(size: 56))
+            Text("Tag Gallery jest zablokowana")
+                .font(.title3.bold())
+            Button("Odblokuj") { authenticate() }
+                .buttonStyle(.borderedProminent).frame(minHeight: 44)
+                .disabled(authenticating)
+        }
+        .padding(28)
+        .task { authenticate() }
+    }
+
+    private func authenticate() {
+        guard !authenticating else { return }
+        let context = LAContext()
+        var error: NSError?
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
+            // Brak Face ID/Touch ID i brak kodu blokady — nie blokujemy użytkownika.
+            onUnlock()
+            return
+        }
+        authenticating = true
+        context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Odblokuj Tag Gallery") { success, _ in
+            DispatchQueue.main.async {
+                authenticating = false
+                if success { onUnlock() }
+            }
         }
     }
 }
@@ -66,6 +114,8 @@ struct AgeGateView: View {
             }
         }
         .padding(28)
+        .liquidGlass(cornerRadius: 24)
+        .padding(.horizontal, 16)
       }
     }
 }
@@ -85,6 +135,7 @@ struct MainTabsView: View {
                 .tabItem { Label("Ustawienia", systemImage: "gearshape") }.tag(2)
         }
         .preferredColorScheme(.dark)
+        .sensoryFeedback(.selection, trigger: tab)
     }
 }
 
@@ -113,7 +164,12 @@ struct SearchView: View {
                     Button("Szukaj") { Task { await runSearch(reset: true) } }
                         .buttonStyle(.borderedProminent).frame(minHeight: 44)
                 }
-                .padding(12)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .liquidGlass(cornerRadius: 16)
+                .padding(.horizontal, 12)
+                .padding(.top, 8)
+                .padding(.bottom, 4)
 
                 if !searchNotes.isEmpty {
                     Text(searchNotes.joined(separator: " "))
@@ -131,7 +187,7 @@ struct SearchView: View {
                         LazyVGrid(columns: columns, spacing: 8) {
                             ForEach(posts) { post in
                                 NavigationLink(value: post) {
-                                    PostTile(post: post, isFavorite: favorites.contains(post))
+                                    PostTile(post: post, isFavorite: favorites.contains(post), onToggleFavorite: { favorites.toggle(post) })
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -193,18 +249,25 @@ struct SearchView: View {
 private extension View {
     /// Liquid Glass (iOS 26+) z fallbackiem do ultraThinMaterial na starszych systemach.
     @ViewBuilder
-    func liquidTileBackground() -> some View {
+    func liquidGlass(cornerRadius: CGFloat = 10) -> some View {
         if #available(iOS 26.0, *) {
-            self.glassEffect(.regular, in: RoundedRectangle(cornerRadius: 10))
+            self.glassEffect(.regular, in: RoundedRectangle(cornerRadius: cornerRadius))
         } else {
-            self.background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
+            self.background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: cornerRadius))
         }
+    }
+
+    @ViewBuilder
+    func liquidTileBackground() -> some View {
+        liquidGlass(cornerRadius: 10)
     }
 }
 
 struct PostTile: View {
     var post: PostData
     var isFavorite: Bool
+    var onToggleFavorite: (() -> Void)? = nil
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
@@ -232,6 +295,28 @@ struct PostTile: View {
             .liquidTileBackground()
         }
         .clipShape(RoundedRectangle(cornerRadius: 10))
+        .contextMenu {
+            // Menu pokazujemy zawsze (kopiowanie/oryginał działają niezależnie);
+            // pozycja ulubionych tylko, gdy wywołanie dostarczyło handler.
+            if let onToggleFavorite {
+                Button { onToggleFavorite() } label: {
+                    Label(isFavorite ? "Usuń z ulubionych" : "Dodaj do ulubionych",
+                          systemImage: isFavorite ? "heart.fill" : "heart")
+                }
+            }
+            if let tags = post.tags, !tags.isEmpty {
+                Button {
+                    UIPasteboard.general.string = tags.map(\.name).joined(separator: " ")
+                } label: {
+                    Label("Kopiuj tagi", systemImage: "doc.on.doc")
+                }
+            }
+            if let u = post.fileUrl, let url = URL(string: u) {
+                Button { openURL(url) } label: {
+                    Label("Otwórz oryginał", systemImage: "safari")
+                }
+            }
+        }
     }
 }
 
@@ -241,6 +326,9 @@ struct PostDetailView: View {
     var onTagTap: (String) -> Void
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
+    @State private var favoriteToggleCounter = 0
+    @State private var savingPhoto = false
+    @State private var photoMsg: String?
 
     var body: some View {
         ScrollView {
@@ -256,6 +344,7 @@ struct PostDetailView: View {
                 HStack(spacing: 10) {
                     Button {
                         favorites.toggle(post)
+                        favoriteToggleCounter += 1
                     } label: {
                         Label(favorites.contains(post) ? "W ulubionych" : "Dodaj do ulubionych",
                               systemImage: favorites.contains(post) ? "heart.fill" : "heart")
@@ -272,6 +361,22 @@ struct PostDetailView: View {
                     }
                 }
 
+                }
+                // Zapis do biblioteki Zdjęć (PhotoSaver w NativeHelpers.swift).
+                // Wymaga NSPhotoLibraryAddUsageDescription w Info.plist (dopisuje main-agent).
+                if post.fileUrl != nil || post.previewUrl != nil {
+                    Button {
+                        Task { await saveToPhotos() }
+                    } label: {
+                        if savingPhoto {
+                            HStack(spacing: 8) { ProgressView(); Text("Zapisywanie…") }
+                        } else {
+                            Label("Zapisz do Zdjęć", systemImage: "photo.badge.plus")
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(savingPhoto)
+                    .frame(minHeight: 44)
                 }
                 if let tags = post.tags, !tags.isEmpty {
                     Text("Tagi").font(.headline)
@@ -295,6 +400,48 @@ struct PostDetailView: View {
         }
         .navigationTitle(post.sourceLabel ?? post.source)
         .navigationBarTitleDisplayMode(.inline)
+        .sensoryFeedback(.impact(weight: .medium), trigger: favoriteToggleCounter)
+        .alert("Zdjęcia", isPresented: Binding(get: { photoMsg != nil }, set: { if !$0 { photoMsg = nil } })) {
+            Button("OK", role: .cancel) { photoMsg = nil }
+        } message: {
+            Text(photoMsg ?? "")
+        }
+    }
+
+    private func saveToPhotos() async {
+        guard !savingPhoto else { return }
+        savingPhoto = true
+        defer { savingPhoto = false }
+        guard let urlString = post.fileUrl ?? post.previewUrl, let url = URL(string: urlString) else {
+            photoMsg = "Brak adresu pliku do zapisania."
+            return
+        }
+        guard await PhotoSaver.requestAddOnly() else {
+            photoMsg = "Brak uprawnień do dodawania do Zdjęć. Zezwól w Ustawieniach iOS → Prywatność i ochrona → Zdjęcia → Tag Gallery."
+            return
+        }
+        let ext = url.pathExtension.lowercased()
+        let isVideo = ["mp4", "mov", "webm", "m4v"].contains(ext)
+            || (post.mediaType?.lowercased().contains("video") ?? false)
+        do {
+            if isVideo {
+                let (tempURL, _) = try await URLSession.shared.download(from: url)
+                let fileExt = ["mp4", "mov", "m4v"].contains(ext) ? ext : "mp4"
+                let dest = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("taggallery_\(post.uid.replacingOccurrences(of: "/", with: "_")).\(fileExt)")
+                try? FileManager.default.removeItem(at: dest)
+                try FileManager.default.copyItem(at: tempURL, to: dest)
+                defer { try? FileManager.default.removeItem(at: dest) }
+                let ok = await PhotoSaver.saveVideo(fileURL: dest)
+                photoMsg = ok ? "Zapisano wideo do Zdjęć." : "Nie udało się zapisać wideo do Zdjęć."
+            } else {
+                let (data, _) = try await URLSession.shared.data(from: url)
+                let ok = await PhotoSaver.saveImage(data)
+                photoMsg = ok ? "Zapisano do Zdjęć." : "Nie udało się zapisać do Zdjęć."
+            }
+        } catch {
+            photoMsg = "Błąd pobierania: \(error.localizedDescription)"
+        }
     }
 }
 
@@ -312,7 +459,7 @@ struct FavoritesView: View {
                         LazyVGrid(columns: columns, spacing: 8) {
                             ForEach(favorites.posts) { post in
                                 NavigationLink(value: post) {
-                                    PostTile(post: post, isFavorite: true)
+                                    PostTile(post: post, isFavorite: true, onToggleFavorite: { favorites.toggle(post) })
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -334,6 +481,7 @@ struct FavoritesView: View {
 struct SettingsView: View {
     @StateObject private var client = APIClient.shared
     @FocusState private var fieldFocused: Bool
+    @AppStorage("faceIDLock") private var faceLock = false
 
     var body: some View {
         NavigationStack {
@@ -353,6 +501,11 @@ struct SettingsView: View {
                         Text("Bez AI").tag("noai")
                         Text("Tylko AI").tag("onlyai")
                     }
+                }
+                Section("Prywatność") {
+                    Toggle("Blokada Face ID / kod blokady", isOn: $faceLock)
+                    Text("Blokada aktywuje się od następnego uruchomienia aplikacji.")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
                 Section("O aplikacji") {
                     Text("Tag Gallery iOS — standalone (bezpośrednie źródła: Danbooru, e621, Gelbooru, Rule34, Safebooru, Konachan, Yandere) albo klient serwera PC. Pobieranie plików odbywa się przez Udostępnij/Pobierz na karcie posta.")

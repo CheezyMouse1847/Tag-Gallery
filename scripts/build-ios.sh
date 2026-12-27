@@ -34,10 +34,20 @@ with open(path, "rb") as f:
 d["CFBundleShortVersionString"] = version
 d["CFBundleVersion"] = version
 d["CFBundleDisplayName"] = "Tag Gallery"
+d["NSPhotoLibraryAddUsageDescription"] = "Tag Gallery zapisuje wybrane zdjecia bezposrednio w Twojej bibliotece zdjec."
+d["NSFaceIDUsageDescription"] = "Tag Gallery uzywa Face ID (lub kodu blokady), aby odblokowac aplikacje."
+# Ikona legacy (xtool na Linuksie nie kompiluje .xcassets — brak dzialajacego actool):
+d["CFBundleIcons"] = {"CFBundlePrimaryIcon": {"CFBundleIconFiles": [
+    "Icon-20@2x", "Icon-20@3x", "Icon-29@2x", "Icon-29@3x",
+    "Icon-40@2x", "Icon-40@3x", "Icon-60@2x", "Icon-60@3x",
+]}}
+d["CFBundleIconFile"] = "Icon-60@2x.png"
 with open(path, "wb") as f:
     plistlib.dump(d, f)
 print(path, "->", version)
 PY
+
+cp ios/TagGalleryiOS/Sources/TagGalleryiOS/Resources/Icons/*.png "$APP/"
 
 OUT="${IOS_IPA_OUT:-$HOME/Pobrane/tag-gallery.ipa}"
 mkdir -p "$(dirname "$OUT")"
