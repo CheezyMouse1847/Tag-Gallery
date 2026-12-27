@@ -2959,8 +2959,8 @@ function setupZuza() {
   const cloudBase = $('#chat-cloud-base');
   const cloudModel = $('#chat-cloud-model');
   const cloudKey = $('#chat-cloud-key');
-  if (cloudBase) { cloudBase.value = localStorage.getItem('tg_zuza_cloud_base') || 'https://api.openai.com/v1'; cloudBase.addEventListener('change', () => { try { localStorage.setItem('tg_zuza_cloud_base', cloudBase.value); } catch {} }); }
-  if (cloudModel) { cloudModel.value = localStorage.getItem('tg_zuza_cloud_model') || 'gpt-4o-mini'; cloudModel.addEventListener('change', () => { try { localStorage.setItem('tg_zuza_cloud_model', cloudModel.value); } catch {} }); }
+  if (cloudBase) { cloudBase.value = localStorage.getItem('tg_zuza_cloud_base') || 'https://api.x.ai/v1'; cloudBase.addEventListener('change', () => { try { localStorage.setItem('tg_zuza_cloud_base', cloudBase.value); } catch {} }); }
+  if (cloudModel) { cloudModel.value = localStorage.getItem('tg_zuza_cloud_model') || 'grok-4.7'; cloudModel.addEventListener('change', () => { try { localStorage.setItem('tg_zuza_cloud_model', cloudModel.value); } catch {} }); }
   if (cloudKey) { cloudKey.value = localStorage.getItem('tg_zuza_cloud_key') || ''; cloudKey.addEventListener('change', () => { try { localStorage.setItem('tg_zuza_cloud_key', cloudKey.value.trim()); } catch {} }); }
   const hapBox = $('#chat-haptics');
   if (hapBox) {
@@ -3524,9 +3524,9 @@ function zuzaCloudConfigured() {
   return !!(localStorage.getItem('tg_zuza_cloud_key') || '').trim();
 }
 async function zuzaCloudReply(messages) {
-  const base = (localStorage.getItem('tg_zuza_cloud_base') || 'https://api.openai.com/v1').trim().replace(/\/$/, '');
+  const base = (localStorage.getItem('tg_zuza_cloud_base') || 'https://api.x.ai/v1').trim().replace(/\/$/, '');
   const key = (localStorage.getItem('tg_zuza_cloud_key') || '').trim();
-  const model = (localStorage.getItem('tg_zuza_cloud_model') || 'gpt-4o-mini').trim() || 'gpt-4o-mini';
+  const model = (localStorage.getItem('tg_zuza_cloud_model') || 'grok-4.7').trim() || 'grok-4.7';
   const res = await fetch(`${base}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },

@@ -857,9 +857,9 @@ fn ollama_unavailable_hint() -> String {
 }
 
 /// Konfiguracja chmury AI (opcjonalna): gdy TG_CHAT_API_KEY jest ustawiony,
-/// /api/chat proxy'uje do API zgodnego z OpenAI (OpenAI/OpenRouter/Groq/…)
+/// /api/chat proxy'uje do API zgodnego z OpenAI (xAI Grok/OpenAI/OpenRouter/Groq/…)
 /// zamiast lokalnej Ollamy. Zmienne: TG_CHAT_API_KEY, TG_CHAT_BASE_URL
-/// (domyślnie https://api.openai.com/v1), TG_CHAT_CLOUD_MODEL (domyślnie gpt-4o-mini).
+/// (domyślnie https://api.x.ai/v1), TG_CHAT_CLOUD_MODEL (domyślnie grok-4.7).
 fn chat_cloud_config() -> Option<(String, String, String)> {
     let key = std::env::var("TG_CHAT_API_KEY")
         .ok()
@@ -869,12 +869,12 @@ fn chat_cloud_config() -> Option<(String, String, String)> {
         .ok()
         .map(|v| v.trim().trim_end_matches('/').to_string())
         .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| "https://api.openai.com/v1".to_string());
+        .unwrap_or_else(|| "https://api.x.ai/v1".to_string());
     let model = std::env::var("TG_CHAT_CLOUD_MODEL")
         .ok()
         .map(|v| v.trim().to_string())
         .filter(|v| !v.is_empty())
-        .unwrap_or_else(|| "gpt-4o-mini".to_string());
+        .unwrap_or_else(|| "grok-4.7".to_string());
     Some((base, key, model))
 }
 

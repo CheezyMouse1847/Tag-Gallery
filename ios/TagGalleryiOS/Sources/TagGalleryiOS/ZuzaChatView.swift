@@ -19,8 +19,8 @@ struct ZuzaChatView: View {
     @State private var statusText = "Gotowa na czat"
     @AppStorage("tg_ios_zuza_voice") private var voiceOn = false
     @AppStorage("tg_ios_ai_name") private var aiNameStored = ""
-    @AppStorage("tg_ios_cloud_base") private var cloudBase = "https://api.openai.com/v1"
-    @AppStorage("tg_ios_cloud_model") private var cloudModel = "gpt-4o-mini"
+    @AppStorage("tg_ios_cloud_base") private var cloudBase = "https://api.x.ai/v1"
+    @AppStorage("tg_ios_cloud_model") private var cloudModel = "grok-4.7"
     @AppStorage("tg_ios_cloud_key") private var cloudKey = ""
     private var aiDisplayName: String {
         let t = aiNameStored.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -265,12 +265,12 @@ struct ZuzaChatView: View {
         let key = cloudKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else { return nil }
         var base = cloudBase.trimmingCharacters(in: .whitespacesAndNewlines)
-        if base.isEmpty { base = "https://api.openai.com/v1" }
+        if base.isEmpty { base = "https://api.x.ai/v1" }
         while base.hasSuffix("/") { base.removeLast() }
         guard let url = URL(string: "\(base)/chat/completions") else { return nil }
         var messages = [OllamaChatMessage(role: "system", content: Self.ZUZA_SYSTEM_PROMPT.replacingOccurrences(of: "Zuza", with: aiDisplayName))]
         messages += history.map { OllamaChatMessage(role: $0.role, content: $0.text) }
-        let payload = CloudChatRequest(model: cloudModel.isEmpty ? "gpt-4o-mini" : cloudModel, messages: messages)
+        let payload = CloudChatRequest(model: cloudModel.isEmpty ? "grok-4.7" : cloudModel, messages: messages)
         guard let body = try? JSONEncoder().encode(payload) else { return nil }
         var request = URLRequest(url: url, timeoutInterval: 120)
         request.httpMethod = "POST"
