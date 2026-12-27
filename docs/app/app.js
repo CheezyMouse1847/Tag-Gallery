@@ -505,7 +505,23 @@ function setSober(on) {
   }
 }
 
-let arousal = { stream: null, timer: null, canvas: null, lastFrame: null, shown: [], active: false };
+let arousal = { stream: null, timer: null, canvas: null, lastFrame: null, shown: [], active: false, devicePhotos: [], removed: new Set() };
+async function arousalPickPhotos() {
+  const dev = arousal.devicePhotos.filter((u) => !arousal.removed.has('dev:' + u));
+  if (dev.length) {
+    return [...dev].sort(() => Math.random() - 0.5).slice(0, 12).map((u) => ({ uid: 'dev:' + u, preview_url: u, file_url: u }));
+  }
+  const lib = (state.library || []).filter((i) => !i.hidden && !arousal.removed.has('lib:' + i.uid));
+  if (lib.length) {
+    const top = [...lib].sort((a, b) => String(b.downloaded_at || '').localeCompare(String(a.downloaded_at || ''))).slice(0, 12);
+    const out = [];
+    for (const it of top) {
+      try { const url = await blobUrl(it.filename); out.push({ uid: 'lib:' + it.uid, preview_url: url, file_url: url }); } catch {}
+    }
+    if (out.length) return out;
+  }
+  return arousalPick().filter((post) => !arousal.removed.has(post.uid));
+}
 function arousalPick() {
   const scored = [...state.posts]
     .filter((post) => !arousal.shown.includes(post))
@@ -557,6 +573,7 @@ async function startArousalTest() {
     if (bpm > 110) {
       if (arousal.shown.length) {
         const n = arousal.shown.length;
+        for (const post of arousal.shown) arousal.removed.add(post.uid);
         arousal.shown = [];
         if (grid) grid.innerHTML = '';
         status(`Puls ${Math.round(bpm)} BPM — usunięto ${n} zdjęć z widoku (nie z dysku).`);
@@ -566,7 +583,7 @@ async function startArousalTest() {
       }
     } else if (stillStreak >= 2 && bpm < 85) {
       if (!arousal.shown.length) {
-        arousal.shown = arousalPick();
+        arousal.shown = await arousalPickPhotos();
         if (grid) grid.innerHTML = arousal.shown.map((post) => `<img src="${esc(mediaUrl(post.preview_url || post.file_url || ''))}" alt="">`).join('');
       }
       status(`Spokojnie (${Math.round(bpm)} BPM, bezruch) — wybrane zdjęcia. Ruch = zostają, skok pulsu = znikają.`);
@@ -584,6 +601,9 @@ function stopArousalTest() {
   arousal.stream = null;
   arousal.shown = [];
   arousal.lastFrame = null;
+  for (const u of arousal.devicePhotos) { try { URL.revokeObjectURL(u); } catch {} }
+  arousal.devicePhotos = [];
+  arousal.removed.clear();
   const l = $('#arousal-layer');
   if (l) l.hidden = true;
 }
@@ -616,6 +636,19 @@ function setupExp() {
   $$('[data-bingo-close]').forEach((b) => b.addEventListener('click', () => { const l = $('#bingo-layer'); if (l) l.hidden = true; }));
   ['#qr-close', '#qr-close-btn'].forEach((sel) => $(sel)?.addEventListener('click', () => { const l = $('#qr-layer'); if (l) l.hidden = true; }));
   $$('[data-arousal-close]').forEach((b) => b.addEventListener('click', () => stopArousalTest()));
+  $('#arousal-device-btn')?.addEventListener('click', () => $('#arousal-device-input')?.click());
+  $('#arousal-device-input')?.addEventListener('change', (e) => {
+    const files = [...(e.target.files || [])].filter((f) => f.type.startsWith('image/'));
+    for (const u of arousal.devicePhotos) { try { URL.revokeObjectURL(u); } catch {} }
+    arousal.devicePhotos = files.map((f) => URL.createObjectURL(f));
+    arousal.removed.clear();
+    arousal.shown = [];
+    const grid = $('#arousal-grid');
+    if (grid) grid.innerHTML = '';
+    const st = $('#arousal-status');
+    if (st) st.textContent = files.length ? `Wczytano ${files.length} zdjęć z urządzenia — pokażą się przy bezruchu i spokojnym pulsie.` : 'Nie wybrano zdjęć z urządzenia.';
+    e.target.value = '';
+  });
   document.addEventListener('keydown', (e) => {
     if (state.exp.boss && e.ctrlKey && e.shiftKey && e.code === 'KeyB') {
       e.preventDefault();

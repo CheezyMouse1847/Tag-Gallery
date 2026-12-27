@@ -341,8 +341,9 @@
   <section class="modal" role="dialog" aria-modal="true" aria-labelledby="arousal-title" style="width:min(640px,100%)">
     <div class="modal-head"><h2 id="arousal-title">Tryb testowy (telefon)</h2>
       <button type="button" class="icon-btn" data-arousal-close aria-label="Zamknij">✕</button></div>
-    <p class="hint"><b>TEST/parodia:</b> kamera analizuje tylko ruch obrazu na tym urządzeniu (nic nie nagrywa, nie wysyła i nie wykrywa ciała). Zdjęcia z bieżących wyników pojawiają się przy bezruchu i spokojnym pulsie, a znikają przy skoku pulsu &gt;110 BPM. „Usunięcie” chowa je tylko z widoku.</p>
+    <p class="hint"><b>TEST/parodia:</b> kamera analizuje tylko ruch obrazu na tym urządzeniu (nic nie nagrywa, nie wysyła i nie wykrywa ciała). Zdjęcia lecą z galerii tego urządzenia (przycisk poniżej; przeglądarka nie daje cichego dostępu do całej galerii, więc wybierasz pliki) — bez wyboru z Biblioteki aplikacji, a inaczej z wyników wyszukiwania. Pojawiają się przy bezruchu i spokojnym pulsie, a znikają przy skoku pulsu &gt;110 BPM. „Usunięcie” chowa je tylko z widoku.</p>
     <video id="arousal-video" playsinline muted style="width:180px;border-radius:12px;background:#000"></video>
+    <div style="margin:8px 0"><button type="button" class="btn btn-soft" id="arousal-device-btn">Wybierz zdjęcia z urządzenia</button><input type="file" id="arousal-device-input" accept="image/*" multiple hidden></div>
     <p class="hint" id="arousal-status">Uruchamianie kamery…</p>
     <div id="arousal-grid" class="arousal-grid"></div>
     <div class="modal-actions"><button type="button" class="btn btn-primary btn-block" data-arousal-close>Zakończ tryb testowy</button></div>
