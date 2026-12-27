@@ -19,6 +19,8 @@
   <a href="https://github.com/CheezyMouse1847/Tag-Gallery/releases/tag/v1.3.0"><b>⬇ Download v1.3.0</b></a>
   ·
   <a href="https://cheezymouse1847.github.io/Tag-Gallery/altstore-source.json"><b>🍎 AltStore source (iOS)</b></a>
+  ·
+  <a href="https://github.com/CheezyMouse1847/Tag-Gallery/blob/master/ROADMAP.md"><b>🗺️ Roadmap</b></a>
 </p>
 
 > Local multi-source booru gallery in iPhone Photos style — Rust server + CLI + MCP with a fully embedded web UI (single binary, zero frontend dependencies). Type keywords in Polish or English and Tag Gallery translates them to booru tags and searches 8 sources in parallel.
@@ -83,6 +85,8 @@ Poniżej znajduje się pełna dokumentacja po polsku.
   <a href="https://github.com/CheezyMouse1847/Tag-Gallery/releases/tag/v1.3.0"><b>⬇ Pobierz v1.3.0</b></a>
   ·
   <a href="https://cheezymouse1847.github.io/Tag-Gallery/altstore-source.json"><b>🍎 Źródło AltStore (iOS)</b></a>
+  ·
+  <a href="https://github.com/CheezyMouse1847/Tag-Gallery/blob/master/ROADMAP.md"><b>🗺️ Roadmap</b></a>
 </p>
 
 **Lokalna, wieloźródłowa galeria boorów w stylu iPhone Photos** — napisana w Rust (serwer + CLI + MCP) z wbudowanym interfejsem WWW (zero zależności frontendowych, wszystko skompilowane w jeden plik binarny).
