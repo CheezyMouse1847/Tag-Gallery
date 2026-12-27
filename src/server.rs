@@ -797,9 +797,20 @@ struct ChatBody {
     model: Option<String>,
     context_heat: Option<i32>,
     context_memory: Option<String>,
+    context_spice: Option<i32>,
 }
 
-fn build_ollama_payload(model: &str, messages: &[ChatMessageBody], heat: Option<i32>, memory: Option<&str>) -> Value {
+fn zuza_spice_suffix(spice: Option<i32>) -> String {
+    match spice {
+        Some(s) if s >= 75 => "\nPoziom sprośności: maksymalny — jesteś bezczelna, prowokująca wprost i bardzo napalona w tonie.".to_string(),
+        Some(s) if s >= 50 => "\nPoziom sprośności: wysoki — śmiała, zadziorna i bezczelna w żartach.".to_string(),
+        Some(s) if s >= 25 => "\nPoziom sprośności: umiarkowany — odważny flirt z pazurem.".to_string(),
+        Some(_) => "\nPoziom sprośności: lekki — subtelny flirt, bez przesady.".to_string(),
+        None => String::new(),
+    }
+}
+
+fn build_ollama_payload(model: &str, messages: &[ChatMessageBody], heat: Option<i32>, memory: Option<&str>, spice: Option<i32>) -> Value {
     let mut system = ZUZA_SYSTEM_PROMPT.to_string();
     if let Some(h) = heat.filter(|h| *h > 0) {
         system.push_str(&format!(
@@ -813,6 +824,7 @@ fn build_ollama_payload(model: &str, messages: &[ChatMessageBody], heat: Option<
             mem.chars().take(2000).collect::<String>()
         ));
     }
+    system.push_str(&zuza_spice_suffix(spice));
     let mut out: Vec<Value> = vec![json!({ "role": "system", "content": system })];
     for m in messages {
         if m.role == "user" || m.role == "assistant" {
@@ -848,7 +860,7 @@ async fn chat_post(
     let url = format!("{}/api/chat", ollama_base());
     let resp = client
         .post(&url)
-        .json(&build_ollama_payload(&model, &body.messages, body.context_heat, body.context_memory.as_deref()))
+        .json(&build_ollama_payload(&model, &body.messages, body.context_heat, body.context_memory.as_deref(), body.context_spice))
         .send()
         .await
         .map_err(|_| ApiError::bad_gateway(ollama_unavailable_hint()))?;
@@ -1950,7 +1962,7 @@ mod chat_tests {
             ChatMessageBody { role: "assistant".to_string(), content: "hejka".to_string() },
             ChatMessageBody { role: "tool".to_string(), content: "wynik".to_string() },
         ];
-        let v = build_ollama_payload("model-x", &msgs, None, None);
+        let v = build_ollama_payload("model-x", &msgs, None, None, None);
         let arr = v["messages"].as_array().expect("messages array");
         assert_eq!(arr.len(), 3);
         assert_eq!(arr[0]["role"], "system");
@@ -1959,9 +1971,10 @@ mod chat_tests {
         assert_eq!(arr[2]["role"], "assistant");
         assert_eq!(v["model"], "model-x");
         assert_eq!(v["stream"], false);
-        let v2 = build_ollama_payload("model-x", &msgs, Some(73), None);
+        let v2 = build_ollama_payload("model-x", &msgs, Some(73), None, None);
         assert!(v2["messages"][0]["content"].as_str().expect("system content").contains("73/100"));
-        let v3 = build_ollama_payload("model-x", &msgs, None, Some("lubi sceny w lesie"));
+        let v3 = build_ollama_payload("model-x", &msgs, None, Some("lubi sceny w lesie"), Some(80));
         assert!(v3["messages"][0]["content"].as_str().expect("system content").contains("lubi sceny w lesie"));
+        assert!(v3["messages"][0]["content"].as_str().expect("system content").contains("sprośności"));
     }
 }

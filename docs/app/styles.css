@@ -2329,6 +2329,12 @@ body[data-device="iphone13"] input[type="range"].measure-pitch { width: 100%; fl
 .decoy-hint { text-align: center; padding: 12px; }
 .story-bottom { flex-wrap: wrap; }
 
+/* Pakiet 27/28/31/33/38 */
+.fav-zuza-title { position: absolute; left: 6px; right: 118px; bottom: 34px; background: rgba(10,10,14,.62); color: #fff; border-radius: 8px; padding: 3px 8px; font-size: 12px; line-height: 1.3; cursor: pointer; }
+.fav-zuza-btn { position: absolute; right: 6px; bottom: 34px; font-size: 11px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--hairline-strong); background: var(--accent-soft); color: var(--c-pink); cursor: pointer; }
+.seq-step { padding: 4px 0; }
+.scene-journal-tags { word-break: break-word; }
+
 /* Pakiet: heat / profil / kreator / sejf / story */
 [data-heat-chip] { color: var(--c-pink); font-variant-numeric: tabular-nums; }
 .creator-card summary { cursor: pointer; font-weight: 700; padding: 6px 2px; }

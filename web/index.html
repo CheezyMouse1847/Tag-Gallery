@@ -475,6 +475,11 @@
                 <p class="hint">Używany tylko bez WebGPU, gdy aplikacja łączy się z serwerem PC (Ollama na tym komputerze).</p>
               </div>
             </div>
+            <div class="chat-form" style="margin:8px 0">
+              <label class="field-label" for="chat-spice">Sprośność Zuzy: <span id="chat-spice-val"></span></label>
+              <input type="range" id="chat-spice" min="0" max="100" step="1" value="50" aria-label="Poziom sprośności Zuzy">
+              <label class="chat-opt"><input type="checkbox" id="chat-spice-auto" checked> auto z poziomu napalenia</label>
+            </div>
             <p class="hint" id="chat-status">Gotowa. Napisz coś do Zuzy.</p>
             <div class="chat-messages" id="chat-messages" aria-live="polite"></div>
             <form class="chat-form" id="chat-form">
@@ -488,6 +493,7 @@
               <label class="chat-opt"><input type="checkbox" id="chat-voice"> Czytaj odpowiedzi Zuzy (głos)</label>
               <label class="chat-opt"><input type="checkbox" id="chat-autocomment"> Auto-komentarz Zuzy po otwarciu posta</label>
               <label class="chat-opt"><input type="checkbox" id="chat-director"> 🎬 Tryb reżysera (komentuje Story i prowadzi sesję)</label>
+              <label class="chat-opt"><input type="checkbox" id="chat-haptics" checked> Wibracje „dotyku” Zuzy</label>
             </p>
             <details id="zuza-memory" class="zuza-memory">
               <summary>Pamięć Zuzy (edytowalna, tylko lokalnie)</summary>
@@ -497,6 +503,20 @@
                 <input class="input" id="zuza-memory-input" maxlength="200" placeholder="Np. lubię sceny w lesie, nie lubię zdjęć z tekstem…" aria-label="Nowy wpis pamięci Zuzy">
                 <button type="submit" class="btn btn-soft btn-sm">Zapamiętaj</button>
               </form>
+            </details>
+            <details id="zuza-seq" class="zuza-memory">
+              <summary>Sekwencje Zuzy (drabinki scen)</summary>
+              <p class="hint">Zuza układa 4 sceny o rosnącym napięciu. „Start” gra je krok po kroku w Story z jej komentarzami.</p>
+              <div id="zuza-seq-list" class="hint">Brak sekwencji. Wymyśl pierwszą poniżej.</div>
+              <div class="creator-actions">
+                <button type="button" class="btn btn-primary btn-sm" id="chat-seq-btn">🎬 Zuza układa sekwencję</button>
+                <button type="button" class="btn btn-primary btn-sm" id="zuza-seq-play" hidden>▶ Start w Story</button>
+                <button type="button" class="btn btn-soft btn-sm" id="zuza-seq-clear" hidden>Wyczyść</button>
+              </div>
+            </details>
+            <details id="scene-journal" class="zuza-memory">
+              <summary>Dziennik scen</summary>
+              <div id="scene-journal-list"></div>
             </details>
           </div>
         </div>
@@ -665,6 +685,19 @@
   </div>
 
   <!-- ===== Sejf PIN + ekran panic ===== -->
+  <div class="sejf-gate" id="sejf-setup" hidden>
+    <section class="sejf-card" role="dialog" aria-modal="true" aria-labelledby="sejf-setup-title">
+      <h2 id="sejf-setup-title">Ustaw główny PIN sejfu</h2>
+      <p class="hint">Ten PIN będzie blokował aplikację po ponownym otwarciu. Zapamiętaj go — nie da się go odzyskać (przechowywany jest tylko hash). Możesz też pominąć i ustawić później w Ustawienia → Sejf prywatności.</p>
+      <form id="sejf-setup-form" class="chat-form">
+        <input class="input" id="sejf-setup-pin" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="Nowy PIN (4–6 cyfr)" aria-label="Nowy PIN">
+        <input class="input" id="sejf-setup-pin2" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="Powtórz PIN" aria-label="Powtórz PIN">
+        <button class="btn btn-primary" type="submit">Ustaw PIN</button>
+        <button class="btn btn-soft" type="button" id="sejf-setup-skip">Pomiń na razie</button>
+      </form>
+      <p class="hint" id="sejf-setup-status"></p>
+    </section>
+  </div>
   <div class="sejf-gate" id="sejf-gate" hidden>
     <section class="sejf-card" role="dialog" aria-modal="true" aria-labelledby="sejf-title">
       <h2 id="sejf-title">Sejf prywatności</h2>
