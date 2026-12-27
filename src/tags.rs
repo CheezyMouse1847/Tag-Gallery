@@ -910,16 +910,21 @@ pub async fn resolve_query(
                 continue;
             }
 
-            if !tok.negated && !tok.quoted && STOPWORDS.contains(&fold_key(&tok.word).as_str()) {
-                i += 1;
-                continue;
-            }
+            // Stopwords are skipped below, after greedy phrase matching:
+            // dictionary phrases may themselves start with a stopword
+            // (e.g. "od tyłu", "na stojąco").
 
             // --- Greedy dictionary phrase matching (longest first)
             if smart {
                 let max_len = alias_tables().max_words.min(group.len() - i);
+                let first_is_stop = !tok.negated
+                    && STOPWORDS.contains(&fold_key(&tok.word).as_str());
                 let mut matched: Option<(usize, Vec<String>)> = None;
                 for len in (1..=max_len).rev() {
+                    // A stopword may only start a multi-word dictionary phrase.
+                    if first_is_stop && len < 2 {
+                        continue;
+                    }
                     let slice = &group[i..i + len];
                     if slice.iter().skip(1).any(|t| t.negated || t.quoted) {
                         continue;
@@ -967,6 +972,11 @@ pub async fn resolve_query(
                     i += len;
                     continue;
                 }
+            }
+
+            if !tok.negated && STOPWORDS.contains(&fold_key(&tok.word).as_str()) {
+                i += 1;
+                continue;
             }
 
             // --- Single token
@@ -1295,6 +1305,39 @@ mod tests {
             vec!["jinx_(league_of_legends)", "cum", "covered_in_cum", "dildo", "anal"]
         );
         assert!(!v.tags.iter().any(|t| t == "zalana"));
+    }
+
+    #[tokio::test]
+    async fn resolves_futanari_example() {
+        let v = test_resolve(
+            "futanari d.va zalana spermą leżąca w kałuży spermy z dildosem w tyłku",
+            true,
+        )
+        .await;
+        assert_eq!(
+            v.tags,
+            vec![
+                "futanari",
+                "d.va_(overwatch)",
+                "cum",
+                "covered_in_cum",
+                "lying",
+                "cum_puddle",
+                "dildo",
+                "anal"
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn resolves_stopword_initial_phrase() {
+        let v = test_resolve("dziewczyna od tyłu", true).await;
+        assert_eq!(v.tags, vec!["1girl", "sex_from_behind"]);
+    }
+
+    #[test]
+    fn normalize_tag_keeps_hyphen() {
+        assert_eq!(normalize_tag("see-through_clothes"), "see-through_clothes");
     }
 
     #[tokio::test]

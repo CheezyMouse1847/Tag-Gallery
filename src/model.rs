@@ -779,7 +779,7 @@ pub fn normalize_tag(raw: &str) -> String {
                 || matches!(
                     c,
                     '(' | ')' | '[' | ']' | '.' | '\'' | '!' | '?' | '&' | '+' | '/' | ':' | '*'
-                        | '~' | '=' | '<' | '>' | '@' | '#' | '%' | '$' | '|' | '"' | ';' | ','
+                        | '~' | '=' | '<' | '>' | '@' | '#' | '%' | '$' | '|' | '"' | ';' | ',' | '-'
                 ) =>
             {
                 prev_us = false;
@@ -838,7 +838,7 @@ mod tests {
         assert_eq!(normalize_tag("big__breasts"), "big_breasts");
         assert_eq!(normalize_tag("-Loli"), "-loli");
         assert_eq!(normalize_tag("Rating: Explicit"), "rating:explicit");
-        assert_eq!(normalize_tag("foo-bar"), "foobar");
+        assert_eq!(normalize_tag("foo-bar"), "foo-bar");
         assert_eq!(strip_negation("-loli"), "loli");
     }
 

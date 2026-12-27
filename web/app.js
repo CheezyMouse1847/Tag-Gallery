@@ -162,7 +162,7 @@ const DIRECT_MINI_DICT = [
 ];
 function foldDiacritics(str) { return str.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l').replace(/Ł/g, 'L').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/ø/g, 'o').replace(/Ø/g, 'O'); }
 function resolveDirectTags(q) {
-  if (!q) return [];
+  if (!q) return { tags: [], notes: [] };
   if (!resolveDirectTags._fold) {
     const mini = {};
     for (const [pl, en] of DIRECT_MINI_DICT) mini[pl] = en;
@@ -177,26 +177,33 @@ function resolveDirectTags(q) {
   const stop = new Set(window.TG_STOPWORDS || ['z', 'ze', 'w', 'na', 'i', 'do', 'od', 'po', 'za', 'przy', 'nad', 'pod', 'przed', 'oraz', 'lub', 'albo', 'the', 'a', 'an', 'in', 'on', 'at', 'of', 'with', 'by', 'and', 'or', 'is', 'are']);
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const out = [];
+  const notes = [];
+  const pushHit = (hit, negated) => {
+    for (const part of hit.split(/[\s+]+/).filter(Boolean)) out.push(negated ? `-${part}` : part);
+  };
   let i = 0;
   while (i < words.length) {
     const w = words[i];
-    if (w.startsWith('-') && w.length > 1) {
-      const rest = w.slice(1);
-      out.push('-' + (fold[foldDiacritics(rest)] || rest));
-      i++;
-      continue;
-    }
+    const negated = w.startsWith('-') && w.length > 1;
+    const first = negated ? w.slice(1) : w;
     let hit = null, hitLen = 0;
     const maxLen = Math.min(6, words.length - i);
     for (let len = maxLen; len >= 1; len--) {
-      const phrase = words.slice(i, i + len).map(foldDiacritics).join(' ');
+      const toks = [first, ...words.slice(i + 1, i + len)];
+      const phrase = toks.map(foldDiacritics).join(' ');
       if (fold[phrase]) { hit = fold[phrase]; hitLen = len; break; }
     }
-    if (hit) { out.push(...hit.split(/\s+/).filter(Boolean)); i += hitLen; continue; }
-    if (!stop.has(foldDiacritics(w))) out.push(w);
+    if (hit) { pushHit(hit, negated); i += hitLen; continue; }
+    if (stop.has(foldDiacritics(first))) { i++; continue; }
+    if (/[ąćęłńóśźż]/i.test(first)) {
+      notes.push(`Nie rozpoznano słowa „${first}” — pominięto. Spróbuj wpisać angielski tag.`);
+      i++;
+      continue;
+    }
+    out.push(negated ? `-${first}` : first);
     i++;
   }
-  return out;
+  return { tags: out, notes };
 }
 const splitTagStr = (v) => (typeof v === 'string' && v.trim() ? v.trim().split(/\s+/).map((name) => ({ name, kind: 'general' })) : []);
 async function directSearchResponse(path) {
@@ -208,7 +215,8 @@ async function directSearchResponse(path) {
   const ai = u.searchParams.get('ai') || 'all';
   const media = u.searchParams.get('media') || 'all';
   const smart = u.searchParams.get('smart') !== '0';
-  const tagsList = smart ? resolveDirectTags(q) : q.split(/\s+/).filter(Boolean);
+  const resolvedDirect = smart ? resolveDirectTags(q) : { tags: q.split(/\s+/).filter(Boolean), notes: [] };
+  const tagsList = resolvedDirect.tags;
   const dstr = tagsList.join(' ');
   const per = Math.min(60, limit);
   const wanted = (u.searchParams.get('sources') || '').split(',').map((x) => x.trim()).filter(Boolean);
@@ -321,7 +329,7 @@ async function directSearchResponse(path) {
   return new Response(JSON.stringify({
     query: {
       raw: q, tags: tagsList.filter((t) => !t.startsWith('-')), exclude_tags: tagsList.filter((t) => t.startsWith('-')).map((t) => t.slice(1)),
-      per_source: {}, notes: state.incognito ? ['Wersja webowa + incognito: tylko bezpieczne.'] : [], chunks: [],
+      per_source: {}, notes: [...resolvedDirect.notes, ...(state.incognito ? ['Wersja webowa + incognito: tylko bezpieczne.'] : [])], chunks: [],
     },
     items, errors, page, limit, has_more: bySource.some((a) => a.length >= per), took_ms: 0, counts,
   }), { headers: { 'Content-Type': 'application/json' } });
@@ -391,7 +399,7 @@ function directResponse(path, options = {}) {
   if (pathname === '/api/stats') return json({ favorites: state.directDb.favorites.length, library_items: 0, library_bytes: 0, jobs_done: state.directDb.jobs.filter((j) => j.status === 'done').length, jobs_failed: 0, jobs_canceled: 0, blocklist_size: 0 });
   if (pathname === '/api/search') return json({ query: { raw: '', tags: [], exclude_tags: [], notes: [], chunks: [] }, items: [], errors: [], page: 1, limit: 40, has_more: false, took_ms: 0, counts: {} });
   if (pathname === '/api/tags/suggest') return json({ suggestions: [] });
-  if (pathname === '/api/tags/resolve') { const rq = body.q || ''; const rtags = resolveDirectTags(rq); return json({ query: { raw: rq, tags: rtags, exclude_tags: rtags.filter((t) => t.startsWith('-')).map((t) => t.slice(1)), resolved: rtags.join(' '), notes: [], chunks: [] } }); }
+  if (pathname === '/api/tags/resolve') { const rq = body.q || ''; const rr = resolveDirectTags(rq); return json({ query: { raw: rq, tags: rr.tags, exclude_tags: rr.tags.filter((t) => t.startsWith('-')).map((t) => t.slice(1)), resolved: rr.tags.join(' '), notes: rr.notes, chunks: [] } }); }
   if (pathname === '/api/favorites') {
     if (options.method === 'PUT') { state.directDb.favorites = [body, ...state.directDb.favorites.filter((x) => x.uid !== body.uid)]; saveDirectDb(); return json({ ok: true }); }
     return json({ items: state.directDb.favorites });
