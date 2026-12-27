@@ -1866,6 +1866,31 @@ function setupMeasure() {
     updateMeasurePhotoResult();
   });
 
+  // --- Pelny ekran sceny miarki (natywny jesli dostepny, inaczej pseudo-FS) ---
+  const fsWrap = $('.measure-scene-wrap');
+  const fsBtn = $('#measure-fs-btn');
+  const setFsClass = (on) => {
+    fsWrap?.classList.toggle('is-fs', on);
+    document.body.style.overflow = on ? 'hidden' : '';
+    fsBtn?.setAttribute('aria-pressed', String(on));
+    requestAnimationFrame(() => updateMeasureResult());
+  };
+  fsBtn?.addEventListener('click', async () => {
+    if (document.fullscreenElement) { try { await document.exitFullscreen(); } catch {} return; }
+    if (fsWrap?.classList.contains('is-fs')) { setFsClass(false); return; }
+    let nativeOk = false;
+    try {
+      if (fsWrap?.requestFullscreen) { await fsWrap.requestFullscreen(); nativeOk = true; }
+    } catch {}
+    if (!nativeOk) setFsClass(true);
+    else fsBtn?.setAttribute('aria-pressed', 'true');
+    requestAnimationFrame(() => updateMeasureResult());
+  });
+  document.addEventListener('fullscreenchange', () => {
+    fsBtn?.setAttribute('aria-pressed', String(!!document.fullscreenElement));
+    requestAnimationFrame(() => updateMeasureResult());
+  });
+
   // --- Skala porownawcza (przedmioty) ---
   $('#measure-ref-object')?.addEventListener('change', updateMeasureResult);
 
