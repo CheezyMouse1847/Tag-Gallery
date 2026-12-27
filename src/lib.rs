@@ -15,6 +15,8 @@
 pub mod config;
 pub mod downloads;
 pub mod mcp;
+#[cfg(feature = "native-window")]
+pub mod native_window;
 pub mod model;
 pub mod providers;
 pub mod search;

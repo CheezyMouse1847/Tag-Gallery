@@ -1998,6 +1998,19 @@ body.exp-boss2 .tile-img { opacity: 0; }
 body.exp-boss2 .tile { background: repeating-linear-gradient(90deg, #334155 0 7px, rgba(51,65,85,.25) 7px 14px); }
 body.exp-boss2 .tile::after { content: "budżet Q3"; position: absolute; inset: auto 6px 6px 6px; font-size: 10px; color: #cbd5e1; z-index: 4; }
 .scan-focus { outline: 3px solid #ff8a3d !important; outline-offset: 2px; }
+body.incognito-on .side-sources { display: none; }
+.sober-overlay { position: fixed; inset: 0; z-index: 9997; background: #0b0b10; color: #e5e7eb; display: flex; flex-direction: column; }
+.sober-overlay[hidden] { display: none; }
+.sober-topbar { display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: #111318; border-bottom: 1px solid #22262f; }
+.sober-logo { width: 30px; height: 30px; border-radius: 8px; background: #fff; color: #111; display: grid; place-items: center; font-weight: 800; }
+.sober-name { font-weight: 700; font-size: 17px; }
+.sober-tag { color: #9ca3af; font-size: 13px; }
+.sober-spacer { flex: 1; }
+.sober-pill { background: #166534; color: #dcfce7; font-size: 11px; padding: 3px 9px; border-radius: 999px; }
+.sober-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; padding: 16px; }
+.sober-tile { aspect-ratio: 4/3; border-radius: 12px; background: linear-gradient(135deg, var(--c1), var(--c2)); }
+.sober-chat { margin-top: auto; padding: 12px 16px; font-size: 13px; color: #d1d5db; display: grid; gap: 4px; }
+.sober-dim { color: #6b7280; }
 .demo-banner { background: linear-gradient(90deg, #7c3aed, #2563eb); color: #fff; text-align: center; font-size: 13px; padding: 8px 14px; }
 body.exp-crt #app { filter: sepia(.35) contrast(1.06) saturate(1.25); }
 body.exp-crt::after { content: ""; position: fixed; inset: 0; z-index: 9998; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0,0,0,.16) 0 1px, transparent 1px 3px); }

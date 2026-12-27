@@ -89,6 +89,8 @@ const state = {
   demo: location.hostname.endsWith('github.io') || new URLSearchParams(location.search).has('demo'),
   demoDb: { favorites: [], jobs: [], seq: 0 },
   cheat: (() => { try { return sessionStorage.getItem('tg_cheat') === '1'; } catch { return false; } })(),
+  soberMode: false,
+  soberPrevIncognito: null,
   viewMode: localStorage.getItem('tg_view') || 'grid',
   seenIds: loadSeenIds(),
   hideDupesNoteShown: false,
@@ -464,10 +466,56 @@ function openBingo() {
   layer.hidden = false;
 }
 
+const SOBER_FAVICON = 'data:image/svg+xml,' + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='#111318'/><text x='32' y='45' font-size='36' font-family='Arial, sans-serif' font-weight='700' fill='#ffffff' text-anchor='middle'>S</text><rect x='13' y='11' width='10' height='10' fill='#ff5a5a'/><rect x='41' y='11' width='10' height='10' fill='#5aa0ff'/></svg>");
+const ORIG_FAVICON_HREF = document.querySelector('link[rel="icon"]')?.getAttribute('href') || '';
+function setFavicon(href) { const l = document.querySelector('link[rel="icon"]'); if (l && href) l.setAttribute('href', href); }
+
+// Tryb Sober: tapniecie samego Ctrl przelacza kamuflaz (incognito + wyglad
+// Sobera + minimalizacja okna na PC). Ponowne tapniecie Ctrl wraca do normy.
+function setSober(on) {
+  if (on === state.soberMode) return;
+  state.soberMode = on;
+  document.body.classList.toggle('sober-mode', on);
+  const bn = document.querySelector('.brand-name');
+  const bs = document.querySelector('.brand-sub');
+  const ov = $('#sober-overlay');
+  if (on) {
+    state.soberPrevIncognito = state.incognito;
+    if (bn) bn.textContent = 'Sober';
+    if (bs) bs.textContent = 'Roblox Player';
+    document.title = 'Sober';
+    setFavicon(SOBER_FAVICON);
+    if (ov) ov.hidden = false;
+    if (!state.incognito) applyIncognito(true, false);
+    apiJson('/api/window/minimize', { method: 'POST' }).catch(() => {});
+  } else {
+    if (bn) bn.textContent = 'Tag Gallery';
+    if (bs) bs.textContent = 'Galeria wielu źródeł';
+    document.title = state.exp.fakebuild ? 'tag-gallery — cargo build --release' : 'Tag Gallery';
+    setFavicon(ORIG_FAVICON_HREF);
+    if (ov) ov.hidden = true;
+    if (state.soberPrevIncognito === false) applyIncognito(false, true);
+    state.soberPrevIncognito = null;
+    apiJson('/api/window/restore', { method: 'POST' }).catch(() => {});
+  }
+}
+
 function setupExp() {
   applyExp();
   startGamepadPolling();
   setupShake();
+  // Tapniecie samego Ctrl (bez innych klawiszy) przelacza tryb Sober.
+  let ctrlDownAt = 0, ctrlAlone = true;
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Control') { if (!e.repeat) { ctrlDownAt = Date.now(); ctrlAlone = true; } }
+    else if (ctrlDownAt) ctrlAlone = false;
+  });
+  document.addEventListener('keyup', (e) => {
+    if (e.key === 'Control' && ctrlDownAt && ctrlAlone && Date.now() - ctrlDownAt < 700) {
+      setSober(!state.soberMode);
+    }
+    ctrlDownAt = 0;
+  });
   $$('[data-bingo-close]').forEach((b) => b.addEventListener('click', () => { const l = $('#bingo-layer'); if (l) l.hidden = true; }));
   ['#qr-close', '#qr-close-btn'].forEach((sel) => $(sel)?.addEventListener('click', () => { const l = $('#qr-layer'); if (l) l.hidden = true; }));
   document.addEventListener('keydown', (e) => {
@@ -1043,7 +1091,8 @@ function setupSearch() {
 
 async function submitQuery(q) {
   const query = (q || '').trim();
-  if (state.demo && !state.cheat && query && (await sha256Hex(query.toLowerCase())) === CHEAT_HASH) {
+  const cheatForms = query.toLowerCase().replace(/\s+/g, ' ').split(' ').filter(Boolean).join(' ');
+  if (state.demo && !state.cheat && query && ((await sha256Hex(cheatForms.normalize('NFC'))) === CHEAT_HASH || (await sha256Hex(cheatForms.normalize('NFD'))) === CHEAT_HASH)) {
     enableCheat();
     const input = $('#search-input');
     if (input) { input.value = ''; const c = $('#search-clear'); if (c) c.hidden = true; }
@@ -2789,6 +2838,7 @@ function loadPersistedFilters() {
 
 function applyIncognito(on, rerun = true) {
   state.incognito = on;
+  document.body.classList.toggle('incognito-on', on);
   localStorage.setItem('tg_incognito', on ? '1' : '0');
   if (on) {
     if (!state.ratingsBackup) state.ratingsBackup = [...state.filters.ratings];

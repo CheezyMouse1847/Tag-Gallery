@@ -1065,6 +1065,28 @@ async fn led_post(
     Ok(Json(json!({ "ok": true })))
 }
 
+/// Sober mode (PC native window only): minimize/restore our own window.
+/// In the browser build this is a no-op report ({native:false}).
+async fn window_minimize() -> Json<Value> {
+    #[cfg(feature = "native-window")]
+    {
+        crate::native_window::minimize();
+        Json(json!({ "ok": true, "native": true }))
+    }
+    #[cfg(not(feature = "native-window"))]
+    Json(json!({ "ok": true, "native": false }))
+}
+
+async fn window_restore() -> Json<Value> {
+    #[cfg(feature = "native-window")]
+    {
+        crate::native_window::restore();
+        Json(json!({ "ok": true, "native": true }))
+    }
+    #[cfg(not(feature = "native-window"))]
+    Json(json!({ "ok": true, "native": false }))
+}
+
 async fn put_credentials(
     State(st): State<AppState>,
     Path(id): Path<String>,
@@ -1546,6 +1568,8 @@ pub fn app(state: AppState) -> Router {
         .route("/api/settings/features", post(features_post))
         .route("/api/settings/wallpaper", post(wallpaper_post))
         .route("/api/settings/led", post(led_post))
+        .route("/api/window/minimize", post(window_minimize))
+        .route("/api/window/restore", post(window_restore))
         .route("/api/library/bunkier", post(library_bunkier))
         .route("/api/library/garden", post(library_garden))
         .route("/api/library/breath", get(library_breath))

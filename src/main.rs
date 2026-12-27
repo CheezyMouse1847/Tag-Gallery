@@ -19,9 +19,6 @@ use tag_gallery::config::{is_loopback_host, Config};
 use tag_gallery::model::{Job, JobStatus, Post, SearchRequest, SearchResponse, TagKind};
 use tag_gallery::server::{csv, parse_media, parse_rating, parse_sort, secs_to_ms, serve_http, AppState};
 
-#[cfg(feature = "native-window")]
-mod native_window;
-
 // ---------------------------------------------------------------------------
 // CLI definition
 // ---------------------------------------------------------------------------
@@ -278,7 +275,7 @@ fn run_native_app_blocking(raw_args: Vec<String>) -> Result<()> {
     }
 
     eprintln!("Tag Gallery działa lokalnie: {url}");
-    native_window::run(&url);
+    tag_gallery::native_window::run(&url);
     // Window closed: terminate the whole process (server thread included).
     std::process::exit(0);
 }

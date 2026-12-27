@@ -714,6 +714,17 @@ async fn library_bunkier_garden_and_breath() {
 }
 
 #[tokio::test]
+async fn window_minimize_restore_endpoints_ok() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = test_state(dir.path());
+    for path in ["/api/window/minimize", "/api/window/restore"] {
+        let (status, _, body) = send_json(&state, json_req(Method::POST, path, &json!({}))).await;
+        assert_eq!(status, StatusCode::OK, "{path}");
+        assert_eq!(body["ok"], true);
+    }
+}
+
+#[tokio::test]
 async fn library_listing_and_delete() {
     let dir = tempfile::tempdir().unwrap();
     let state = test_state(dir.path());

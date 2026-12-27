@@ -11,6 +11,30 @@
 use gtk::prelude::*;
 use wry::{WebViewBuilder, WebViewBuilderExtUnix};
 
+enum WindowAction {
+    Minimize,
+    Restore,
+}
+
+/// gtk::Window is not Send/Sync, so server threads talk to the GTK main
+/// loop through this channel (polled by a 100 ms timeout in run()).
+static TX: std::sync::OnceLock<std::sync::Mutex<std::sync::mpsc::Sender<WindowAction>>> =
+    std::sync::OnceLock::new();
+
+/// Minimize the native window. No-op before the window exists.
+pub fn minimize() {
+    if let Some(tx) = TX.get() {
+        let _ = tx.lock().unwrap_or_else(|e| e.into_inner()).send(WindowAction::Minimize);
+    }
+}
+
+/// Restore/un-minimize the native window.
+pub fn restore() {
+    if let Some(tx) = TX.get() {
+        let _ = tx.lock().unwrap_or_else(|e| e.into_inner()).send(WindowAction::Restore);
+    }
+}
+
 /// Open the Tag Gallery window pointing at the local server and block
 /// until the user closes it.
 pub fn run(url: &str) {
@@ -27,6 +51,21 @@ pub fn run(url: &str) {
         .expect("nie udało się utworzyć widoku WebKit w oknie Tag Gallery");
 
     window.connect_destroy(|_| gtk::main_quit());
+    let (tx, rx) = std::sync::mpsc::channel::<WindowAction>();
+    let _ = TX.set(std::sync::Mutex::new(tx));
+    let win_clone = window.clone();
+    gtk::glib::timeout_add_local(std::time::Duration::from_millis(100), move || {
+        while let Ok(action) = rx.try_recv() {
+            match action {
+                WindowAction::Minimize => win_clone.iconify(),
+                WindowAction::Restore => {
+                    win_clone.deiconify();
+                    win_clone.present();
+                }
+            }
+        }
+        gtk::glib::ControlFlow::Continue
+    });
     window.show_all();
 
     // SIGTERM/SIGINT (e.g. `kill`, systemd stop, Ctrl+C in a terminal)

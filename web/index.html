@@ -10,8 +10,8 @@
   <title>Tag Gallery</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css">
-  <script defer src="app.js"></script>
+  <link rel="stylesheet" href="styles.css?v=3">
+  <script defer src="app.js?v=3"></script>
 </head>
 <body>
   <!-- SVG icon sprite (SF-Symbols-like, stroke icons) -->
@@ -344,6 +344,14 @@
     <video id="qr-video" playsinline muted style="width:100%;border-radius:12px;background:#000"></video>
     <p class="hint">Skieruj kamerę (np. Iriun) na kod QR — tekst z kodu stanie się zapytaniem, link otworzy się w nowej karcie.</p>
   </section>
+</div>
+
+<div id="sober-overlay" class="sober-overlay" hidden>
+  <div class="sober-topbar"><span class="sober-logo">S</span><span class="sober-name">Sober</span><span class="sober-tag">Roblox Player</span><span class="sober-spacer"></span><span class="sober-pill">Online</span></div>
+  <div class="sober-tiles">
+    <div class="sober-tile" style="--c1:#3b82f6;--c2:#8b5cf6"></div><div class="sober-tile" style="--c1:#ef4444;--c2:#f59e0b"></div><div class="sober-tile" style="--c1:#10b981;--c2:#06b6d4"></div><div class="sober-tile" style="--c1:#ec4899;--c2:#8b5cf6"></div><div class="sober-tile" style="--c1:#f59e0b;--c2:#ef4444"></div><div class="sober-tile" style="--c1:#6366f1;--c2:#06b6d4"></div>
+  </div>
+  <div class="sober-chat"><div><b>@player_one</b> dolaczam do serwera</div><div><b>@builder99</b> zaraz bede</div><div class="sober-dim">Ctrl — powrot do Tag Gallery</div></div>
 </div>
 
 <div id="boss-overlay" class="boss-overlay" hidden>
