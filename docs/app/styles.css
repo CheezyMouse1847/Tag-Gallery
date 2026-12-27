@@ -971,12 +971,16 @@ svg.icon {
 
 .switch {
   position: relative;
+  -webkit-appearance: none;
+  appearance: none;
   width: 46px;
   height: 28px;
+  min-height: 28px;
   border: 0;
   border-radius: 999px;
   background: var(--fill-3);
   flex: none;
+  cursor: pointer;
   transition: background 0.2s ease;
   padding: 0;
 }
@@ -995,6 +999,50 @@ svg.icon {
 .switch[aria-checked="true"] { background: var(--green); }
 .switch[aria-checked="true"]::after { transform: translateX(18px); }
 .switch:disabled { opacity: 0.4; cursor: default; }
+
+/* Suwak (input range): wlasny wyglad zamiast natywnego okraglego kciuka przegladarki.
+   --p (0-100%) ustawia JS (syncRangeFill), wypelnienie tracka po lewej. */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: none;
+  width: 170px;
+  min-width: 110px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  --p: 50%;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--blue) 0 var(--p), var(--fill-2) var(--p) 100%);
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  margin-top: -12px;
+  border-radius: 50%;
+  background: #fff;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+}
+input[type="range"]::-moz-range-track { height: 4px; border-radius: 999px; background: var(--fill-2); }
+input[type="range"]::-moz-range-progress { height: 4px; border-radius: 999px; background: var(--blue); }
+input[type="range"]::-moz-range-thumb {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #fff;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+}
+input[type="range"]:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 999px; }
+body[data-device="iphone13"] input[type="range"] { width: 132px; flex: 0 1 132px; }
 
 .segmented {
   display: flex;
@@ -2073,7 +2121,17 @@ body[data-device="iphone13"] .btn-sm, body[data-device="iphone13"] .chip, body[d
 body[data-device="iphone13"] .check-chip, body[data-device="iphone13"] .suggest-item, body[data-device="iphone13"] .query-tag,
 body[data-device="iphone13"] .error-action, body[data-device="iphone13"] .info-link { min-height: 44px; }
 body[data-device="iphone13"] .icon-btn, body[data-device="iphone13"] .lb-btn-round, body[data-device="iphone13"] .source-link { width: 44px; height: 44px; min-width: 44px; }
-body[data-device="iphone13"] .switch { min-height: 44px; align-content: center; }
+/* Przełącznik na iPhone: natywna geometria iOS 51x31 (gałka 27), cel dotykowy 44pt przez ::before - NIE przez rozciaganie tracka */
+@media (pointer: coarse) {
+  .switch { width: 51px; height: 31px; min-height: 31px; }
+  .switch::after { width: 27px; height: 27px; }
+  .switch[aria-checked="true"]::after { transform: translateX(20px); }
+  .switch::before { content: ""; position: absolute; inset: -7px -4px; }
+}
+body[data-device="iphone13"] .switch { width: 51px; height: 31px; min-height: 31px; }
+body[data-device="iphone13"] .switch::after { width: 27px; height: 27px; }
+body[data-device="iphone13"] .switch[aria-checked="true"]::after { transform: translateX(20px); }
+body[data-device="iphone13"] .switch::before { content: ""; position: absolute; inset: -7px -4px; }
 body[data-device="iphone13"] .tile-actions, body[data-device="iphone13"] .tile-overlay { opacity: 1; }
 body[data-device="iphone13"] .tile-act-download { display: grid !important; }
 @media (hover: none) {

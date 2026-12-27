@@ -390,13 +390,13 @@ const EXP_DEFS = [
   ['gestures', 'Gesty na podglądzie (STER3)', 'Na obrazku lightboxa: kółko = ulubione, Z = ukryj, strzałka w prawo = następny.'],
   ['asmr', 'ASMR-kurator (MUZ2)', 'Syntezator szeptem czyta tagi otwartego posta.'],
   ['led', 'Lampa LED wg oceny (MUZ5)', 'Wysyła kolor do WLED (adres w Ustawieniach) przy otwarciu posta.'],
-  ['gamepad', 'Gamepad (STER7/TEL2)', 'Pad: strzałki = nawigacja, A = ulubione, B = zamknij; sekwencja ↑↑↓↓ odkrywa ukryte pliki.'],
+  ['gamepad', 'Gamepad + DualSense PS5 (STER7/TEL2)', 'DualSense (USB-C/BT, Chrome): ✕ ulubione, ○ zamknij, □ losuj, △/touchpad info, L1/R1 i L2/R2 nawigacja, lewy stick przewija/karty, prawy stick seek wideo; adaptacyjne triggery + rumble. Zwykły pad: strzałki/A/B. Sekwencja ↑↑↓↓ odkrywa ukryte pliki.'],
   ['spacescan', 'Skanowanie Spacją (STER4)', 'W podglądzie co 1,2 s podświetla akcje; Spacja wykonuje podświetloną.'],
   ['whistle', 'Gwizd do mikrofonu (STER6)', 'Wysokość gwizdu 300–1000 Hz przewija stronę; wymaga mikrofonu (Iriun działa jako kamera, nie mikrofon).'],
   ['midi', 'Mikser MIDI (TEL6)', 'Pady MIDI losują tagi do wyszukania (Web MIDI, Chrome/Edge).'],
   ['shake', 'Potrząśnij telefonem (TEL4)', 'Wstrząśnięcie telefonem z otwartą wersją web losuje nowe wyniki.'],
   ['qr', 'Skan QR z kamery (TEL7)', 'Paleta komend: skanuje kod QR/matriks (kamera Iriuna) i traktuje tekst jako zapytanie.'],
-  ['videohaptics', 'Wibracje z wideo (rytm + wokalizacje)', 'Analiza audio odtwarzanego filmu (WebAudio, lokalnie): rytm uderzeń i tony wokalne 80–400 Hz zamieniane na wibracje telefonu/gampada. iPhone Safari nie obsługuje Vibration API — tam zadziała tylko gamepad.'],
+  ['videohaptics', 'Wibracje z wideo (rytm + wokalizacje)', 'Analiza audio odtwarzanego filmu (WebAudio, lokalnie): rytm uderzeń i tony wokalne 80–400 Hz zamieniane na wibracje telefonu/gamepada. iPhone Safari nie obsługuje Vibration API — tam zadziała tylko gamepad.'],
   ['hrpulse', 'Smartwatch i puls (ELEKTRONIKA)', 'Slideshow zwalnia przy spokojnym pulsie, przyspiesza przy pobudzonym. Puls z suwaka poniżej albo POST /api/settings/hr (np. skrót iOS z Apple Watch).'],
   ['arousalTest', 'Tryb testowy telefonu (domyślnie wł.)', 'TEST/parodia: przy bezruchu i spokojnym pulsie pokazuje wybrane zdjęcia, przy skoku pulsu usuwa je z widoku. Kamera analizuje tylko ruch obrazu na urządzeniu — nic nie nagrywa ani nie wysyła; to NIE jest detektor ciała.'],
   ['arousalJoke', 'Tryb testowy: żartobliwa symulacja (domyślnie wł.)', 'PARODIA: statusy trybu testowego mówią „mały/duży” jak żart — to dalej tylko bezruch + puls, kamera NIC nie mierzy.'], // arousalJoke default true // arousalTest default true (ponizej)
@@ -745,7 +745,7 @@ function startHrPolling() {
       if (st && st.source === 'device' && st.bpm) {
         state.hrBpm = st.bpm;
         const slider = $('#hr-slider');
-        if (slider) slider.value = String(Math.round(st.bpm));
+        if (slider) { slider.value = String(Math.round(st.bpm)); syncRangeFill(slider); }
         const lab = $('#hr-bpm-label');
         if (lab) lab.textContent = String(Math.round(st.bpm));
       }
@@ -777,19 +777,69 @@ function ledForPost(post) {
   apiJson('/api/settings/led', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ color }) }).catch(() => {});
 }
 
+// DualSense (PS5): wykrywanie, wybor pada (DualSense ma pierwszenstwo), haptyka.
+// Mapowanie standardowe Web Gamepad: 0 Cross,1 Circle,2 Square,3 Triangle,4 L1,5 R1,6 L2,7 R2,
+// 8 Create/Back,9 Options/Start,10 L3,11 R3,12-15 Dpad U/D/L/R,16 PS/Home,17 Touchpad (DualSense).
+// osie: 0/1 lewy stick XY, 2/3 prawy stick XY.
+const DUALSENSE_RE = /dualsense|wireless controller|054c[- ][0-9a-f]{4}|sony computer/i;
+let dsTriggerOk = null, dsTriggerResetTimer = null, lastPadId = '', padStatusTick = 0, lastStickAt = 0;
+
+function isDualSense(gp) { return !!gp && DUALSENSE_RE.test(gp.id || ''); }
+function pickGamepad() {
+  let gps = [];
+  try { gps = (navigator.getGamepads?.() || []).filter(Boolean); } catch {}
+  return gps.find(isDualSense) || gps.find((g) => g.mapping === 'standard') || gps[0] || null;
+}
+function padLabel(gp) {
+  if (!gp) return 'brak pada';
+  const clean = (gp.id || 'pad').replace(/\s*\(Vendor:.*$/, '').trim().slice(0, 60);
+  return isDualSense(gp) ? `DualSense: ${clean}` : `Pad: ${clean}`;
+}
+function padStatusText() {
+  const gp = pickGamepad();
+  if (!gp) return 'Brak podłączonego pada. DualSense: USB-C albo Bluetooth (PS + Create), potem przyciśnij ✕ — przeglądarka musi zobaczyć przycisk, aby go wykryć.';
+  return `${padLabel(gp)}${isDualSense(gp) ? ' — rumble i adaptacyjne triggery, o ile wspiera je przeglądarka (Chrome/Edge; w innych tylko rumble).' : '.'} Sterowanie działa po włączeniu przełącznika Gamepad powyżej.`;
+}
+function updatePadStatus(force) {
+  const el = $('#pad-status');
+  if (!el) return;
+  const gp = pickGamepad();
+  const id = gp ? `${gp.index}:${gp.id}` : '';
+  if (force || id !== lastPadId) { lastPadId = id; el.textContent = padStatusText(); }
+}
+async function dsTriggerPulse(act, left, right, holdMs) {
+  if (dsTriggerOk === false) return false;
+  try {
+    await act.playEffect('trigger-rumble', { leftTrigger: left, rightTrigger: right });
+    dsTriggerOk = true;
+    clearTimeout(dsTriggerResetTimer);
+    if (holdMs > 0) dsTriggerResetTimer = setTimeout(() => {
+      try { act.playEffect('trigger-rumble', { leftTrigger: 0, rightTrigger: 0 }).catch(() => {}); } catch {}
+    }, holdMs);
+    return true;
+  } catch { dsTriggerOk = false; return false; }
+}
+function rumblePad({ duration = 200, strong = 0.6, weak = null, left = 0, right = 0, triggerMs = 0, noDual = false } = {}) {
+  try {
+    const gp = pickGamepad();
+    const act = gp?.vibrationActuator;
+    if (!act?.playEffect) return false;
+    if (isDualSense(gp) && (left > 0 || right > 0)) dsTriggerPulse(act, left, right, triggerMs);
+    if (!noDual) act.playEffect('dual-rumble', { duration, strongMagnitude: strong, weakMagnitude: weak ?? strong * 0.6 }).catch(() => {});
+    return true;
+  } catch { return false; }
+}
 function gamepadHaptics(post) {
   if (!state.exp.gamepad || !post) return;
-  try {
-    const gp = (navigator.getGamepads?.() || []).find(Boolean);
-    const act = gp?.vibrationActuator;
-    if (!act?.playEffect) return;
-    const strong = post.rating === 'explicit';
-    act.playEffect('dual-rumble', {
-      duration: strong ? 420 : 180,
-      strongMagnitude: strong ? 0.9 : 0.35,
-      weakMagnitude: strong ? 0.6 : 0.15,
-    }).catch(() => {});
-  } catch {}
+  const strong = post.rating === 'explicit';
+  rumblePad({
+    duration: strong ? 420 : 180,
+    strong: strong ? 0.9 : 0.35,
+    weak: strong ? 0.6 : 0.15,
+    left: strong ? 0.85 : 0.25,
+    right: strong ? 0.85 : 0.25,
+    triggerMs: strong ? 420 : 180,
+  });
 }
 
 function stopSpacescan() {
@@ -855,13 +905,23 @@ function stopWhistle() {
 
 function startGamepadPolling() {
   if (gamepadTimer) return;
+  const onPadChange = (e) => {
+    updatePadStatus(true);
+    const gp = e?.gamepad || pickGamepad();
+    if (gp && state.exp.gamepad) toast(`${padLabel(gp)} podłączony.`, 'success');
+  };
+  window.addEventListener('gamepadconnected', onPadChange);
+  window.addEventListener('gamepaddisconnected', onPadChange);
   gamepadTimer = setInterval(() => {
+    padStatusTick++;
+    if (padStatusTick % 8 === 0) updatePadStatus(false);
     if (!state.exp.gamepad) return;
-    let gp = null;
-    try { gp = (navigator.getGamepads?.() || []).find(Boolean); } catch {}
+    const gp = pickGamepad();
     if (!gp) return;
+    const padKey = `${gp.index}:${gp.id}`;
+    if (padKey !== lastPadId) { lastPadId = padKey; updatePadStatus(true); toast(`${padLabel(gp)} wykryty — sterowanie aktywne.`, 'success'); }
     const pressed = gp.buttons.map((b) => b.pressed);
-    const edge = (i) => pressed[i] && !gamepadPrev[i];
+    const edge = (i) => !!pressed[i] && !gamepadPrev[i];
     // combo ↑ ↑ ↓ ↓ (dpad 12,12,13,13) -> odkryj ukryte pliki
     for (const [btn, sym] of [[12, 'u'], [13, 'd']]) {
       if (edge(btn)) {
@@ -876,20 +936,55 @@ function startGamepadPolling() {
         }
       }
     }
-    const lb = $('#lightbox');
-    const open = lb && !lb.hidden;
-    if (open) {
-      if (edge(15)) stepLightbox(1);
-      if (edge(14)) stepLightbox(-1);
-      if (edge(0)) { const p = currentLbItem(); if (p) toggleFavorite(p); }
-      if (edge(1)) closeLightbox();
-      if (edge(2)) { const p = state.posts[Math.floor(Math.random() * state.posts.length)]; if (p) { const i = state.posts.indexOf(p); state.lb.index = i; renderLightboxItem(); } }
+    const lbOpen = () => { const lb = $('#lightbox'); return lb && !lb.hidden; };
+    const randomJump = () => {
+      if (!state.posts.length) return;
+      const i = Math.floor(Math.random() * state.posts.length);
+      state.lb = { ...(state.lb || {}), index: i };
+      renderLightboxItem();
+    };
+    const step = (dir) => {
+      if (lbOpen()) {
+        stepLightbox(dir);
+        if (isDualSense(gp)) rumblePad({ noDual: true, left: dir < 0 ? 0.5 : 0, right: dir > 0 ? 0.5 : 0, triggerMs: 70 });
+      } else window.scrollBy({ top: dir * 320, behavior: 'smooth' });
+    };
+    const toggleInfo = () => { if (lbOpen()) $('#lb-info-btn')?.click(); };
+    if (lbOpen()) {
+      if (edge(15) || edge(5) || edge(7)) step(1);          // Dpad→ / R1 / R2
+      if (edge(14) || edge(4) || edge(6)) step(-1);         // Dpad← / L1 / L2
+      if (edge(0)) { const p = currentLbItem(); if (p) toggleFavorite(p); } // ✕
+      if (edge(1)) closeLightbox();                          // ○
+      if (edge(2) || edge(8)) randomJump();                  // □ / Create
+      if (edge(3) || edge(9) || edge(10) || edge(17)) toggleInfo(); // △ / Options / L3 / touchpad
+      if (edge(11)) $('#lb-slideshow')?.click();             // R3: pokaz slajdów
+      if (edge(16)) closeLightbox();                         // PS
     } else {
-      if (edge(15)) window.scrollBy({ top: 320, behavior: 'smooth' });
-      if (edge(14)) window.scrollBy({ top: -320, behavior: 'smooth' });
+      if (edge(15) || edge(5) || edge(7) || edge(13)) window.scrollBy({ top: 320, behavior: 'smooth' });
+      if (edge(14) || edge(4) || edge(6) || edge(12)) window.scrollBy({ top: -320, behavior: 'smooth' });
+      if (edge(0)) $('#search-input')?.focus();              // ✕: pole wyszukiwania
+      if (edge(9)) window.location.hash = '#/settings';      // Options
+      if (edge(3)) window.location.hash = '#/library';       // △
+      if (edge(16)) window.scrollTo({ top: 0, behavior: 'smooth' }); // PS
+    }
+    // Sticki: lewy = nawigacja/przewijanie, prawy = seek wideo (podgląd) lub drobne przewijanie
+    const now = Date.now();
+    const ax = gp.axes || [];
+    if (now - lastStickAt > 240) {
+      const lx = ax[0] || 0, ly = ax[1] || 0, ry = ax[3] || 0;
+      if (lbOpen()) {
+        if (ly > 0.55 || lx > 0.55) { step(1); lastStickAt = now; }
+        else if (ly < -0.55 || lx < -0.55) { step(-1); lastStickAt = now; }
+        else if (Math.abs(ry) > 0.55) {
+          const v = $('#lb-media video');
+          if (v && Number.isFinite(v.duration)) v.currentTime = Math.max(0, Math.min(v.duration, v.currentTime + (ry > 0 ? 5 : -5)));
+          lastStickAt = now;
+        }
+      } else if (Math.abs(ly) > 0.25) { window.scrollBy({ top: ly * 170, behavior: 'auto' }); lastStickAt = now; }
+      else if (Math.abs(ry) > 0.25) { window.scrollBy({ top: ry * 90, behavior: 'auto' }); lastStickAt = now; }
     }
     gamepadPrev = pressed;
-  }, 180);
+  }, 110);
 }
 
 function setupShake() {
@@ -2278,16 +2373,22 @@ function closeLightbox() {
 }
 
 let vh = { ctx: null, analyser: null, source: null, timer: null, video: null, envelope: [], intervals: [], lastBeatAt: 0, lastVocalAt: 0, silentTicks: 0 };
+function syncRangeFill(el) {
+  if (!el) return;
+  const min = Number(el.min || 0), max = Number(el.max || 100), v = Number(el.value || min);
+  const pct = max > min ? ((v - min) / (max - min)) * 100 : 0;
+  el.style.setProperty('--p', `${pct}%`);
+}
 function vibrateDevice(pattern, strength = 0.6) {
   try { if (navigator.vibrate) { navigator.vibrate(pattern); return; } } catch {}
-  try {
-    const gp = (navigator.getGamepads?.() || []).find(Boolean);
-    const act = gp?.vibrationActuator;
-    if (act?.playEffect) {
-      const dur = Array.isArray(pattern) ? pattern.reduce((a, b) => a + b, 0) : pattern;
-      act.playEffect('dual-rumble', { duration: Math.max(60, dur), strongMagnitude: strength, weakMagnitude: strength * 0.6 }).catch(() => {});
-    }
-  } catch {}
+  const total = Array.isArray(pattern) ? pattern.reduce((a, b) => a + b, 0) : pattern;
+  const gp = pickGamepad();
+  if (gp && isDualSense(gp) && total <= 140) {
+    // Krotki rytm: adaptacyjne triggery DualSense (odczuwalny opor pulsu), bez glownego rumble.
+    rumblePad({ duration: Math.max(60, total), strong: strength * 0.35, left: strength, right: strength, triggerMs: Math.max(60, total) });
+    return;
+  }
+  rumblePad({ duration: Math.max(60, total), strong: strength, weak: strength * 0.6 });
 }
 function stopVideoHapticsLoop() {
   if (vh.timer) { clearInterval(vh.timer); vh.timer = null; }
@@ -2856,6 +2957,7 @@ async function loadSettings() {
           <span class="set-row-main"><span class="set-row-title">${esc(title)}</span><span class="set-row-desc">${esc(desc)}</span></span>
           <button type="button" class="switch" role="switch" aria-checked="${String(!!state.exp[key])}" data-exp="${esc(key)}" aria-label="${esc(title)}"></button>
         </div>`).join('')}
+        <div class="set-row"><span class="set-row-main"><span class="set-row-title">Pad / DualSense</span><span class="set-row-desc" id="pad-status">${esc(padStatusText())}</span></span><button type="button" class="btn btn-soft btn-sm" id="pad-test">Test wibracji</button></div>
         <div class="set-row"><span class="set-row-main"><span class="set-row-title">Odznaki</span><span class="set-row-desc" id="achv-list">${esc(unlockedAchievements().map((id) => (ACHIEVEMENTS.find((a) => a[0] === id) || [])[1]).filter(Boolean).join(' · ') || 'Brak — wyszukuj, pobieraj, dodawaj ulubione.')}</span></span></div>
         <div class="set-row"><span class="set-row-main"><span class="set-row-title">Puls: <span id="hr-bpm-label">${Math.round(state.hrBpm || 72)}</span> BPM</span><span class="set-row-desc">Suwak symuluje puls; prawdziwy puls z Apple Watch wyślesz skrótem iOS (HTTP POST /api/settings/hr {"bpm": …}).</span></span><input type="range" id="hr-slider" min="40" max="180" step="1" value="${Math.round(state.hrBpm || 72)}" aria-label="Symulowany puls BPM"></div>
       </div>
@@ -2951,7 +3053,9 @@ async function loadSettings() {
   {
     const slider = $('#hr-slider');
     let hrDebounce = null;
+    syncRangeFill(slider);
     slider?.addEventListener('input', () => {
+      syncRangeFill(slider);
       state.hrBpm = Number(slider.value);
       const lab = $('#hr-bpm-label');
       if (lab) lab.textContent = slider.value;
@@ -2961,6 +3065,15 @@ async function loadSettings() {
       }, 250);
     });
   }
+  updatePadStatus(true);
+  $('#pad-test')?.addEventListener('click', () => {
+    const gp = pickGamepad();
+    if (!gp) { toast('Brak pada — podłącz DualSense (USB-C/BT) i przyciśnij ✕.', 'error'); return; }
+    updatePadStatus(true);
+    rumblePad({ duration: 450, strong: 0.9, weak: 0.6, left: 0.9, right: 0.9, triggerMs: 450 });
+    toast(`${padLabel(gp)}: test rumble + triggerów wykonany.`, 'success');
+  });
+  $$('input[type="range"]').forEach(syncRangeFill);
   if (state.exp.whistle) startWhistle();
   $('#feat-led-url-save')?.addEventListener('click', async () => {
     const v = $('#feat-led-url')?.value || '';
