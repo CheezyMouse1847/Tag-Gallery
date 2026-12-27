@@ -88,6 +88,7 @@ const state = {
   // jest wtedy obsługiwane lokalnie przez demoResponse() danymi picsum.photos.
   demo: location.hostname.endsWith('github.io') || new URLSearchParams(location.search).has('demo'),
   demoDb: { favorites: [], jobs: [], seq: 0 },
+  cheat: (() => { try { return sessionStorage.getItem('tg_cheat') === '1'; } catch { return false; } })(),
   viewMode: localStorage.getItem('tg_view') || 'grid',
   seenIds: loadSeenIds(),
   hideDupesNoteShown: false,
@@ -173,6 +174,106 @@ function demoSearch(path) {
   };
 }
 
+// --- Cheat mode (demo -> pelne zrodla przez CORS API Danbooru/e621) ---
+// W plikach jest tylko hash SHA-256 kodu; tekst kodu nigdzie nie wystepuje.
+const CHEAT_HASH = 'd34fe435d5b99c71b650ca85975698b6a735bdb0ecccdd575636ec6ffe78595f';
+async function sha256Hex(text) {
+  try {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  } catch { return ''; }
+}
+function enableCheat() {
+  state.cheat = true;
+  try { sessionStorage.setItem('tg_cheat', '1'); } catch {}
+  const b = document.querySelector('.demo-banner');
+  if (b) b.textContent = 'TRYB PELNY (cheat): prawdziwe API Danbooru/e621 prosto z przegladarki.';
+  document.title = 'Tag Gallery';
+  toast('Cheat aktywowany: prawdziwe zrodla Danbooru/e621.', 'success');
+}
+const CHEAT_MINI_DICT = [
+  ['czerwone włosy', 'red_hair'], ['niebieskie włosy', 'blue_hair'], ['czarne włosy', 'black_hair'],
+  ['białe włosy', 'white_hair'], ['różowe włosy', 'pink_hair'], ['długie włosy', 'long_hair'],
+  ['krótkie włosy', 'short_hair'], ['dziewczyna', '1girl'], ['chłopak', '1boy'],
+  ['zachód słońca', 'sunset'], ['wysoka rozdzielczość', 'highres'], ['kot', 'cat'],
+  ['jinx', 'jinx_(league_of_legends)'], ['dildem w dupie', 'dildo anal'], ['dildo w dupie', 'dildo anal'],
+  ['oblana spermą', 'cum covered_in_cum'], ['zalana spermą', 'cum covered_in_cum'],
+  ['spermą', 'cum'], ['sperma', 'cum'], ['dupie', 'anal'], ['analnie', 'anal'],
+];
+function cheatTags(q) {
+  let str = ' ' + q.toLowerCase() + ' ';
+  for (const [pl, en] of CHEAT_MINI_DICT) str = str.split(pl).join(' ' + en + ' ');
+  return str.trim().split(/\s+/).filter((w) => w && !['z', 'w', 'na', 'i', 'do', 'od', 'po', 'za'].includes(w));
+}
+const splitTagStr = (v) => (typeof v === 'string' && v.trim() ? v.trim().split(/\s+/).map((name) => ({ name, kind: 'general' })) : []);
+async function cheatSearchResponse(path) {
+  const u = new URL(path, location.origin);
+  const q = u.searchParams.get('q') || '';
+  const page = Math.max(1, parseInt(u.searchParams.get('page') || '1', 10) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(u.searchParams.get('limit') || '40', 10) || 40));
+  const ratings = (u.searchParams.get('rating') || '').split(',').filter(Boolean);
+  const ai = u.searchParams.get('ai') || 'all';
+  const tags = cheatTags(q);
+  const dstr = tags.join(' ');
+  const fetchJson = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
+  const mapD = (post) => ({
+    uid: 'danbooru:' + post.id, source: 'danbooru', source_label: 'Danbooru', id: String(post.id),
+    file_url: post.file_url || post.large_file_url || '', preview_url: post.preview_url || post.file_url || '',
+    media_type: /\.(webm|mp4|mov)($|\?)/i.test(post.file_url || '') ? 'video' : 'image',
+    file_ext: (post.file_ext || '').toLowerCase(), width: post.image_width || 0, height: post.image_height || 0,
+    rating: { g: 'safe', s: 'safe', q: 'questionable', e: 'explicit' }[post.rating] || 'safe',
+    score: post.score ?? null, created_at: post.created_at || null, md5: post.md5 || null,
+    tags: [...splitTagStr(post.tag_string_general), ...splitTagStr(post.tag_string_character), ...splitTagStr(post.tag_string_copyright), ...splitTagStr(post.tag_string_artist)],
+  });
+  const mapE = (post) => {
+    const tagsOut = [];
+    for (const [kind, arr] of Object.entries(post.tags || {})) for (const t of arr || []) tagsOut.push({ name: t, kind });
+    return {
+      uid: 'e621:' + post.id, source: 'e621', source_label: 'e621', id: String(post.id),
+      file_url: post.file?.url || '', preview_url: post.preview?.url || post.file?.url || '',
+      media_type: /\.(webm|mp4|mov)($|\?)/i.test(post.file?.url || '') ? 'video' : 'image',
+      file_ext: (post.file?.ext || '').toLowerCase(), width: post.file?.width || 0, height: post.file?.height || 0,
+      rating: { s: 'safe', q: 'questionable', e: 'explicit' }[post.rating] || 'safe',
+      score: post.score?.total ?? null, created_at: post.created_at || null, md5: post.file?.md5 || null,
+      tags: tagsOut,
+    };
+  };
+  const [dRes, eRes] = await Promise.allSettled([
+    fetchJson(`https://danbooru.donmai.us/posts.json?tags=${encodeURIComponent(dstr)}&limit=${limit}&page=${page}`),
+    fetchJson(`https://e621.net/posts.json?tags=${encodeURIComponent(dstr)}&limit=${limit}&page=${page}`),
+  ]);
+  const errors = [], counts = {};
+  let items = [];
+  if (dRes.status === 'fulfilled' && Array.isArray(dRes.value)) { items.push(...dRes.value.map(mapD)); counts.danbooru = dRes.value.length; }
+  else errors.push({ source: 'danbooru', kind: 'upstream', message: String(dRes.reason?.message || dRes.reason) });
+  if (eRes.status === 'fulfilled' && Array.isArray(eRes.value?.posts)) { items.push(...eRes.value.posts.map(mapE)); counts.e621 = eRes.value.posts.length; }
+  else errors.push({ source: 'e621', kind: 'upstream', message: String(eRes.reason?.message || eRes.reason) });
+  const media = u.searchParams.get('media') || 'all';
+  items = items.filter((post) => {
+    if (ratings.length && !ratings.includes(post.rating)) return false;
+    const isAi = post.tags.some((t) => t.name === 'ai_generated');
+    if (ai === 'noai' && isAi) return false;
+    if (ai === 'onlyai' && !isAi) return false;
+    if (media === 'video' && post.media_type !== 'video') return false;
+    if (media === 'image' && post.media_type === 'video') return false;
+    return true;
+  });
+  return new Response(JSON.stringify({
+    query: { raw: q, tags, exclude_tags: [], per_source: {}, notes: state.incognito ? ['Cheat mode + incognito: tylko safe.'] : [], chunks: [] },
+    items, errors, page, limit, has_more: items.length >= limit, took_ms: 0, counts,
+  }), { headers: { 'Content-Type': 'application/json' } });
+}
+async function cheatSuggestResponse(path) {
+  const q = new URL(path, location.origin).searchParams.get('q') || '';
+  try {
+    const r = await fetch(`https://danbooru.donmai.us/tags.json?search[name_matches]=${encodeURIComponent(q)}*&search[order]=count&limit=10`);
+    const data = r.ok ? await r.json() : [];
+    return new Response(JSON.stringify({ suggestions: (Array.isArray(data) ? data : []).map((t) => ({ name: t.name, post_count: t.post_count ?? null, kind: 'general', source: 'danbooru' })) }), { headers: { 'Content-Type': 'application/json' } });
+  } catch {
+    return new Response(JSON.stringify({ suggestions: [] }), { headers: { 'Content-Type': 'application/json' } });
+  }
+}
+
 function demoResponse(path, options = {}) {
   const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json' } });
   const pathname = path.split('?')[0];
@@ -211,7 +312,12 @@ function demoResponse(path, options = {}) {
 }
 
 async function apiFetch(path, options = {}) {
-  if (state.demo) return demoResponse(path, options);
+  if (state.demo) {
+    if (state.cheat && (path.startsWith('/api/search') || path.startsWith('/api/tags/suggest'))) {
+      return path.startsWith('/api/search') ? cheatSearchResponse(path) : cheatSuggestResponse(path);
+    }
+    return demoResponse(path, options);
+  }
   const res = await fetch(path, { ...options, headers: authHeaders(options.headers || {}) });
   if (res.status === 401) showTokenModal('Sesja wymaga tokenu — podaj go ponownie.');
   return res;
@@ -935,8 +1041,20 @@ function setupSearch() {
   });
 }
 
-function submitQuery(q) {
+async function submitQuery(q) {
   const query = (q || '').trim();
+  if (state.demo && !state.cheat && query && (await sha256Hex(query.toLowerCase())) === CHEAT_HASH) {
+    enableCheat();
+    const input = $('#search-input');
+    if (input) { input.value = ''; const c = $('#search-clear'); if (c) c.hidden = true; }
+    state.query = '';
+    state.browseAll = true;
+    state.page = 1;
+    state.selecting = false;
+    state.selected.clear();
+    performSearch(false);
+    return;
+  }
   const input = $('#search-input');
   if (input) { input.value = query; const c = $('#search-clear'); if (c) c.hidden = !query; }
   state.query = query;
