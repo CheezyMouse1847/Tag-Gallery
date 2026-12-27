@@ -1754,7 +1754,6 @@ function measureAnalyzeImageData(data, W, H) {
   };
   const sr = Math.max(2, Math.round(H / 120));
   const widths = smooth(rows.map((r) => r.width), sr);
-  const centers = smooth(rows.map((r) => r.cx), sr);
   const fabricRaw = rows.map((r) => (r.skin + r.fabric > 0 ? r.fabric / (r.skin + r.fabric) : 0));
   const fabricFrac = smooth(fabricRaw, Math.max(1, Math.round(sr / 2)));
   const minW = Math.max(3, W * 0.025);
@@ -1994,8 +1993,12 @@ function updateMeasurePhotoResult() {
     }
   }
 }
-// Manekin: zdejmuje zdjecie do schematycznego konturu sylwetki (bez szczegolow),
-// z zaznaczonym wykrytym blokiem stanika/topu. Rysowane lokalnie na canvas.
+// Manekin ("rozbierz do manekina"): zdejmuje zdjecie lokalnie do gladkiej,
+// neutralnej sylwetki bez ubran, tekstury skory i szczegolow twarzy/ciala.
+// Kontur jest wygladzony (srednia ruchoma lewej/prawej krawedzi per wiersz),
+// wiec znikaja paski, falbanki i inne szczegoly odziezy; obszar pod wykrytym
+// stanikiem/topem nie jest niczym zaznaczany ani podswietlany.
+// To schemat sylwetki do pomiaru, nie fotorealistyczna rekonstrukcja ciala.
 function buildMeasureMannequin() {
   const an = measureState.photoAnalysis;
   if (!an || !an.rowRuns || !(an.W > 0) || !(an.H > 0)) return null;
@@ -2013,41 +2016,48 @@ function buildMeasureMannequin() {
   ctx.lineWidth = 1;
   for (let x = 0; x < W; x += 24) { ctx.beginPath(); ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, H); ctx.stroke(); }
   for (let y = 0; y < H; y += 24) { ctx.beginPath(); ctx.moveTo(0, y + 0.5); ctx.lineTo(W, y + 0.5); ctx.stroke(); }
-  const fill = ctx.createLinearGradient(0, 0, W, 0);
-  fill.addColorStop(0, '#7f7a99');
-  fill.addColorStop(0.5, '#ded9ec');
-  fill.addColorStop(1, '#7f7a99');
-  const bra = an.braCover;
-  for (let y = 0; y < H; y++) {
-    const run = rowRuns[y];
-    if (!run) continue;
-    const a = run[0], b = run[1];
-    ctx.fillStyle = fill;
-    ctx.fillRect(a, y, b - a + 1, 1);
-    if (bra && y >= bra.start && y <= bra.end) {
-      ctx.fillStyle = 'rgba(255, 72, 132, 0.55)';
-      ctx.fillRect(a, y, b - a + 1, 1);
+  // Wygladzony kontur: srednia ruchoma krawedzi (usuwa paski/szczegoly ubran).
+  const win = Math.max(2, Math.round(H * 0.008));
+  const smoothEdge = (idx) => {
+    const out = new Array(H).fill(null);
+    for (let y = 0; y < H; y++) {
+      if (!rowRuns[y]) continue;
+      let sum = 0, n = 0;
+      const lo = Math.max(0, y - win), hi = Math.min(H - 1, y + win);
+      for (let k = lo; k <= hi; k++) {
+        if (rowRuns[k]) { sum += rowRuns[k][idx]; n++; }
+      }
+      out[y] = n ? sum / n : rowRuns[y][idx];
     }
+    return out;
+  };
+  const leftE = smoothEdge(0), rightE = smoothEdge(1);
+  const fill = ctx.createLinearGradient(0, 0, W, 0);
+  fill.addColorStop(0, '#9a8f7d');
+  fill.addColorStop(0.5, '#e8dcc8');
+  fill.addColorStop(1, '#9a8f7d');
+  ctx.fillStyle = fill;
+  for (let y = 0; y < H; y++) {
+    if (leftE[y] == null || rightE[y] == null) continue;
+    const a = Math.round(leftE[y]);
+    const b = Math.round(rightE[y]);
+    if (b >= a) ctx.fillRect(a, y, b - a + 1, 1);
   }
-  ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+  ctx.strokeStyle = 'rgba(255,255,255,0.5)';
   ctx.lineWidth = 1.25;
-  for (const idx of [0, 1]) {
+  for (const edge of [leftE, rightE]) {
     ctx.beginPath();
     let streak = false;
     for (let y = 0; y < H; y++) {
-      const run = rowRuns[y];
-      if (!run) { streak = false; continue; }
-      const x = run[idx];
-      if (!streak) { ctx.moveTo(x, y); streak = true; } else ctx.lineTo(x, y);
+      if (edge[y] == null) { streak = false; continue; }
+      if (!streak) { ctx.moveTo(edge[y], y); streak = true; } else ctx.lineTo(edge[y], y);
     }
     ctx.stroke();
   }
-  if (bra) {
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    ctx.font = `600 ${Math.max(10, Math.round(H * 0.022))}px system-ui, sans-serif`;
-    ctx.textAlign = 'left';
-    ctx.fillText('stanik / top', 10, Math.max(14, bra.start - 4));
-  }
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  ctx.font = `600 ${Math.max(10, Math.round(H * 0.022))}px system-ui, sans-serif`;
+  ctx.textAlign = 'left';
+  ctx.fillText('manekin — sylwetka bez ubrań', 10, Math.max(14, Math.round(H * 0.04)));
   return c.toDataURL('image/png');
 }
 function clearMeasurePhoto() {
@@ -2070,7 +2080,7 @@ function clearMeasurePhoto() {
   if (manBtn) {
     manBtn.hidden = true;
     manBtn.setAttribute('aria-pressed', 'false');
-    manBtn.textContent = 'Tryb manekina';
+    manBtn.textContent = 'Rozbierz do manekina';
   }
   const pitch = $('#measure-photo-pitch');
   if (pitch) { pitch.value = '0'; syncRangeFill(pitch); }
@@ -2273,7 +2283,7 @@ function setupMeasure() {
       if (manBtn) {
         manBtn.hidden = false;
         manBtn.setAttribute('aria-pressed', 'false');
-        manBtn.textContent = 'Tryb manekina';
+        manBtn.textContent = 'Rozbierz do manekina';
       }
       const pitch = $('#measure-photo-pitch');
       const pitchVal = $('#measure-photo-pitch-val');
@@ -2302,7 +2312,7 @@ function setupMeasure() {
     const btn = $('#measure-photo-mannequin');
     if (btn) {
       btn.setAttribute('aria-pressed', String(measureState.mannequin));
-      btn.textContent = measureState.mannequin ? 'Pokaż zdjęcie' : 'Tryb manekina';
+      btn.textContent = measureState.mannequin ? 'Pokaż zdjęcie' : 'Rozbierz do manekina';
     }
   };
   $('#measure-photo-clear')?.addEventListener('click', clearMeasurePhoto);
