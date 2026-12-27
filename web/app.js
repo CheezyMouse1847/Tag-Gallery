@@ -2755,7 +2755,7 @@ const ZUZA_SYSTEM_PROMPT = 'Jesteś Zuza, 26-letnią wirtualną kobietą mieszka
 function aiName() {
   const saved = (localStorage.getItem('tg_ai_name') || '').trim();
   if (saved) return saved.slice(0, 24);
-  return state.direct ? 'AI' : 'Zuza';
+  return 'AI';
 }
 function zuzaSystemPrompt() {
   const n = aiName();

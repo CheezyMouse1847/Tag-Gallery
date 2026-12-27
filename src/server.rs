@@ -823,7 +823,7 @@ fn zuza_desc_suffix(desc: Option<&str>) -> String {
 fn build_ollama_payload(model: &str, messages: &[ChatMessageBody], heat: Option<i32>, memory: Option<&str>, spice: Option<i32>, desc: Option<&str>, name: Option<&str>) -> Value {
     let mut system = match name.map(str::trim).filter(|n| !n.is_empty()) {
         Some(n) => ZUZA_SYSTEM_PROMPT.replace("Zuza", &n.chars().take(24).collect::<String>()),
-        None => ZUZA_SYSTEM_PROMPT.to_string(),
+        None => ZUZA_SYSTEM_PROMPT.replace("Zuza", "AI"),
     };
     if let Some(h) = heat.filter(|h| *h > 0) {
         system.push_str(&format!(
@@ -2186,7 +2186,8 @@ mod chat_tests {
         let arr = v["messages"].as_array().expect("messages array");
         assert_eq!(arr.len(), 3);
         assert_eq!(arr[0]["role"], "system");
-        assert!(arr[0]["content"].as_str().expect("system content").contains("Zuza"));
+        assert!(arr[0]["content"].as_str().expect("system content").contains("Jesteś AI"));
+        assert!(!arr[0]["content"].as_str().expect("system content").contains("Jesteś Zuza"));
         assert_eq!(arr[1]["content"], "hej");
         assert_eq!(arr[2]["role"], "assistant");
         assert_eq!(v["model"], "model-x");

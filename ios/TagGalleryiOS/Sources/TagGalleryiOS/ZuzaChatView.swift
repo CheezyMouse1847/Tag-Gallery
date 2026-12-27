@@ -24,7 +24,7 @@ struct ZuzaChatView: View {
     @AppStorage("tg_ios_cloud_key") private var cloudKey = ""
     private var aiDisplayName: String {
         let t = aiNameStored.trimmingCharacters(in: .whitespacesAndNewlines)
-        return t.isEmpty ? "Zuza" : String(t.prefix(24))
+        return t.isEmpty ? "AI" : String(t.prefix(24))
     }
     @State private var speechSynthesizer = AVSpeechSynthesizer()
 

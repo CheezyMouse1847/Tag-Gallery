@@ -344,10 +344,10 @@ final class GamificationStore: ObservableObject {
 
     // MARK: Helper Zuzy (serwer PC, fallback bezpośrednia Ollama)
 
-    private static func aiDisplayName() -> String {
+    static func aiDisplayName() -> String {
         let stored = (UserDefaults.standard.string(forKey: aiNameKey) ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        return stored.isEmpty ? "Zuza" : String(stored.prefix(24))
+        return stored.isEmpty ? "AI" : String(stored.prefix(24))
     }
 
     /// Odpowiedź Zuzy: (1) serwer `/api/chat` z Bearerem, (2) Ollama direct.
@@ -569,7 +569,7 @@ struct CreatorCardView: View {
                 if seqBusy {
                     HStack(spacing: 8) {
                         ProgressView()
-                        Text("Zuza układa sekwencję…").font(.subheadline)
+                        Text("\(GamificationStore.aiDisplayName()) układa sekwencję…").font(.subheadline)
                     }
                 }
                 if let seqStatus {
@@ -648,7 +648,7 @@ struct CreatorCardView: View {
         guard !seqBusy else { return }
         seqBusy = true
         defer { seqBusy = false }
-        seqStatus = "Zuza układa sekwencję…"
+        seqStatus = "\(GamificationStore.aiDisplayName()) układa sekwencję…"
 
         // Prompt jak web zuzaBuildSequence (web/app.js:3662).
         let prompt = "Ułóż sekwencję 4 scen o rosnącym napięciu (od łagodnej do bardzo śmiałej). "
@@ -658,12 +658,12 @@ struct CreatorCardView: View {
             + "— same tagi booru po angielsku z podkreśleniami, maksymalnie 6 na scenę, bez dodatkowych linijek."
 
         guard let reply = await store.zuzaReply(messages: [("user", prompt)]) else {
-            seqStatus = "Zuza nie ułożyła sekwencji — brak połączenia z serwerem/Ollamą."
+            seqStatus = "\(GamificationStore.aiDisplayName()) nie ułożyła sekwencji — brak połączenia z serwerem/Ollamą."
             return
         }
         let steps = Self.parseSequenceSteps(from: reply)
         guard steps.count >= 2 else {
-            seqStatus = "Zuza nie ułożyła sekwencji — spróbuj ponownie."
+            seqStatus = "\(GamificationStore.aiDisplayName()) nie ułożyła sekwencji — spróbuj ponownie."
             return
         }
         store.sequenceSteps = steps
@@ -884,7 +884,7 @@ struct StoryView: View {
     private func bottomBar(post: PostData) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if showDirector {
-                Text(zuzaText.isEmpty ? "Zuza: …" : "Zuza: \(zuzaText)")
+                Text("\(GamificationStore.aiDisplayName()): \(zuzaText.isEmpty ? "…" : zuzaText)")
                     .font(.subheadline)
                     .foregroundStyle(.white)
                     .textSelection(.enabled)
@@ -1002,7 +1002,7 @@ struct StoryView: View {
             zuzaText = reply
             store.bumpHeat(2)
         } else {
-            zuzaText = "Zuza nie może teraz odpowiedzieć (brak serwera/Ollamy)."
+            zuzaText = "\(GamificationStore.aiDisplayName()) nie może teraz odpowiedzieć (brak serwera/Ollamy)."
         }
 
         // Auto-advance: max(5, 12 - heat*0.07) s (web directorDelayMs).

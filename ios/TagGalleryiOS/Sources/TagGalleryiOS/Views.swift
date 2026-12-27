@@ -176,7 +176,7 @@ struct MainTabsView: View {
     @AppStorage("tg_ios_ai_name") private var aiNameStored = ""
     private var aiTabName: String {
         let t = aiNameStored.trimmingCharacters(in: .whitespacesAndNewlines)
-        return t.isEmpty ? "Zuza" : String(t.prefix(24))
+        return t.isEmpty ? "AI" : String(t.prefix(24))
     }
 
     var body: some View {
