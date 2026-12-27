@@ -294,6 +294,12 @@ fn parse_search_query(params: &HashMap<String, String>) -> Result<SearchRequest,
     if let Some(s) = get("ai") {
         req.ai_filter = crate::model::AiFilter::parse(s).map_err(ApiError::bad)?;
     }
+    if let Some(s) = get("created_after") {
+        req.created_after = Some(s.to_string());
+    }
+    if let Some(s) = get("created_before") {
+        req.created_before = Some(s.to_string());
+    }
     if let Some(s) = get("min_width") {
         req.min_width = Some(parse_u32_param("min_width", s)?);
     }

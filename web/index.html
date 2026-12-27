@@ -324,6 +324,18 @@
   <noscript>
     <div class="noscript">Tag Gallery wymaga włączonego JavaScriptu.</div>
   </noscript>
+<div id="bingo-layer" class="modal-layer" hidden>
+  <div class="modal-backdrop" data-bingo-close></div>
+  <section class="modal" role="dialog" aria-modal="true" aria-labelledby="bingo-title" style="width:min(520px,100%)">
+    <div class="modal-head"><h2 id="bingo-title">Bingo tagowe</h2>
+      <button type="button" class="icon-btn" data-bingo-close aria-label="Zamknij">✕</button></div>
+    <p class="hint">Odhaczaj tagi, które trafisz w wynikach. Pełna linia (wiersz, kolumna lub przekątna) = bingo.</p>
+    <div id="bingo-grid" class="bingo-grid"></div>
+    <p class="hint" id="bingo-status"></p>
+    <div class="modal-actions"><button type="button" class="btn btn-primary btn-block" data-bingo-close>Zamknij</button></div>
+  </section>
+</div>
+
 <div id="boss-overlay" class="boss-overlay" hidden>
   <h2 style="font-family:sans-serif">Budżet Q3 — kopia robocza</h2>
   <table><tr><th>Kategoria</th><th>Plan</th><th>Wykonanie</th><th>Odchylenie</th></tr>

@@ -1991,6 +1991,9 @@ svg.icon {
 /* ---------- Feature pack: seen tiles, list view, gradients ---------- */
 .tile.is-seen .tile-img { opacity: .38 !important; filter: grayscale(.65); }
 .grid.list-mode { grid-template-columns: 1fr !important; }
+.bingo-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 12px 0; }
+.bingo-cell { padding: 10px 4px; font-size: 12px; border-radius: 8px; border: 1px solid var(--border, #444); background: transparent; color: inherit; cursor: pointer; }
+.bingo-cell.marked { background: linear-gradient(135deg, var(--accent, #7c3aed), #ff8a3d); color: #fff; border-color: transparent; }
 .demo-banner { background: linear-gradient(90deg, #7c3aed, #2563eb); color: #fff; text-align: center; font-size: 13px; padding: 8px 14px; }
 body.exp-crt #app { filter: sepia(.35) contrast(1.06) saturate(1.25); }
 body.exp-crt::after { content: ""; position: fixed; inset: 0; z-index: 9998; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0,0,0,.16) 0 1px, transparent 1px 3px); }

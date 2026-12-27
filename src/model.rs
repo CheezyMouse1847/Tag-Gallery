@@ -408,6 +408,12 @@ pub struct SearchRequest {
     /// When true (default) free-form words are translated/expanded to canonical booru tags.
     #[serde(default = "default_true")]
     pub smart: bool,
+    /// ISO date bounds (inclusive lower, exclusive upper), compared
+    /// lexicographically against the post's ISO `created_at`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_after: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_before: Option<String>,
     /// AI-content filter: all (default) / noai (hide AI-tagged) / onlyai.
     #[serde(default, rename = "ai")]
     pub ai_filter: AiFilter,
@@ -432,6 +438,8 @@ impl Default for SearchRequest {
             limit: default_limit(),
             smart: true,
             ai_filter: AiFilter::All,
+            created_after: None,
+            created_before: None,
         }
     }
 }

@@ -50,6 +50,7 @@ const DEFAULT_FILTERS = () => ({
   smart: true,
   hideDupes: false,
   ai: 'all',
+  createdAfter: '', createdBefore: '',
 });
 
 const state = {
@@ -310,8 +311,43 @@ function applyExp() {
   if (!state.exp.boss) { const b = $('#boss-overlay'); if (b) b.hidden = true; }
   document.title = state.exp.fakebuild ? 'tag-gallery — cargo build --release' : 'Tag Gallery';
 }
+const BINGO_POOL = ['1girl', 'red_hair', 'blue_eyes', 'landscape', 'sunset', 'cat', 'dog', 'maid', 'school_uniform', 'swimsuit', 'hat', 'glasses', 'long_hair', 'twintails', 'ponytail', 'blonde', 'black_hair', 'sitting', 'standing', 'smile', 'blush', 'holding', 'weapon', 'wings', 'horns', 'animal_ears', 'maid', 'bunny', 'night', 'rain', 'snow', 'ocean', 'forest', 'mountain', 'city'];
+function openBingo() {
+  const layer = $('#bingo-layer');
+  const grid = $('#bingo-grid');
+  if (!layer || !grid) return;
+  const pool = [...new Set(BINGO_POOL)].sort(() => Math.random() - 0.5).slice(0, 24);
+  const cells = [...pool.slice(0, 12), '★ WOLNE ★', ...pool.slice(12)];
+  const marked = new Set([12]);
+  const paint = () => {
+    grid.innerHTML = cells.map((c, i) => `<button type="button" class="bingo-cell${marked.has(i) ? ' marked' : ''}" data-bingo="${i}">${esc(c)}</button>`).join('');
+    $$('[data-bingo]', grid).forEach((b) => b.addEventListener('click', () => {
+      const i = Number(b.dataset.bingo);
+      if (i === 12) return;
+      marked.has(i) ? marked.delete(i) : marked.add(i);
+      paint();
+      const line = (idxs) => idxs.every((i) => marked.has(i));
+      const lines = [];
+      for (let r = 0; r < 5; r++) lines.push([0, 1, 2, 3, 4].map((c) => r * 5 + c));
+      for (let c = 0; c < 5; c++) lines.push([0, 1, 2, 3, 4].map((r) => r * 5 + c));
+      lines.push([0, 6, 12, 18, 24], [4, 8, 12, 16, 20]);
+      const won = lines.some(line);
+      const wins = Number(localStorage.getItem('tg_bingo_wins') || '0') + (won ? 1 : 0);
+      if (won) { try { localStorage.setItem('tg_bingo_wins', String(wins)); } catch {} }
+      const st = $('#bingo-status');
+      if (st) st.textContent = won ? `BINGO! Wygrane karty: ${wins}` : `${marked.size - 1}/24 odhaczonych`;
+      if (won) toast('Bingo! Pełna linia.', 'success');
+    }));
+  };
+  paint();
+  const st = $('#bingo-status');
+  if (st) st.textContent = `Wygrane karty: ${localStorage.getItem('tg_bingo_wins') || '0'}`;
+  layer.hidden = false;
+}
+
 function setupExp() {
   applyExp();
+  $$('[data-bingo-close]').forEach((b) => b.addEventListener('click', () => { const l = $('#bingo-layer'); if (l) l.hidden = true; }));
   document.addEventListener('keydown', (e) => {
     if (state.exp.boss && e.ctrlKey && e.shiftKey && e.code === 'KeyB') {
       e.preventDefault();
@@ -319,6 +355,7 @@ function setupExp() {
       if (b) b.hidden = !b.hidden;
     }
     if (e.key === 'Escape') { const b = $('#boss-overlay'); if (b && !b.hidden) b.hidden = true; }
+    if (e.key === 'Escape') { const bl = $('#bingo-layer'); if (bl) bl.hidden = true; }
   });
   let last = Date.now();
   const wake = () => { last = Date.now(); document.body.classList.remove('exp-idle'); };
@@ -746,6 +783,8 @@ function searchParams() {
   if (f.ratings.length && f.ratings.length < 3) p.set('rating', f.ratings.join(','));
   if (state.incognito) p.set('rating', 'safe');
   if (f.ai && f.ai !== 'all') p.set('ai', f.ai);
+  if (f.createdAfter) p.set('created_after', f.createdAfter);
+  if (f.createdBefore) p.set('created_before', f.createdBefore);
   if (f.media !== 'all') p.set('media', f.media);
   if (f.minWidth > 0) p.set('min_width', f.minWidth);
   if (f.minHeight > 0) p.set('min_height', f.minHeight);
@@ -843,6 +882,18 @@ function facetsHtml(posts) {
   const at = top(artists, 4); if (at.length) parts.push(`<span class="facet-label">Artyści:</span> ${at.map(([t, n]) => chip(`${t} · ${n}`, t, 'tag')).join('')}`);
   const tg = top(tags, 10); if (tg.length) parts.push(`<span class="facet-label">Tagi:</span> ${tg.map(([t, n]) => chip(`${t} · ${n}`, t, 'tag')).join('')}`);
   const sc = top(sources, 9); if (sc.length > 1) parts.push(`<span class="facet-label">Źródła:</span> ${sc.map(([id, n]) => chip(`${sourceLabel(id)} · ${n}`, id, 'source')).join('')}`);
+  const years = new Map();
+  let explicit = 0;
+  for (const post of posts) {
+    if (post.rating === 'explicit') explicit++;
+    const y = String(post.created_at || '').slice(0, 4);
+    if (/^\d{4}$/.test(y)) years.set(y, (years.get(y) || 0) + 1);
+  }
+  const yr = [...years.entries()].sort((a, b) => b[0].localeCompare(a[0])).slice(0, 8);
+  if (yr.length > 1) parts.push(`<span class="facet-label">Lata:</span> ${yr.map(([y, n]) => chip(`${y} · ${n}`, y, 'year')).join('')}`);
+  const share = posts.length ? explicit / posts.length : 0;
+  const spicy = share < 0.1 ? 'herbatka' : share < 0.35 ? 'ciepło' : share < 0.65 ? 'gorąco' : 'ewakuacja';
+  parts.push(`<span class="facet-label">Scoville:</span> <span class="chip facet-chip" title="Udział explicit w bieżącej stronie wyników">${esc(spicy)} (${Math.round(share * 100)}% explicit)</span>`);
   return parts.length ? `<div class="facets">${parts.join('')}</div>` : '';
 }
 
@@ -908,6 +959,14 @@ function renderSearchResults() {
   $$('[data-facet-tag]', box).forEach((b) => b.addEventListener('click', () => {
     const tag = b.dataset.facetTag;
     submitQuery(state.query ? `${state.query} ${tag}`.trim() : tag);
+  }));
+  $$('[data-facet-year]', box).forEach((b) => b.addEventListener('click', () => {
+    const y = Number(b.dataset.facetYear);
+    state.filters.createdAfter = `${y}-01-01`;
+    state.filters.createdBefore = `${y + 1}-01-01`;
+    try { localStorage.setItem('tg_filters', JSON.stringify(state.filters)); } catch {}
+    updateFilterUI(); renderSidebarSources();
+    state.page = 1; performSearch(false);
   }));
   $$('[data-facet-source]', box).forEach((b) => b.addEventListener('click', () => {
     state.filters.sources = [b.dataset.facetSource];
@@ -1767,6 +1826,7 @@ function activeFilterCount(f) {
   if (f.sources.length) n++;
   if (!f.smart) n++;
   if (f.ai && f.ai !== 'all') n++;
+  if (f.createdAfter || f.createdBefore) n++;
   return n;
 }
 
@@ -1792,6 +1852,7 @@ function updateFilterUI() {
   if (f.sources.length) chips.push(f.sources.map(sourceLabel).join(', '));
   if (!f.smart) chips.push('bez tłumaczenia');
   if (f.ai && f.ai !== 'all') chips.push(AI_LABELS[f.ai] || f.ai);
+  if (f.createdAfter || f.createdBefore) chips.push(`lata: ${f.createdAfter || '…'} – ${f.createdBefore || '…'}`);
   box.innerHTML = chips.map((c) => `<span class="filter-tag"></span>`).join('');
   $$('.filter-tag', box).forEach((el, i) => { el.textContent = chips[i]; });
 }
@@ -2320,6 +2381,7 @@ const PALETTE_COMMANDS = [
   { label: 'Przełącz motyw', hint: 'auto / ciemny / jasny', run: () => $('#theme-toggle')?.click() },
   { label: 'Pobierz stronę wyników', hint: 'pobieranie zbiorcze', run: () => $('#download-page-btn')?.click() },
   { label: 'Losowe wyniki', hint: 'sortowanie losowe dla bieżącego zapytania', run: () => { state.filters.sort = 'random'; updateFilterUI(); if (state.query || $('#search-input')?.value.trim()) submitQuery(state.query || $('#search-input').value); } },
+  { label: 'Bingo tagowe', hint: 'karta 5x5 do odhaczania w sesji', run: () => openBingo() },
   { label: 'Wyczyść ostatnie wyszukiwania', hint: 'usuwa historię Szukaj', run: () => $('#clear-recents')?.click() },
   { label: 'Pokaż skróty i pomoc', hint: '?', run: () => { $('#help-layer').hidden = false; } },
   { label: 'Odśwież bibliotekę', hint: 'pobierz listę plików ponownie', run: () => loadLibrary() },

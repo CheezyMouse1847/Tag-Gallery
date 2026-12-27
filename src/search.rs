@@ -414,6 +414,23 @@ impl SearchEngine {
         if p.rating == Rating::Unknown || !allowed.contains(&p.rating) {
             return false;
         }
+        if req.created_after.is_some() || req.created_before.is_some() {
+            match p.created_at.as_deref() {
+                None => return false,
+                Some(created) => {
+                    if let Some(after) = &req.created_after {
+                        if created < after.as_str() {
+                            return false;
+                        }
+                    }
+                    if let Some(before) = &req.created_before {
+                        if created >= before.as_str() {
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
         match req.ai_filter {
             crate::model::AiFilter::NoAi => {
                 if crate::model::is_ai_generated(p) {
