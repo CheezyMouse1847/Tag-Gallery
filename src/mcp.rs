@@ -649,7 +649,7 @@ mod tests {
         let (_dir, state) = test_state();
         let sources = call_tool(&state, "list_sources", &json!({})).await.unwrap();
         let arr = sources["sources"].as_array().unwrap();
-        assert_eq!(arr.len(), 9);
+        assert_eq!(arr.len(), 8);
 
         let lib = call_tool(&state, "list_library", &json!({})).await.unwrap();
         assert_eq!(lib["total_bytes"], 0);

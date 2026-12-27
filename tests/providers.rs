@@ -1872,7 +1872,7 @@ fn provider_registry_order_auth_and_configuration() {
     let ids: Vec<&str> = providers.iter().map(|p| p.id()).collect();
     assert_eq!(
         ids,
-        ["rule34", "gelbooru", "e621", "danbooru", "safebooru", "konachan", "yandere", "reddit", "pornhub"],
+        ["rule34", "gelbooru", "e621", "danbooru", "safebooru", "konachan", "yandere", "pornhub"],
         "stable registry order (matches /api/sources)"
     );
     let by_id = |id: &str| providers.iter().find(|p| p.id() == id).unwrap();
@@ -1887,8 +1887,6 @@ fn provider_registry_order_auth_and_configuration() {
     assert_eq!(by_id("safebooru").auth_kind(), "");
     assert_eq!(by_id("konachan").auth_kind(), "");
     assert_eq!(by_id("yandere").auth_kind(), "");
-    assert!(!by_id("reddit").requires_auth() && by_id("reddit").configured());
-    assert_eq!(by_id("reddit").auth_kind(), "client_id");
     assert!(by_id("pornhub").configured() && by_id("pornhub").supports_video());
     assert_eq!(by_id("pornhub").auth_kind(), "");
 
@@ -1912,87 +1910,8 @@ fn provider_registry_order_auth_and_configuration() {
 
 
 // ---------------------------------------------------------------------------
-// Reddit & Pornhub
+// Pornhub
 // ---------------------------------------------------------------------------
-
-#[test]
-fn reddit_parses_search_fixture() {
-    use tag_gallery::providers::reddit;
-    let body = fixture("reddit_search.json");
-
-    // Subreddit classification from the whole sample: `afterdark` has a
-    // strict majority of over_18 posts (2/3) -> NSFW. `pics` ties (1/2) and
-    // `videos`/`self` have none -> not NSFW.
-    let value: serde_json::Value = serde_json::from_str(&body).unwrap();
-    let children = value["data"]["children"].as_array().unwrap();
-    let nsfw_subs = reddit::classify_nsfw_subreddits(children);
-    assert_eq!(nsfw_subs.len(), 1, "nsfw subs: {nsfw_subs:?}");
-    assert!(nsfw_subs.contains("afterdark"));
-    assert!(!nsfw_subs.contains("pics"), "1-of-2 tie must not classify as NSFW");
-
-    let posts = reddit::parse_posts(&body).expect("reddit fixture");
-    // Reddit source policy: only NSFW. SFW posts from non-NSFW subreddits
-    // (r/pics abc123, r/videos vid789) and the text post are dropped. The
-    // over_18 gallery post from r/pics survives on its own flag, and all
-    // three r/afterdark posts survive (majority-NSFW subreddit).
-    assert_eq!(
-        posts.iter().map(|p| p.uid.as_str()).collect::<Vec<_>>(),
-        ["reddit:gal111", "reddit:nsf001", "reddit:nsf002", "reddit:nsf003"],
-        "uids: {:?}",
-        posts.iter().map(|p| &p.uid).collect::<Vec<_>>()
-    );
-
-    let gal = &posts[0];
-    assert_eq!(gal.source_label, "Reddit");
-    assert_eq!(gal.file_url, "https://i.redd.it/gal111a.jpg", "first gallery item wins");
-    assert_eq!(gal.rating, Rating::Explicit, "over_18 -> Explicit");
-    assert!(gal.tags_of_kind(TagKind::Meta).contains(&"nsfw"));
-    assert!(!gal.tags_of_kind(TagKind::Meta).contains(&"nsfw_subreddit"));
-
-    let img = &posts[1];
-    assert_eq!(img.media_type, MediaType::Image);
-    assert_eq!(img.file_ext, "jpg");
-    assert_eq!(img.rating, Rating::Explicit);
-    assert_eq!(img.tags_of_kind(TagKind::General), ["afterdark"]);
-    assert!(img.tags_of_kind(TagKind::Meta).contains(&"nsfw"));
-    assert!(img.tags_of_kind(TagKind::Meta).contains(&"nsfw_subreddit"));
-    assert!(img.post_url.starts_with("https://www.reddit.com/r/afterdark/comments/nsf001/"));
-
-    let vid = &posts[2];
-    assert_eq!(vid.media_type, MediaType::Video);
-    assert_eq!(vid.file_url, "https://v.redd.it/nsf002/DASH_720.mp4?source=fallback");
-    assert_eq!((vid.width, vid.height), (1280, 720));
-    assert_eq!(vid.duration_ms, Some(30_000));
-    assert_eq!(vid.file_ext, "mp4");
-
-    // SFW post inside a majority-NSFW subreddit: kept, rated Safe (its own
-    // flag), but tagged `nsfw_subreddit` without the post-level `nsfw` tag.
-    let sfw_in_nsfw = &posts[3];
-    assert_eq!(sfw_in_nsfw.rating, Rating::Safe);
-    assert!(sfw_in_nsfw.tags_of_kind(TagKind::Meta).contains(&"nsfw_subreddit"));
-    assert!(!sfw_in_nsfw.tags_of_kind(TagKind::Meta).contains(&"nsfw"));
-
-    // Junk bodies are errors, never panics.
-    assert!(reddit::parse_posts("not json").is_err());
-    assert!(reddit::parse_posts("{}").is_err());
-    assert!(reddit::parse_posts(r#"{"data":{"children":[]}}"#).unwrap().is_empty());
-}
-
-#[test]
-fn reddit_subreddit_suggestions_parse() {
-    use tag_gallery::providers::reddit;
-    let body = r#"{"data":{"children":[
-        {"data":{"display_name":"Pics","subscribers":30000000}},
-        {"data":{"display_name":"photography","subscribers":1200000}},
-        {"data":{"subscribers":5}}
-    ]}}"#;
-    let items = reddit::parse_subreddit_suggestions(body, 10);
-    assert_eq!(items.len(), 2);
-    assert_eq!(items[0].name, "pics");
-    assert_eq!(items[0].post_count, Some(30_000_000));
-    assert_eq!(items[0].source.as_deref(), Some("reddit"));
-    assert!(reddit::parse_subreddit_suggestions("junk", 5).is_empty());
-}
 
 #[test]
 fn pornhub_parses_search_and_watch_fixtures() {

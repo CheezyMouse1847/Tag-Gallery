@@ -63,7 +63,7 @@ pub struct AppState {
 
 fn disabled_source_ids(config: &Config) -> Vec<String> {
     let mut ids: Vec<String> = Vec::new();
-    for id in ["rule34", "gelbooru", "e621", "danbooru", "safebooru", "konachan", "yandere", "reddit", "pornhub"] {
+    for id in ["rule34", "gelbooru", "e621", "danbooru", "safebooru", "konachan", "yandere", "pornhub"] {
         if !config.source_enabled(id) {
             ids.push(id.to_string());
         }

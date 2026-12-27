@@ -201,7 +201,7 @@ async fn static_assets_are_served_with_security_headers() {
 }
 
 #[tokio::test]
-async fn sources_and_settings_list_all_nine_providers() {
+async fn sources_and_settings_list_all_eight_providers() {
     let dir = tempfile::tempdir().unwrap();
     let state = test_state(dir.path());
 
@@ -211,7 +211,7 @@ async fn sources_and_settings_list_all_nine_providers() {
     let ids: Vec<&str> = sources.iter().map(|s| s.id.as_str()).collect();
     assert_eq!(
         ids,
-        vec!["rule34", "gelbooru", "e621", "danbooru", "safebooru", "konachan", "yandere", "reddit", "pornhub"]
+        vec!["rule34", "gelbooru", "e621", "danbooru", "safebooru", "konachan", "yandere", "pornhub"]
     );
     let rule34 = &sources[0];
     assert!(rule34.requires_auth && !rule34.configured);
@@ -232,7 +232,7 @@ async fn sources_and_settings_list_all_nine_providers() {
     assert_eq!(settings["max_file_mb"], 500);
     assert_eq!(settings["default_limit"], 40);
     assert!(settings["downloads_dir"].as_str().unwrap().ends_with("downloads"));
-    assert_eq!(settings["sources"].as_array().unwrap().len(), 9);
+    assert_eq!(settings["sources"].as_array().unwrap().len(), 8);
 }
 
 // ---------------------------------------------------------------------------

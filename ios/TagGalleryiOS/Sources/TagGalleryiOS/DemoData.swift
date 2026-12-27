@@ -16,7 +16,7 @@ func demoSearch(query: String, page: Int) -> SearchResponse {
         ("rule34", "Rule34"), ("gelbooru", "Gelbooru"), ("e621", "e621"),
         ("danbooru", "Danbooru"), ("safebooru", "Safebooru (SFW)"),
         ("konachan", "Konachan"), ("yandere", "Yandere"),
-        ("reddit", "Reddit"), ("pornhub", "Pornhub"),
+        ("pornhub", "Pornhub"),
     ]
     let words = query.split(separator: " ").map(String.init)
     var items: [PostData] = []

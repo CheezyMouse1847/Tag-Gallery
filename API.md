@@ -131,7 +131,7 @@ upstream-only failures are returned inside `200` responses (see `errors` in sear
 #### `GET /api/sources`
 
 Response `200`: `{ "sources": [SourceInfo, ...] }` in the stable source order
-(`rule34`, `gelbooru`, `e621`, `danbooru`, `safebooru`, `konachan`, `yandere`, `reddit`, `pornhub`).
+(`rule34`, `gelbooru`, `e621`, `danbooru`, `safebooru`, `konachan`, `yandere`, `pornhub`).
 Same `SourceInfo` objects as `sources` in `/api/settings`. Never contains secrets.
 
 ### Search and tags (auth if token enabled)

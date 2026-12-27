@@ -124,7 +124,7 @@ function authHeaders(extra = {}) {
 const DEMO_SOURCES = [
   ['rule34', 'Rule34', 'user_id'], ['gelbooru', 'Gelbooru', 'user_id'], ['e621', 'e621', 'login'],
   ['danbooru', 'Danbooru', 'login'], ['safebooru', 'Safebooru (SFW)', ''], ['konachan', 'Konachan', ''],
-  ['yandere', 'Yandere', ''], ['reddit', 'Reddit', 'client_id'], ['pornhub', 'Pornhub', ''],
+  ['yandere', 'Yandere', ''], ['pornhub', 'Pornhub', ''],
 ].map(([id, label, auth_kind]) => ({
   id, label, enabled: true, configured: true, requires_auth: auth_kind === 'user_id',
   auth_kind, safe_only: id === 'safebooru', supports_video: id !== 'safebooru',
@@ -1105,7 +1105,7 @@ function renderEmptySearch(withHero) {
           <div class="hero-tile">${icon('i-film')}</div><div class="hero-tile">${icon('i-sparkles')}</div>
         </div>
         <div class="hero-title">Jedno wyszukiwanie — wszystkie źródła</div>
-        <p class="hero-text">Wpisz słowa po polsku lub angielsku, a Tag Gallery przetłumaczy je na tagi booru i przeszuka Rule34, Gelbooru, e621, Danbooru, Safebooru, Konachan, Yande.re, Reddit i Pornhub jednocześnie (tylko NSFW).</p>
+        <p class="hero-text">Wpisz słowa po polsku lub angielsku, a Tag Gallery przetłumaczy je na tagi booru i przeszuka Rule34, Gelbooru, e621, Danbooru, Safebooru, Konachan, Yande.re i Pornhub jednocześnie.</p>
         <div class="hero-examples">
           ${['czerwone włosy 1girl', 'zachód słońca landscape', 'kot anime', 'wysoka rozdzielczość mountains'].map((q) => `<button type="button" class="chip" data-hero-q="${esc(q)}"><span></span></button>`).join('')}
         </div>
