@@ -81,6 +81,7 @@ const state = {
   tokenBusy: false,
   density: localStorage.getItem('tg_density') || 'md',
   copyFmt: localStorage.getItem('tg_copyfmt') || 'url',
+  exp: (() => { try { return { crt: false, museum: false, horror: false, boss: false, fakebuild: false, idle: false, achievements: true, ...JSON.parse(localStorage.getItem('tg_exp') || '{}') }; } catch { return { achievements: true }; } })(),
   // Tryb demo: GitHub Pages (statyczny hosting bez serwera Rust) — całe API
   // jest wtedy obsługiwane lokalnie przez demoResponse() danymi picsum.photos.
   demo: location.hostname.endsWith('github.io') || new URLSearchParams(location.search).has('demo'),
@@ -264,6 +265,68 @@ function formatCopyLink(url, item) {
   }
 }
 
+// ===== Funkcje eksperymentalne ("chore") — przełączniki w Ustawieniach =====
+const EXP_DEFS = [
+  ['crt', 'Tryb CRT / VHS', 'Skanowanie i ciepły filtr jak na starym magnetowidzie.'],
+  ['museum', 'Tryb muzeum', 'Każdy post w złotej ramie z cieniem obrazu w galerii.'],
+  ['horror', 'Tryb horror', 'Subtelny mrok i jeden podejrzany kafelek po 100 wynikach.'],
+  ['boss', 'Boss-key (Ctrl+Shift+B)', 'Natychmiastowy ekran arkusza kalkulacyjnego jednym skrótem.'],
+  ['fakebuild', 'Kamuflaż cargo build', 'Tytuł okna udaje „cargo build --release” na czas streama.'],
+  ['idle', 'Idle-dim', 'Po 15 s bezczynności rozmywa treści 18+ do pierwszego ruchu myszą.'],
+  ['achievements', 'Odznaki (achievements)', 'Lokalne odznaki za wyszukiwania, pobrania i ulubione.'],
+];
+const ACHIEVEMENTS = [
+  ['first-search', 'Pierwsze wyszukiwanie', (x) => x.searches >= 1],
+  ['search-10', '10 wyszukiwań', (x) => x.searches >= 10],
+  ['search-100', '100 wyszukiwań', (x) => x.searches >= 100],
+  ['first-download', 'Pierwsze pobranie', (x) => x.downloads >= 1],
+  ['downloads-10', '10 pobrań', (x) => x.downloads >= 10],
+  ['first-fav', 'Pierwsze ulubione', (x) => x.favorites >= 1],
+  ['favs-10', '10 ulubionych', (x) => x.favorites >= 10],
+  ['night-owl', 'Nocny marek (szukanie 0–5)', (x) => !!x.night],
+];
+function loadStats() { try { return { searches: 0, downloads: 0, favorites: 0, night: false, ...JSON.parse(localStorage.getItem('tg_stats') || '{}') }; } catch { return { searches: 0, downloads: 0, favorites: 0, night: false }; } }
+function unlockedAchievements() { try { return JSON.parse(localStorage.getItem('tg_achv') || '[]'); } catch { return []; } }
+function bumpStat(kind, n = 1) {
+  const stats = loadStats();
+  stats[kind] = (stats[kind] || 0) + n;
+  if (kind === 'searches' && new Date().getHours() < 5) stats.night = true;
+  try { localStorage.setItem('tg_stats', JSON.stringify(stats)); } catch {}
+  const unlocked = new Set(unlockedAchievements());
+  for (const [id, label, cond] of ACHIEVEMENTS) {
+    if (!unlocked.has(id) && cond(stats)) {
+      unlocked.add(id);
+      try { localStorage.setItem('tg_achv', JSON.stringify([...unlocked])); } catch {}
+      if (state.exp.achievements) toast(`Odznaka odblokowana: ${label}`, 'success');
+    }
+  }
+}
+function applyExp() {
+  document.body.classList.toggle('exp-crt', !!state.exp.crt);
+  document.body.classList.toggle('exp-museum', !!state.exp.museum);
+  document.body.classList.toggle('exp-horror', !!state.exp.horror);
+  if (!state.exp.idle) document.body.classList.remove('exp-idle');
+  if (!state.exp.boss) { const b = $('#boss-overlay'); if (b) b.hidden = true; }
+  document.title = state.exp.fakebuild ? 'tag-gallery — cargo build --release' : 'Tag Gallery';
+}
+function setupExp() {
+  applyExp();
+  document.addEventListener('keydown', (e) => {
+    if (state.exp.boss && e.ctrlKey && e.shiftKey && e.code === 'KeyB') {
+      e.preventDefault();
+      const b = $('#boss-overlay');
+      if (b) b.hidden = !b.hidden;
+    }
+    if (e.key === 'Escape') { const b = $('#boss-overlay'); if (b && !b.hidden) b.hidden = true; }
+  });
+  let last = Date.now();
+  const wake = () => { last = Date.now(); document.body.classList.remove('exp-idle'); };
+  ['mousemove', 'keydown', 'touchstart', 'click'].forEach((ev) => document.addEventListener(ev, wake, { passive: true }));
+  setInterval(() => {
+    if (state.exp.idle && Date.now() - last > 15000) document.body.classList.add('exp-idle');
+  }, 1500);
+}
+
 function exportJson(filename, data) {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
@@ -320,6 +383,7 @@ document.addEventListener('DOMContentLoaded', init);
 
 async function init() {
   applyTheme(localStorage.getItem('tg_theme') || 'auto');
+  setupExp();
   if (state.demo) {
     document.title = 'Tag Gallery — DEMO (GitHub Pages)';
     const banner = document.createElement('div');
@@ -714,6 +778,7 @@ async function performSearch(append) {
     }
     if (state.incognito) items = items.filter(incognitoVisible);
     state.posts = append ? [...state.posts, ...items.filter((p) => !state.posts.some((x) => x.uid === p.uid))] : items;
+    bumpStat('searches');
     state.hasMore = !!data.has_more;
     state.lastQuery = data.query || null;
     state.lastErrors = data.errors || [];
@@ -850,6 +915,10 @@ function renderSearchResults() {
     state.page = 1; performSearch(false);
   }));
   wireTiles(box, 'search');
+  if (state.exp.horror && state.posts.length >= 100) {
+    const tiles = $$('.tile', box);
+    tiles[99]?.classList.add('horror-tile');
+  }
   wireErrors(box);
   $('#load-more')?.addEventListener('click', () => { state.page++; performSearch(true); });
   const lm = $('#load-more');
@@ -901,7 +970,7 @@ function tileHtml(p, idx, kind) {
     : isGif ? `<span class="tile-badge badge-video">${icon('i-film')}GIF</span>` : '';
   const dlState = jobStateFor(p.uid);
   return `<div class="tile${fav ? ' is-fav' : ''}${state.seenIds.has(p.uid) ? ' is-seen' : ''}${state.selected.has(p.uid) ? ' is-selected' : ''}" tabindex="0" role="button"
-      data-tile="${idx}" data-kind="${kind}" data-uid="${esc(p.uid)}"
+      data-tile="${idx}" data-kind="${kind}" data-uid="${esc(p.uid)}" data-rating="${esc(p.rating || '')}"
       aria-label="${esc(`${p.source_label || p.source} ${p.id}`)}">
     <div class="tile-shimmer"></div>
     <img class="tile-img" src="${esc(mediaUrl(p.preview_url || p.file_url || ''))}" alt="" loading="lazy">
@@ -1068,6 +1137,7 @@ async function downloadPost(post, btn) {
     const data = await apiJson('/api/download', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(post) });
     const job = data.job;
     if (job) state.seenJobs.set(job.id, job.status);
+    bumpStat('downloads');
     toast(job && job.status === 'done' ? 'Ten plik jest już w bibliotece.' : 'Dodano do pobierania — śledź postęp w Bibliotece.', job && job.status === 'done' ? 'success' : 'info');
     startJobsPolling(true);
   } catch (e) {
@@ -1083,6 +1153,7 @@ async function downloadBatch(items) {
   try {
     const data = await apiJson('/api/download/batch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: slice }) });
     (data.jobs || []).forEach((j) => state.seenJobs.set(j.id, j.status));
+    bumpStat('downloads', slice.length);
     toast(`Zlecono pobranie ${slice.length} plików.`, 'success');
     startJobsPolling(true);
   } catch (e) {
@@ -1188,6 +1259,7 @@ async function toggleFavorite(post, tileEl) {
       await apiJson(`/api/favorites/${encodeURIComponent(uid)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(post) });
       state.favorites.set(uid, post);
       state.favoritesList = [post, ...state.favoritesList.filter((p) => p.uid !== uid)];
+      bumpStat('favorites');
       toast('Dodano do ulubionych.', 'success');
     }
     updateBadges();
@@ -1290,7 +1362,7 @@ function libraryTileHtml(it, idx) {
   const isVideo = it.media_type === 'video' || it.media_type === 'gif';
   const dur = fmtDuration(it.duration_ms);
   const badge = isVideo ? `<span class="tile-badge badge-video">${icon('i-film')}${dur ? esc(dur) : ''}</span>` : '';
-  return `<div class="tile" tabindex="0" role="button" data-lib-tile="${idx}" data-filename="${esc(it.filename)}" data-uid="${esc(it.uid)}"
+  return `<div class="tile" tabindex="0" role="button" data-lib-tile="${idx}" data-filename="${esc(it.filename)}" data-uid="${esc(it.uid)}" data-rating="${esc(it.rating || '')}"
     aria-label="${esc(it.filename)}">
     <div class="tile-shimmer"></div>
     <span class="tile-select">${icon('i-check')}</span>${badge}
@@ -1620,6 +1692,7 @@ function renderLightboxInfo(p, isLib) {
     <div class="info-stats">${stats.map(([k, v]) => `<div class="info-stat"><div class="info-stat-label">${esc(k)}</div><div class="info-stat-value"></div></div>`).join('')}</div>
     ${tagsHtml || '<div class="info-section"><div class="info-empty">Brak tagów.</div></div>'}
     ${linksHtml}
+    ${isLib ? `<div class="info-section"><div class="info-links"><select id="lb-open-app" class="input input-sm" aria-label="Aplikacja do otwarcia pliku" style="max-width:150px"><option value="default">Domyślna</option><option value="mpv">mpv</option><option value="vlc">VLC</option><option value="gimp">GIMP</option><option value="krita">Krita</option><option value="eog">EOG</option></select><button type="button" class="info-link" id="lb-open-file">${icon('i-external')}<span>Otwórz w aplikacji</span></button></div></div>` : ''}
     ${!isLib ? `<div class="info-section"><div class="info-links"><button type="button" class="info-link" id="lb-copy-file">${icon('i-copy')}<span>Kopiuj adres pliku</span></button><select id="lb-copy-fmt" class="input input-sm" aria-label="Format kopiowanego linku" style="max-width:130px">${COPY_FMTS.map(([v, l]) => `<option value="${v}"${state.copyFmt === v ? ' selected' : ''}>${l}</option>`).join('')}</select>${p.sample_url ? `<button type="button" class="info-link" id="lb-sample-download">${icon('i-download')}<span>Pobierz podgląd (sample)</span></button>` : ''}</div></div>` : ''}
     ${isLib ? `<div class="info-section"><div class="info-links"><button type="button" class="info-link danger" id="lb-info-delete">${icon('i-trash')}<span>Usuń z biblioteki</span></button></div></div>` : ''}`;
   $('.info-title', info).textContent = title;
@@ -1638,6 +1711,13 @@ function renderLightboxInfo(p, isLib) {
     state.copyFmt = e.target.value;
     try { localStorage.setItem('tg_copyfmt', state.copyFmt); } catch {}
     toast(`Format kopiowania: ${state.copyFmt}.`, 'info');
+  });
+  $('#lb-open-file')?.addEventListener('click', async () => {
+    const app = $('#lb-open-app')?.value || 'default';
+    try {
+      await apiJson('/api/library/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ filename: p.filename, app }) });
+      toast(`Otwarto w: ${app}.`, 'success');
+    } catch (e) { toast(`Nie udało się otworzyć: ${e.message}`, 'error'); }
   });
   $('#lb-sample-download')?.addEventListener('click', () => downloadPost({ ...p, file_url: p.sample_url }));
 }
@@ -1912,6 +1992,16 @@ async function loadSettings() {
         </div></div></div>
     </div>
     <div>
+      <div class="settings-group-title">FUNKCJE EKSPERYMENTALNE (chore)</div>
+      <div class="card">
+        ${EXP_DEFS.map(([key, title, desc]) => `<div class="set-row">
+          <span class="set-row-main"><span class="set-row-title">${esc(title)}</span><span class="set-row-desc">${esc(desc)}</span></span>
+          <button type="button" class="switch" role="switch" aria-checked="${String(!!state.exp[key])}" data-exp="${esc(key)}" aria-label="${esc(title)}"></button>
+        </div>`).join('')}
+        <div class="set-row"><span class="set-row-main"><span class="set-row-title">Odznaki</span><span class="set-row-desc" id="achv-list">${esc(unlockedAchievements().map((id) => (ACHIEVEMENTS.find((a) => a[0] === id) || [])[1]).filter(Boolean).join(' · ') || 'Brak — wyszukuj, pobieraj, dodawaj ulubione.')}</span></span></div>
+      </div>
+    </div>
+    <div>
       <div class="settings-group-title">DOSTĘP</div>
       <div class="card" style="padding:14px 16px">
         <p class="hint">${settings.auth_required ? 'Serwer wymaga tokenu dostępu. Token jest wymagany tylko w tej przeglądarce.' : 'Serwer działa bez tokenu (tryb lokalny). Jeśli wystawisz go w sieci LAN, uruchom z <code>--token</code>.'}</p>
@@ -1972,6 +2062,15 @@ async function loadSettings() {
     else toast(state.proxyOn ? 'Proxy mediów z blokowaniem trackerów: włączone.' : 'Proxy mediów: wyłączone.', 'success');
     if (state.posts.length) renderSearchResults();
   });
+  $$('[data-exp]', box).forEach((sw) => sw.addEventListener('click', () => {
+    const key = sw.dataset.exp;
+    state.exp[key] = !state.exp[key];
+    try { localStorage.setItem('tg_exp', JSON.stringify(state.exp)); } catch {}
+    sw.setAttribute('aria-checked', String(state.exp[key]));
+    applyExp();
+    toast(`${(EXP_DEFS.find((d) => d[0] === key) || [])[1]}: ${state.exp[key] ? 'włączone' : 'wyłączone'}.`, state.exp[key] ? 'success' : 'info');
+    loadSettings();
+  }));
   $('#clear-seen')?.addEventListener('click', () => {
     state.seenIds.clear();
     localStorage.removeItem('tg_seen');

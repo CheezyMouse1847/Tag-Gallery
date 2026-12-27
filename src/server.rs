@@ -63,7 +63,7 @@ pub struct AppState {
 
 fn disabled_source_ids(config: &Config) -> Vec<String> {
     let mut ids: Vec<String> = Vec::new();
-    for id in ["rule34", "gelbooru", "e621", "danbooru", "safebooru", "konachan", "yandere"] {
+    for id in ["rule34", "gelbooru", "e621", "danbooru", "safebooru", "konachan", "yandere", "reddit", "pornhub"] {
         if !config.source_enabled(id) {
             ids.push(id.to_string());
         }
@@ -574,6 +574,51 @@ async fn library_delete(
             Err(ApiError::internal("Nie udało się usunąć pliku z biblioteki."))
         }
     }
+}
+
+#[derive(Debug, Deserialize)]
+struct LibraryOpenBody {
+    filename: String,
+    #[serde(default)]
+    app: String,
+}
+
+/// C19: open a library file in an external viewer (whitelisted binaries only).
+async fn library_open(
+    State(st): State<AppState>,
+    payload: Result<Json<LibraryOpenBody>, JsonRejection>,
+) -> Result<Json<Value>, ApiError> {
+    let body = json_body(payload)?;
+    let bin = match body.app.trim().to_ascii_lowercase().as_str() {
+        "" | "default" | "xdg-open" => "xdg-open",
+        "mpv" => "mpv",
+        "vlc" => "vlc",
+        "gimp" => "gimp",
+        "krita" => "krita",
+        "eog" => "eog",
+        other => {
+            return Err(ApiError::bad(format!(
+                "Nieznana aplikacja: '{other}' (dozwolone: default, mpv, vlc, gimp, krita, eog)."
+            )))
+        }
+    };
+    let known = st.store.library().iter().any(|i| i.filename == body.filename);
+    if !known {
+        return Err(ApiError::not_found("Plik nie istnieje w bibliotece."));
+    }
+    let dir = lock_read(&st.config).downloads_dir.clone();
+    let path = dir.join(&body.filename);
+    if !path.is_file() {
+        return Err(ApiError::not_found("Plik nie istnieje na dysku."));
+    }
+    std::process::Command::new(bin)
+        .arg(&path)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|e| ApiError::bad_gateway(format!("Nie udało się uruchomić '{bin}': {e}")))?;
+    Ok(Json(json!({ "ok": true, "app": bin, "filename": body.filename })))
 }
 
 async fn favorites_list(State(st): State<AppState>) -> Json<Value> {
@@ -1108,6 +1153,7 @@ pub fn app(state: AppState) -> Router {
         .route("/api/jobs", get(jobs_list))
         .route("/api/jobs/{id}/cancel", post(job_cancel))
         .route("/api/library", get(library_list))
+        .route("/api/library/open", post(library_open))
         .route("/api/library/{uid}", delete(library_delete))
         .route("/api/files/{filename}", get(files_get))
         .route("/api/favorites", get(favorites_list))

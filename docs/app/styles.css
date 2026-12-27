@@ -1992,6 +1992,18 @@ svg.icon {
 .tile.is-seen .tile-img { opacity: .38 !important; filter: grayscale(.65); }
 .grid.list-mode { grid-template-columns: 1fr !important; }
 .demo-banner { background: linear-gradient(90deg, #7c3aed, #2563eb); color: #fff; text-align: center; font-size: 13px; padding: 8px 14px; }
+body.exp-crt #app { filter: sepia(.35) contrast(1.06) saturate(1.25); }
+body.exp-crt::after { content: ""; position: fixed; inset: 0; z-index: 9998; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0,0,0,.16) 0 1px, transparent 1px 3px); }
+body.exp-museum .tile { border: 5px solid #c9a227; box-shadow: 0 12px 32px rgba(0,0,0,.45); }
+body.exp-horror .tile { animation: expFlicker 7s infinite; }
+@keyframes expFlicker { 0%, 96%, 100% { filter: none; } 97% { filter: brightness(.55); } 98% { filter: brightness(1.15); } }
+body.exp-horror .horror-tile::after { content: "…coś tu nie gra"; position: absolute; left: 8px; bottom: 8px; z-index: 5; background: rgba(0,0,0,.8); color: #f87171; font-size: 11px; padding: 3px 8px; border-radius: 6px; }
+body.exp-idle .tile[data-rating="explicit"] { filter: brightness(.1) blur(10px); }
+body.exp-idle .tile[data-rating="questionable"] { filter: brightness(.35) blur(5px); }
+.boss-overlay { position: fixed; inset: 0; z-index: 9999; background: #fff; color: #222; overflow: auto; padding: 18px; font-family: monospace; }
+.boss-overlay table { border-collapse: collapse; width: 100%; font-size: 12px; }
+.boss-overlay td, .boss-overlay th { border: 1px solid #ccc; padding: 4px 8px; text-align: left; }
+.boss-overlay th { background: #eef2f7; }
 .grid.masonry-mode { display: block; column-gap: 10px; }
 .grid.masonry-mode .tile { break-inside: avoid; margin-bottom: 10px; aspect-ratio: auto; }
 .grid.masonry-mode .tile-img { position: relative; inset: auto; height: auto; object-fit: cover; }

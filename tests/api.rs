@@ -558,6 +558,28 @@ async fn download_batch_validation_and_failed_jobs() {
 // ---------------------------------------------------------------------------
 
 #[tokio::test]
+async fn library_open_validates_app_and_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = test_state(dir.path());
+    // Unknown viewer binary -> 400 (never spawns anything).
+    let (status, _, body) = send_json(
+        &state,
+        json_req(Method::POST, "/api/library/open", &json!({"filename": "x.jpg", "app": "evil"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(body["error"].as_str().unwrap().contains("Nieznana aplikacja"));
+    // Unknown library file -> 404.
+    let (status, _, body) = send_json(
+        &state,
+        json_req(Method::POST, "/api/library/open", &json!({"filename": "nope.jpg", "app": "default"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(body["error"].is_string());
+}
+
+#[tokio::test]
 async fn library_listing_and_delete() {
     let dir = tempfile::tempdir().unwrap();
     let state = test_state(dir.path());
