@@ -34,6 +34,8 @@ From a single-binary Rust booru gallery to a multi-platform local playground (Li
 - [ ] **Ship pending iOS changes in a new IPA** — 4B direct-Ollama fallback, refreshed persona, CPU caps (code done, build pending)
 - [ ] **Source health & keys UX** — in-app status for every booru source (incl. Gelbooru/Yandere) and guided API-key setup
 - [ ] **Shareable scene codes** — export/import a scene + sequence as a short code/link
+- [ ] **Chat speed meter** — live tok/s + first-token time per model in chat settings (always see what the last reply cost)
+- [ ] **Library auto-tagging** — a local vision model suggests tags for your own files; one tap applies them (nothing leaves the machine)
 
 ## 🔭 Mid-term (1.5 → 2.0)
 
@@ -44,28 +46,16 @@ From a single-binary Rust booru gallery to a multi-platform local playground (Li
 - [ ] **EN UI localization toggle** (PL/EN) across web and iOS strings
 - [ ] **Plugin sources** — user-added booru-compatible endpoints via config
 - [ ] **Hardware profiles** — one-click Ollama tuning profiles (CPU-only / iGPU Vulkan / discrete GPU) from the app
-
-## 👥 With 1,000 users: community & scale
-
-1,000 users don't need a central cloud — they need frictionless self-hosting, effortless sharing and a community that makes the project bigger than one maintainer. Local-first stays the architecture; scale comes from everything around it:
-
-- **5-minute onboarding** — first-run wizard (source keys, model pull, LAN pairing) with per-hardware presets; one-command **Docker Compose** and **NAS images**; community Windows/macOS builds welcome
-- **Sharing without accounts** — signed **scene codes v2** (scene + sequence + haptics timeline) and an opt-in, **federated scene feed** hosted on plain GitHub repos/static pages: no central server, no tracking, moderation by repo maintainers
-- **Dictionary as a commons** — crowd-sourced PL→EN alias submissions (PR templates + CI validation per alias), per-fandom glossaries, “alias of the month” highlights
-- **Translations by the community** — UI i18n packs (10+ languages) versioned in-repo, translator credits in release notes
-- **The hardware lab** — opt-in, anonymous benchmark reports (model × GPU × tok/s) feeding a public “will it run on my laptop?” checker and the hardware-profiles directory
-- **Curated model packs** — one-click installs from settings: *Fast chat pack*, *Quality pack*, *Polish-first pack*, each safety-labeled and size-noted
-- **Trust at scale** — signed releases + checksums (already), beta channel, reproducible CI; **opt-in** telemetry only (off by default, payload fully visible in settings)
-- **Support that scales** — docs site (EN/PL + community translations), FAQ grown from real issues, **community chat** (Discord/Matrix), monthly “scene prompt” events using shared codes
-- **Governance** — CONTRIBUTING guide, code of conduct, good-first-issue ladder, release rota; **sponsorship/coffee fund pays for signing, notarization and distro packaging** (AUR/Flatpak) — money buys trust, never data
-- **Safety at any size** — the safety filter is a hard line at 1,000 users too; per-source etiquette (rate limits), abuse-report flow for shared codes, age gate by default on public-facing instances
-- **Recognition** — wall of setups (opt-in screenshots), release-note shout-outs, contributor credits — 1,000 self-hosters, 1,000 different feral setups
+- [ ] **Duplicate finder** — perceptual-hash scan of the library with a review-and-merge screen
+- [ ] **Tag watch alerts** — local notifications when tracked tags/sources get fresh posts
+- [ ] **Keyboard-first gallery** — vim-style navigation and quick actions for power users
 
 ## 🌙 Moonshots
 
 - [ ] Prompt → scene: describe a scene in words, get a tag query + a narrated Story sequence back
 - [ ] Multi-device haptics choreography (phone + DualSense patterns driven by the same timeline)
 - [ ] Curated public demo dataset (works with zero external sources)
+- [ ] **Ambient mode** — the library as a living TV wall/screensaver with slow drift and scene-of-the-hour picks
 
 ---
 
@@ -96,6 +86,8 @@ Od jednobinarnej galerii booru w Rust do lokalnego placu zabaw multi-platform (d
 - [ ] **Nowe IPA z zaległymi zmianami iOS** — fallback 4B direct, odświeżona persona, limity CPU (kod gotowy, build czeka)
 - [ ] **UX zdrowia źródeł i kluczy** — status każdego źródła (w tym Gelbooru/Yandere) i prowadzony setup kluczy API w aplikacji
 - [ ] **Kody scen do udostępniania** — eksport/import sceny i sekwencji jako krótki kod/link
+- [ ] **Licznik prędkości czatu** — tok/s i czas pierwszej odpowiedzi per model w ustawieniach czatu (zawsze widać koszt ostatniej odpowiedzi)
+- [ ] **Auto-tagowanie biblioteki** — lokalny model wizyjny proponuje tagi do własnych plików; jedno kliknięcie aplikuje (nic nie wychodzi z maszyny)
 
 ### 🔭 Średni termin (1.5 → 2.0)
 
@@ -106,25 +98,13 @@ Od jednobinarnej galerii booru w Rust do lokalnego placu zabaw multi-platform (d
 - [ ] **Przełącznik języka UI PL/EN** (web + iOS)
 - [ ] **Źródła-wtyczki** — własne endpointy zgodne z booru przez konfigurację
 - [ ] **Profile sprzętowe** — jedno kliknięcie stroi Ollamę (CPU-only / iGPU Vulkan / karta dedykowana)
+- [ ] **Wykrywacz duplikatów** — skan biblioteki hashem percepcyjnym z ekranem przeglądu i łączenia
+- [ ] **Alerty nowych postów** — lokalne powiadomienia, gdy śledzone tagi/źródła mają świeże posty
+- [ ] **Galeria klawiaturowa** — nawigacja w stylu vim i szybkie akcje dla zaawansowanych
 
 ### 🌙 Pomysły duże
 
 - [ ] Prompt → scena: opisujesz scenę słowami, dostajesz zapytanie tagów + narraną sekwencję Story
 - [ ] Choreografia haptyki multi-device (telefon + DualSense z jednej osi czasu)
 - [ ] Publiczne demo z kuratorowaną paczką danych (zero zewnętrznych źródeł)
-
-### 👥 Przy 1 000 użytkowników: społeczność i skala
-
-1 000 użytkowników nie potrzebuje centralnej chmury — potrzebuje bezbolesnego self-hostingu, łatwego dzielenia się i społeczności, która uniesie projekt ponad jednego opiekuna. Local-first zostaje architekturą; skala bierze się z otoczenia:
-
-- **Onboarding w 5 minut** — kreator pierwszego uruchomienia (klucze źródeł, pobranie modelu, parowanie LAN) z presetami pod sprzęt; **Docker Compose** i **obrazy NAS** jedną komendą; mile widziane buildy Windows/macOS od społeczności
-- **Dzielenie bez kont** — podpisane **kody scen v2** (scena + sekwencja + oś haptyki) i opt-in, **sfederowany feed scen** na zwykłych repozytoriach GitHub/stronach statycznych: bez centralnego serwera i śledzenia, moderacja po stronie opiekunów repo
-- **Słownik jako dobro wspólne** — aliasy PL→EN od społeczności (szablony PR + walidacja CI per alias), glosariusze per fandom, „alias miesiąca”
-- **Tłumaczenia społeczności** — paczki i18n UI (10+ języków) wersjonowane w repo, podziękowania dla tłumaczy w notatkach wydań
-- **Laboratorium sprzętowe** — opt-in, anonimowe raporty benchmarków (model × GPU × tok/s) zasilające publiczny sprawdzacz „czy to ruszy na moim laptopie?” i katalog profili sprzętowych
-- **Kuratorowane paczki modeli** — instalacja jednym kliknięciem z ustawień: *Fast chat pack*, *Quality pack*, *Polish-first pack*, z etykietami bezpieczeństwa i rozmiarem
-- **Zaufanie w skali** — podpisane wydania + sumy (już jest), kanał beta, odtwarzalne CI; **opt-in** telemetria (domyślnie wyłączona, payload w pełni widoczny w ustawieniach)
-- **Wsparcie, które się skaluje** — strona dokumentacji (EN/PL + tłumaczenia społeczności), FAQ rosnące z prawdziwych zgłoszeń, **czat społeczności** (Discord/Matrix), comiesięczne „tematy scen” na kodach współdzielenia
-- **Zarządzanie** — CONTRIBUTING, kodeks postępowania, drabinka „good first issue”, rotacja wydań; **fundusz sponsorski/kawa płaci za podpisywanie, notaryzację i pakiety distro** (AUR/Flatpak) — pieniądze kupują zaufanie, nigdy danych
-- **Bezpieczeństwo w każdej skali** — filtr bezpieczeństwa to twarda linia także przy 1 000 użytkowników; etykieta per źródło (limity), ścieżka zgłaszania nadużyć kodów scen, bramka wieku domyślnie na instancjach publicznych
-- **Rozpoznanie** — ściana setupów (zdjęcia opt-in), podziękowania w notatkach wydań, kredyty współtwórców — 1 000 self-hosterów, 1 000 różnych dzikich konfiguracji
+- [ ] **Tryb ambient** — biblioteka jako żywa ściana TV/wygaszacz z wolnym dryfem i „sceną godziny”
