@@ -1,0 +1,4 @@
+module TagGalleryiOS {
+header "TagGalleryiOS-Swift.h"
+export *
+}

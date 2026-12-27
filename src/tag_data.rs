@@ -156,3 +156,5 @@ pub static BLOCKED_SEGMENTS: &[&str] = &[
     "newborn",
     "child",
 ];
+
+include!("tag_data_generated.rs");

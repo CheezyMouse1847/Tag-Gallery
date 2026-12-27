@@ -275,6 +275,10 @@ const EXP_DEFS = [
   ['boss', 'Boss-key (Ctrl+Shift+B)', 'Natychmiastowy ekran arkusza kalkulacyjnego jednym skrótem.'],
   ['fakebuild', 'Kamuflaż cargo build', 'Tytuł okna udaje „cargo build --release” na czas streama.'],
   ['idle', 'Idle-dim', 'Po 15 s bezczynności rozmywa treści 18+ do pierwszego ruchu myszą.'],
+  ['pseudo3d', 'Pseudo-3D w podglądzie (AI1)', 'Ruch myszą przesuwa warstwy obrazu w lightboxie.'],
+  ['sonify', 'Sonifikacja sesji (MUZ1)', 'Każdy otwarty post gra krótki ton: tagi = wysokość, ocena = głośność.'],
+  ['boss2', 'Ktoś idzie! (ABS6)', 'Ctrl+Shift+K: miniatury zamieniają się w wykresy słupkowe, tytuł jak arkusz budżetu.'],
+  ['gestures', 'Gesty na podglądzie (STER3)', 'Na obrazku lightboxa: kółko = ulubione, Z = ukryj, strzałka w prawo = następny.'],
   ['achievements', 'Odznaki (achievements)', 'Lokalne odznaki za wyszukiwania, pobrania i ulubione.'],
 ];
 const ACHIEVEMENTS = [
@@ -304,12 +308,13 @@ function bumpStat(kind, n = 1) {
   }
 }
 function applyExp() {
+  document.body.classList.toggle('exp-boss2', !!state.exp.boss2);
   document.body.classList.toggle('exp-crt', !!state.exp.crt);
   document.body.classList.toggle('exp-museum', !!state.exp.museum);
   document.body.classList.toggle('exp-horror', !!state.exp.horror);
   if (!state.exp.idle) document.body.classList.remove('exp-idle');
   if (!state.exp.boss) { const b = $('#boss-overlay'); if (b) b.hidden = true; }
-  document.title = state.exp.fakebuild ? 'tag-gallery — cargo build --release' : 'Tag Gallery';
+  document.title = state.exp.boss2 ? 'Budżet_2026_final_v3.xlsx' : state.exp.fakebuild ? 'tag-gallery — cargo build --release' : 'Tag Gallery';
 }
 const BINGO_POOL = ['1girl', 'red_hair', 'blue_eyes', 'landscape', 'sunset', 'cat', 'dog', 'maid', 'school_uniform', 'swimsuit', 'hat', 'glasses', 'long_hair', 'twintails', 'ponytail', 'blonde', 'black_hair', 'sitting', 'standing', 'smile', 'blush', 'holding', 'weapon', 'wings', 'horns', 'animal_ears', 'maid', 'bunny', 'night', 'rain', 'snow', 'ocean', 'forest', 'mountain', 'city'];
 function openBingo() {
@@ -355,6 +360,13 @@ function setupExp() {
       if (b) b.hidden = !b.hidden;
     }
     if (e.key === 'Escape') { const b = $('#boss-overlay'); if (b && !b.hidden) b.hidden = true; }
+    if (e.ctrlKey && e.shiftKey && e.code === 'KeyK') {
+      e.preventDefault();
+      state.exp.boss2 = !state.exp.boss2;
+      try { localStorage.setItem('tg_exp', JSON.stringify(state.exp)); } catch {}
+      applyExp();
+      toast(state.exp.boss2 ? 'Tryb „ktoś idzie” włączony.' : 'Tryb „ktoś idzie” wyłączony.', 'info');
+    }
     if (e.key === 'Escape') { const bl = $('#bingo-layer'); if (bl) bl.hidden = true; }
   });
   let last = Date.now();
@@ -363,6 +375,50 @@ function setupExp() {
   setInterval(() => {
     if (state.exp.idle && Date.now() - last > 15000) document.body.classList.add('exp-idle');
   }, 1500);
+  // AUTO6 (PC): co godzinę ustaw losowy plik z biblioteki jako tapetę pulpitu.
+  setInterval(async () => {
+    if (!state.wallpaperOn) return;
+    try {
+      const lib = await apiJson('/api/library');
+      const items = (lib.items || []).filter((i) => i.bytes > 0);
+      if (!items.length) return;
+      const pick = items[Math.floor(Math.random() * items.length)];
+      await apiJson('/api/settings/wallpaper', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ filename: pick.filename }) });
+    } catch {}
+  }, 3600000);
+}
+
+let sonifyCtx = null;
+function sonifyPost(post) {
+  if (!state.exp.sonify || !post) return;
+  try {
+    sonifyCtx = sonifyCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const t = sonifyCtx.currentTime;
+    const base = 160 + (post.tags?.length || 0) * 45;
+    const freq = Math.min(880, base * (post.rating === 'explicit' ? 1.5 : post.rating === 'questionable' ? 1.25 : 1));
+    const gain = sonifyCtx.createGain();
+    gain.gain.setValueAtTime(post.rating === 'explicit' ? 0.12 : 0.07, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+    const osc = sonifyCtx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    osc.connect(gain).connect(sonifyCtx.destination);
+    osc.start(t);
+    osc.stop(t + 0.5);
+  } catch {}
+}
+
+function classifyGesture(points) {
+  if (points.length < 8) return null;
+  const xs = points.map((p) => p.x), ys = points.map((p) => p.y);
+  const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
+  const a = points[0], b = points[points.length - 1];
+  const endDist = Math.hypot(b.x - a.x, b.y - a.y);
+  const diag = Math.hypot(w, h) || 1;
+  if (w > 80 && h > 60 && endDist < diag * 0.35) return 'circle';
+  if (b.x - a.x > 150 && Math.abs(b.y - a.y) < 45) return 'right';
+  if (w > 140 && h > 50 && b.y - a.y > 40 && b.x > a.x - 20) return 'z';
+  return null;
 }
 
 function exportJson(filename, data) {
@@ -1656,6 +1712,7 @@ function closeLightbox() {
 
 async function renderLightboxItem() {
   const p = currentLbItem();
+  sonifyPost(p);
   const lb = $('#lightbox');
   const media = $('#lb-media');
   const info = $('#lb-info');
@@ -1809,6 +1866,43 @@ function renderLightboxInfo(p, isLib) {
     } catch (e) { toast(`Nie udało się otworzyć: ${e.message}`, 'error'); }
   });
   $('#lb-sample-download')?.addEventListener('click', () => downloadPost({ ...p, file_url: p.sample_url }));
+  {
+    const mediaEl = $('#lb-media');
+    const inner = mediaEl?.querySelector('img, video');
+    if (mediaEl && inner) {
+      if (state.exp.pseudo3d) {
+        mediaEl.onmousemove = (e) => {
+          const r = mediaEl.getBoundingClientRect();
+          const dx = (e.clientX - r.left) / Math.max(1, r.width) - 0.5;
+          const dy = (e.clientY - r.top) / Math.max(1, r.height) - 0.5;
+          inner.style.transform = `scale(1.18) translate(${-dx * 26}px, ${-dy * 26}px)`;
+        };
+        mediaEl.onmouseleave = () => { inner.style.transform = ''; };
+      } else { mediaEl.onmousemove = null; mediaEl.onmouseleave = null; }
+      if (state.exp.gestures) {
+        let pts = null;
+        mediaEl.onmousedown = (e) => { pts = [{ x: e.clientX, y: e.clientY }]; };
+        mediaEl.onmousemove = (e) => { if (pts) pts.push({ x: e.clientX, y: e.clientY }); };
+        mediaEl.onmouseup = (e) => {
+          if (!pts) return;
+          pts.push({ x: e.clientX, y: e.clientY });
+          const g = classifyGesture(pts);
+          pts = null;
+          if (g === 'circle') toggleFavorite(p);
+          else if (g === 'right') stepLightbox(1);
+          else if (g === 'z') {
+            const i = state.posts.indexOf(p);
+            if (i >= 0) state.posts.splice(i, 1);
+            markSeen(p.uid);
+            toast('Ukryto z bieżących wyników.', 'info');
+            closeLightbox();
+            renderSearchResults();
+          }
+          if (g) e.preventDefault();
+        };
+      } else { mediaEl.onmousedown = null; mediaEl.onmouseup = null; }
+    }
+  }
 }
 
 /* =============================== filters ============================= */
@@ -2071,6 +2165,14 @@ async function loadSettings() {
         <div class="kv-row"><span class="kv-label">${icon('i-folder')} Katalog pobierania</span><span class="kv-value"><span class="mono" id="set-downloads-dir"></span><button type="button" class="icon-btn copy-btn" id="copy-downloads" aria-label="Kopiuj ścieżkę">${icon('i-copy')}</button></span></div>
         <div class="kv-row"><span class="kv-label">${icon('i-image')} Maks. rozmiar pliku</span><span class="kv-value">${settings.max_file_mb != null ? settings.max_file_mb + ' MB' : '—'}</span></div>
         <div class="kv-row"><span class="kv-label">${icon('i-grid')} Domyślny limit wyników / źródło</span><span class="kv-value">${esc(settings.default_limit ?? state.limit)}</span></div>
+        <div class="set-row">
+          <span class="set-row-main"><span class="set-row-title">Watcher inboxu (PC)</span><span class="set-row-desc">Pliki wrzucane do <code>~/Pobrane/inbox</code> są automatycznie importowane do biblioteki (co minutę).</span></span>
+          <button type="button" class="switch" role="switch" aria-checked="${String(!!settings.inbox_watch)}" id="feat-inbox" aria-label="Watcher inboxu"></button>
+        </div>
+        <div class="set-row">
+          <span class="set-row-main"><span class="set-row-title">Auto-tapeta pulpitu (PC)</span><span class="set-row-desc">Co godzinę ustawia losowy plik z biblioteki jako tapetę (gsettings, GNOME/Budgie).</span></span>
+          <button type="button" class="switch" role="switch" aria-checked="${String(!!settings.wallpaper)}" id="feat-wallpaper" aria-label="Auto-tapeta pulpitu"></button>
+        </div>
       </div>
     </div>
     <div>
@@ -2162,6 +2264,22 @@ async function loadSettings() {
     toast(`${(EXP_DEFS.find((d) => d[0] === key) || [])[1]}: ${state.exp[key] ? 'włączone' : 'wyłączone'}.`, state.exp[key] ? 'success' : 'info');
     loadSettings();
   }));
+  const wireFeature = (id, key, label) => {
+    const el = $(id);
+    if (!el) return;
+    el.addEventListener('click', async () => {
+      const next = el.getAttribute('aria-checked') !== 'true';
+      try {
+        const data = await apiJson('/api/settings/features', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [key]: next }) });
+        el.setAttribute('aria-checked', String(!!data[key]));
+        if (key === 'wallpaper') state.wallpaperOn = !!data.wallpaper;
+        toast(`${label}: ${data[key] ? 'włączone' : 'wyłączone'}.`, 'success');
+      } catch (e) { toast(`Nie udało się zapisać: ${e.message}`, 'error'); }
+    });
+  };
+  wireFeature('#feat-inbox', 'inbox_watch', 'Watcher inboxu');
+  wireFeature('#feat-wallpaper', 'wallpaper', 'Auto-tapeta');
+  state.wallpaperOn = !!settings.wallpaper;
   $('#clear-seen')?.addEventListener('click', () => {
     state.seenIds.clear();
     localStorage.removeItem('tg_seen');

@@ -1,0 +1,658 @@
+[
+  {
+    "isFramework" : true,
+    "moduleName" : "Accessibility",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/Accessibility.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : true,
+    "moduleName" : "Combine",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/Combine.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : false,
+    "moduleName" : "CoreAudio",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/CoreAudio.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : true,
+    "moduleName" : "CoreData",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/CoreData.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : false,
+    "moduleName" : "CoreFoundation",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/CoreFoundation.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : true,
+    "moduleName" : "CoreGraphics",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/CoreGraphics.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : false,
+    "moduleName" : "CoreImage",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/CoreImage.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : false,
+    "moduleName" : "CoreLocation",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/CoreLocation.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : true,
+    "moduleName" : "CoreMedia",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/CoreMedia.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : true,
+    "moduleName" : "CoreMotion",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/CoreMotion.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : true,
+    "moduleName" : "CoreText",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/CoreText.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : true,
+    "moduleName" : "CoreTransferable",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/CoreTransferable.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : true,
+    "moduleName" : "CoreVideo",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/CoreVideo.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : false,
+    "moduleName" : "Darwin",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/Darwin.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : true,
+    "moduleName" : "DataDetection",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/DataDetection.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : true,
+    "moduleName" : "DeveloperToolsSupport",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/DeveloperToolsSupport.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : false,
+    "moduleName" : "Dispatch",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/Dispatch.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : true,
+    "moduleName" : "FileProvider",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/FileProvider.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : true,
+    "moduleName" : "Foundation",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/Foundation.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : true,
+    "moduleName" : "ImageIO",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/ImageIO.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : false,
+    "moduleName" : "Metal",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/Metal.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : false,
+    "moduleName" : "OSLog",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/OSLog.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : false,
+    "moduleName" : "ObjectiveC",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/ObjectiveC.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : false,
+    "moduleName" : "Observation",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/Observation.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : false,
+    "moduleName" : "QuartzCore",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/QuartzCore.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : false,
+    "moduleName" : "Spatial",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/Spatial.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : false,
+    "moduleName" : "Swift",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/Swift.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : false,
+    "moduleName" : "SwiftOnoneSupport",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/SwiftOnoneSupport.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : true,
+    "moduleName" : "SwiftUI",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/SwiftUI.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : true,
+    "moduleName" : "SwiftUICore",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/SwiftUICore.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : true,
+    "moduleName" : "Symbols",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/Symbols.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : false,
+    "moduleName" : "System",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/System.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : true,
+    "moduleName" : "UIKit",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/UIKit.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : false,
+    "moduleName" : "UniformTypeIdentifiers",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/UniformTypeIdentifiers.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : false,
+    "moduleName" : "XPC",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/XPC.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : false,
+    "moduleName" : "_Builtin_float",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/_Builtin_float.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : false,
+    "moduleName" : "_Concurrency",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/_Concurrency.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : false,
+    "moduleName" : "_DarwinFoundation1",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/_DarwinFoundation1.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : false,
+    "moduleName" : "_DarwinFoundation2",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/_DarwinFoundation2.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : false,
+    "moduleName" : "_DarwinFoundation3",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/_DarwinFoundation3.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : false,
+    "moduleName" : "_StringProcessing",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/_StringProcessing.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : false,
+    "moduleName" : "os",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/os.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "isFramework" : false,
+    "moduleName" : "simd",
+    "modulePath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/swift\/iphoneos\/prebuilt-modules\/27.3\/simd.swiftmodule\/arm64e-apple-ios.swiftmodule"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/System\/Library\/Frameworks\/Accessibility.framework\/Modules\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/Accessibility-6XF8YVGKXJ7DU07OJ4SVWF7YL.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "Accessibility"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/System\/Library\/Frameworks\/CFNetwork.framework\/Modules\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/CFNetwork-CIDLQB51G5BQ4A40P5EEOC8HK.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "CFNetwork"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/System\/Library\/Frameworks\/CoreAudio.framework\/Modules\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/CoreAudio-CUIRVYOPZTT3S0NZYJVKEH76H.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "CoreAudio"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/System\/Library\/Frameworks\/CoreAudioTypes.framework\/Modules\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/CoreAudioTypes-37F5HR1KNH3M3D0P072X2HWM6.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "CoreAudioTypes"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/System\/Library\/Frameworks\/CoreData.framework\/Modules\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/CoreData-F4BC7QGIHTAKTSZE80KA3EF7N.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "CoreData"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/System\/Library\/Frameworks\/CoreFoundation.framework\/Modules\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/CoreFoundation-752WK1QUCVZ95YNYIMEMBEDD3.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "CoreFoundation"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/System\/Library\/Frameworks\/CoreGraphics.framework\/Modules\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/CoreGraphics-28LHDNWYDSFK1LFJB15V3CKMP.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "CoreGraphics"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/System\/Library\/Frameworks\/CoreImage.framework\/Modules\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/CoreImage-ACHTAT8N92N6D0AUD9RG611IX.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "CoreImage"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/System\/Library\/Frameworks\/CoreLocation.framework\/Modules\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/CoreLocation-AERBDFOKP0TPEVVT92YNYYT8Q.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "CoreLocation"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/System\/Library\/Frameworks\/CoreMedia.framework\/Modules\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/CoreMedia-7EA53VOBDGRE3RQX5QY7DI6X.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "CoreMedia"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/System\/Library\/Frameworks\/CoreMotion.framework\/Modules\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/CoreMotion-E5YPC4WYMG2G0SRVQUZ5HWOB0.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "CoreMotion"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/System\/Library\/Frameworks\/CoreText.framework\/Modules\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/CoreText-CMSF41FPEQKQLZ0WTMMZ6NKDG.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "CoreText"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/System\/Library\/Frameworks\/CoreTransferable.framework\/Modules\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/CoreTransferable-7WWQ1NYAQ99T0F65NO5GVFCXH.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "CoreTransferable"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/System\/Library\/Frameworks\/CoreVideo.framework\/Modules\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/CoreVideo-92ZJP0JDO6KDEV4RWGLOKB1LK.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "CoreVideo"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/usr\/include\/Darwin.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/Darwin-5ZW4G7JKECYXSJBH8HO6R9A0E.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "Darwin"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/System\/Library\/Frameworks\/DataDetection.framework\/Modules\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/DataDetection-2RSFYJSPGV51N4UCP0NCXAC11.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "DataDetection"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/System\/Library\/Frameworks\/DeveloperToolsSupport.framework\/Modules\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/DeveloperToolsSupport-30XXCOS257UQUA8RC30RH4R3.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "DeveloperToolsSupport"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/usr\/include\/dispatch.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/Dispatch-71KBAO9KV0PHQQZTLYN7N7W30.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "Dispatch"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/System\/Library\/Frameworks\/FileProvider.framework\/Modules\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/FileProvider-D24IGOPMACJET0KX9X4P0UZ6Q.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "FileProvider"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/System\/Library\/Frameworks\/Foundation.framework\/Modules\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/Foundation-XORQT8JGC6I9SNF5RFFKMCOV.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "Foundation"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/System\/Library\/Frameworks\/IOSurface.framework\/Modules\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/IOSurface-E9SNP8S9EJA9FLD4XITM2LH5M.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "IOSurface"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/System\/Library\/Frameworks\/ImageIO.framework\/Modules\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/ImageIO-1ACWPBO1L8BCFZD5PWN0BFYMO.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "ImageIO"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/usr\/include\/DarwinBasic.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/MachO-7UO5F2G6TJ4SX3PYHFWWXSAKE.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "MachO"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/System\/Library\/Frameworks\/Metal.framework\/Modules\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/Metal-AKK2W54G3PG3WWW2RXQUDNUUH.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "Metal"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/System\/Library\/Frameworks\/OSLog.framework\/Modules\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/OSLog-6U8Q6034HC5T1QXJRGENOLJN3.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "OSLog"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/usr\/include\/ObjectiveC.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/ObjectiveC-1U8X1EYBYSXTFFKLO2NNX5D55.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "ObjectiveC"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/System\/Library\/Frameworks\/OpenGLES.framework\/Modules\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/OpenGLES-8AO6QSYPJ4D17944TBH1D1RKU.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "OpenGLES"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/System\/Library\/Frameworks\/QuartzCore.framework\/Modules\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/QuartzCore-6MBWDGTOD731L0LF1X9I6JZ70.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "QuartzCore"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/System\/Library\/Frameworks\/Security.framework\/Modules\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/Security-43KE9IVBN5ZK5LSXE4X4QQ487.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "Security"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/usr\/include\/Spatial\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/Spatial-787OWZ51GZXWDWT1745OIFWKM.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "Spatial"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/usr\/lib\/swift\/shims\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/SwiftShims-36BPPQJ91C44ZJOD0FWARP18X.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "SwiftShims"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/System\/Library\/Frameworks\/SwiftUI.framework\/Modules\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/SwiftUI-F3GA4DNU1KM9S2APEYY51TMI5.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "SwiftUI"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/System\/Library\/Frameworks\/SwiftUICore.framework\/Modules\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/SwiftUICore-470L12YT0CO9LNB74165BRCP6.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "SwiftUICore"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/System\/Library\/Frameworks\/Symbols.framework\/Modules\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/Symbols-9VL9IV57S8OXQ92R2FLS68PF8.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "Symbols"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/System\/Library\/Frameworks\/UIKit.framework\/Modules\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/UIKit-28FSE8KPVKS0SE07B9N0AW50O.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "UIKit"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/System\/Library\/SubFrameworks\/UIUtilities.framework\/Modules\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/UIUtilities-34BR32HFC6SNYGIVJ22G4MFI4.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "UIUtilities"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/System\/Library\/Frameworks\/UniformTypeIdentifiers.framework\/Modules\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/UniformTypeIdentifiers-ES2DWGUXXP4T7YKJ5PG8IXI7Z.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "UniformTypeIdentifiers"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/System\/Library\/Frameworks\/UserNotifications.framework\/Modules\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/UserNotifications-BTEOXDOS5MC7KL21EVXEG6Q7Z.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "UserNotifications"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/usr\/include\/xpc.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/XPC-DFKJI4N1EC29H39HK251J63Q9.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "XPC"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/usr\/include\/DarwinFoundation1.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/_AvailabilityInternal-ACV9KA7OX7OJM56BRVQ03TBDA.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "_AvailabilityInternal"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/clang\/21\/include\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/_Builtin_float-BCATCHVSQHSRR30A346UFRSQW.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "_Builtin_float"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/clang\/21\/include\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/_Builtin_intrinsics-40D9318FDRASD1FHUPP8ETMKC.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "_Builtin_intrinsics"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/clang\/21\/include\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/_Builtin_inttypes-35Q33BZ4BQ6SV02DJSEMUIYEF.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "_Builtin_inttypes"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/clang\/21\/include\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/_Builtin_limits-7CGQC9Y4GL2TPJ8PYTWN44D82.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "_Builtin_limits"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/clang\/21\/include\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/_Builtin_stdarg-3Q1VOUMUWWZIBCR2ATQPK33V7.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "_Builtin_stdarg"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/clang\/21\/include\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/_Builtin_stdatomic-CDNA1FNZTYB1B3B7MYOB414UN.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "_Builtin_stdatomic"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/clang\/21\/include\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/_Builtin_stdbool-4DWXNA9BAFV387TLQ3H91TNLY.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "_Builtin_stdbool"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/clang\/21\/include\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/_Builtin_stddef-A9BED76T7MPLN183MGIBA2D72.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "_Builtin_stddef"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/clang\/21\/include\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/_Builtin_stdint-AFIJIPLZAF4M80JWVJ16DD3UU.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "_Builtin_stdint"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/clang\/21\/include\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/_Builtin_tgmath-5BXJTI2KFWPDZ2LPONNK9JPJP.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "_Builtin_tgmath"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/usr\/include\/DarwinFoundation1.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/_DarwinFoundation1-ETZY0VSVYANF7MK4OHLTZZM5X.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "_DarwinFoundation1"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/usr\/include\/DarwinFoundation2.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/_DarwinFoundation2-D7QFI5Z5XJ9FVF0GAKRLFU0Z1.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "_DarwinFoundation2"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/usr\/include\/DarwinFoundation3.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/_DarwinFoundation3-89246BW9STJLNKEEC4QLJQJ6N.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "_DarwinFoundation3"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/System\/Library\/Frameworks\/_LocationEssentials.framework\/Modules\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/_LocationEssentials-LCXIXMNISABYLP2QUGHXRCHH.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "_LocationEssentials"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/usr\/lib\/swift\/shims\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/_SwiftConcurrencyShims-10VRBKPAOZX6YF2KCEFYJGFVA.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "_SwiftConcurrencyShims"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/usr\/include\/os.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/os-9YZ3UVYNKPU80A8UO4T8SFXEG.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "os"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/usr\/include\/os.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/os_object-65X9VN6APQ3976ZSS4C2X1PR6.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "os_object"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/usr\/include\/os.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/os_workgroup-2DAQ6FMW9OA6A8126GLVNKXK2.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "os_workgroup"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/clang\/21\/include\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/ptrauth-81Y0UVE7OJY9WSE6E9SCLELHD.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "ptrauth"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Toolchains\/XcodeDefault.xctoolchain\/usr\/lib\/clang\/21\/include\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/ptrcheck-9KBEB09KR6CY4Z5EDC0OZBIPL.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "ptrcheck"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/usr\/include\/simd\/module.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/simd-C35NZXAT5UB2V8ZQBWV1BAVEY.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "simd"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/usr\/include\/c_standard_library.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/string_h-2LZSGNET9R5P9S5WU1MUNYWHA.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "string_h"
+  },
+  {
+    "clangModuleMapPath" : "\/home\/krzysiekoxd\/.swiftpm\/swift-sdks\/darwin.artifactbundle\/Developer\/Platforms\/iPhoneOS.platform\/Developer\/SDKs\/iPhoneOS.sdk\/usr\/include\/DarwinFoundation2.modulemap",
+    "clangModulePath" : "\/home\/krzysiekoxd\/Dokumenty\/Projekt domyślny\/ios\/TagGalleryiOS\/.build\/out\/SDKExplicitPrecompiledModules\/sys_types-255FFVVDDW0SUTOFZS73DWAB.pcm",
+    "isBridgingHeaderDependency" : false,
+    "isFramework" : false,
+    "moduleName" : "sys_types"
+  }
+]

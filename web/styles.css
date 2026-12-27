@@ -1994,6 +1994,9 @@ svg.icon {
 .bingo-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 12px 0; }
 .bingo-cell { padding: 10px 4px; font-size: 12px; border-radius: 8px; border: 1px solid var(--border, #444); background: transparent; color: inherit; cursor: pointer; }
 .bingo-cell.marked { background: linear-gradient(135deg, var(--accent, #7c3aed), #ff8a3d); color: #fff; border-color: transparent; }
+body.exp-boss2 .tile-img { opacity: 0; }
+body.exp-boss2 .tile { background: repeating-linear-gradient(90deg, #334155 0 7px, rgba(51,65,85,.25) 7px 14px); }
+body.exp-boss2 .tile::after { content: "budżet Q3"; position: absolute; inset: auto 6px 6px 6px; font-size: 10px; color: #cbd5e1; z-index: 4; }
 .demo-banner { background: linear-gradient(90deg, #7c3aed, #2563eb); color: #fff; text-align: center; font-size: 13px; padding: 8px 14px; }
 body.exp-crt #app { filter: sepia(.35) contrast(1.06) saturate(1.25); }
 body.exp-crt::after { content: ""; position: fixed; inset: 0; z-index: 9998; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0,0,0,.16) 0 1px, transparent 1px 3px); }

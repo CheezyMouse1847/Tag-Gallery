@@ -6,7 +6,7 @@
 use crate::config::Config;
 use crate::downloads::DownloadManager;
 use crate::model::{
-    CredentialsUpdate, DownloadedItem, ErrorResponse, HealthResponse, Job, JobListResponse, JobStatus, MediaFilter, Post, Rating, SearchRequest, SettingsResponse, SortBy, SourceInfo, TagSuggestion,
+    CredentialsUpdate, DownloadedItem, ErrorResponse, HealthResponse, Job, JobListResponse, JobStatus, MediaFilter, Post, Rating, SearchRequest, SettingsResponse, SortBy, SourceInfo, Tag, TagSuggestion,
 };
 use crate::providers::{build_providers, Provider};
 use crate::search::{SearchEngine, MAX_LIMIT};
@@ -721,7 +721,7 @@ async fn favorite_delete(
 
 async fn settings_get(State(st): State<AppState>) -> Json<SettingsResponse> {
     let sources = st.source_infos();
-    let (auth_required, age_gate, downloads_dir, max_file_mb, default_limit) = {
+    let (auth_required, age_gate, downloads_dir, max_file_mb, default_limit, inbox_watch, wallpaper) = {
         let cfg = lock_read(&st.config);
         (
             cfg.auth_required(),
@@ -729,6 +729,8 @@ async fn settings_get(State(st): State<AppState>) -> Json<SettingsResponse> {
             cfg.downloads_dir.to_string_lossy().to_string(),
             cfg.file.downloads.max_file_mb,
             cfg.file.search.default_limit,
+            cfg.file.downloads.inbox_watch,
+            cfg.file.downloads.wallpaper,
         )
     };
     Json(SettingsResponse {
@@ -739,7 +741,153 @@ async fn settings_get(State(st): State<AppState>) -> Json<SettingsResponse> {
         max_file_mb,
         default_limit,
         sources,
+        inbox_watch,
+        wallpaper,
     })
+}
+
+#[derive(Debug, Deserialize)]
+struct FeaturesBody {
+    inbox_watch: Option<bool>,
+    wallpaper: Option<bool>,
+}
+
+async fn features_post(
+    State(st): State<AppState>,
+    payload: Result<Json<FeaturesBody>, JsonRejection>,
+) -> Result<Json<Value>, ApiError> {
+    let body = json_body(payload)?;
+    let (inbox_watch, wallpaper) = {
+        let mut cfg = lock_write(&st.config);
+        cfg.update_feature_toggles(body.inbox_watch, body.wallpaper)
+            .map_err(|e| {
+                tracing::error!("zapis przełączników funkcji: {e:#}");
+                ApiError::internal("Nie udało się zapisać ustawień funkcji.")
+            })?;
+        (cfg.file.downloads.inbox_watch, cfg.file.downloads.wallpaper)
+    };
+    Ok(Json(json!({ "inbox_watch": inbox_watch, "wallpaper": wallpaper })))
+}
+
+#[derive(Debug, Deserialize)]
+struct WallpaperBody {
+    filename: String,
+}
+
+/// AUTO6 (PC): set a library file as the desktop wallpaper via gsettings.
+async fn wallpaper_post(
+    State(st): State<AppState>,
+    payload: Result<Json<WallpaperBody>, JsonRejection>,
+) -> Result<Json<Value>, ApiError> {
+    let body = json_body(payload)?;
+    let known = st.store.library().iter().any(|i| i.filename == body.filename);
+    if !known {
+        return Err(ApiError::not_found("Plik nie istnieje w bibliotece."));
+    }
+    let dir = lock_read(&st.config).downloads_dir.clone();
+    let path = dir.join(&body.filename);
+    if !path.is_file() {
+        return Err(ApiError::not_found("Plik nie istnieje na dysku."));
+    }
+    let uri = format!("file://{}", path.display());
+    for key in ["picture-uri", "picture-uri-dark"] {
+        let status = std::process::Command::new("gsettings")
+            .args(["set", "org.gnome.desktop.background", key, &uri])
+            .status()
+            .map_err(|e| ApiError::bad_gateway(format!("Brak gsettings: {e}")))?;
+        if !status.success() {
+            return Err(ApiError::bad_gateway("gsettings odmówił zmiany tapety."));
+        }
+    }
+    Ok(Json(json!({ "ok": true, "filename": body.filename })))
+}
+
+/// AUTO2 (PC): scan `<downloads-parent>/inbox` once and import new media
+/// files into the library. Returns the number imported.
+pub async fn scan_inbox_once(st: &AppState) -> usize {
+    let (enabled, downloads_dir) = {
+        let cfg = lock_read(&st.config);
+        (cfg.file.downloads.inbox_watch, cfg.downloads_dir.clone())
+    };
+    if !enabled {
+        return 0;
+    }
+    let Some(parent) = downloads_dir.parent() else { return 0 };
+    let inbox = parent.join("inbox");
+    if std::fs::create_dir_all(&inbox).is_err() {
+        return 0;
+    }
+    let mut imported = 0usize;
+    let Ok(entries) = std::fs::read_dir(&inbox) else { return 0 };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let Some(ext) = path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()) else { continue };
+        let media = crate::model::ext_from_url(&format!("x.{ext}"));
+        let mtype = crate::providers::util::media_type_for(&media, &format!("x.{ext}"));
+        if matches!(ext.as_str(), "part" | "tmp" | "json" | "txt") {
+            continue;
+        }
+        let Ok(meta) = std::fs::metadata(&path) else { continue };
+        let stem = path.file_stem().and_then(|e| e.to_str()).unwrap_or("import").to_string();
+        let filename = { let safe: String = stem.chars().map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect(); format!("import_{safe}.{ext}") };
+        let mut filename = filename;
+        let mut dest = downloads_dir.join(&filename);
+        let mut suffix = 1u32;
+        while dest.exists() {
+            suffix += 1;
+            let stem2 = filename.rsplit_once('.').map(|(a, _)| a.to_string()).unwrap_or_else(|| filename.clone());
+            filename = format!("{stem2}_{suffix}.{ext}");
+            dest = downloads_dir.join(&filename);
+        }
+        if std::fs::rename(&path, &dest).is_err() && std::fs::copy(&path, &dest).is_err() {
+            continue;
+        }
+        let _ = std::fs::remove_file(&path);
+        let item = DownloadedItem {
+            uid: format!("import:{stem}"),
+            source: "import".to_string(),
+            source_label: "Import lokalny".to_string(),
+            post_id: stem.clone(),
+            filename: filename.clone(),
+            bytes: meta.len(),
+            media_type: mtype,
+            file_ext: ext,
+            width: 0,
+            height: 0,
+            duration_ms: None,
+            post_url: String::new(),
+            file_url: String::new(),
+            preview_url: None,
+            downloaded_at: crate::downloads::now_rfc3339(),
+            rating: crate::model::Rating::Unknown,
+            tags: vec![Tag {
+                name: "inbox_import".to_string(),
+                kind: crate::model::TagKind::Meta,
+            }],
+            md5: None,
+        };
+        if st.store.add_library_item(item).is_ok() {
+            imported += 1;
+        }
+    }
+    imported
+}
+
+fn spawn_inbox_watcher(st: AppState) {
+    let Ok(handle) = tokio::runtime::Handle::try_current() else { return };
+    handle.spawn(async move {
+        let mut ticker = tokio::time::interval(std::time::Duration::from_secs(60));
+        loop {
+            ticker.tick().await;
+            let n = scan_inbox_once(&st).await;
+            if n > 0 {
+                tracing::info!("inbox: zaimportowano {n} plików do biblioteki");
+            }
+        }
+    });
 }
 
 async fn put_credentials(
@@ -1191,6 +1339,7 @@ async fn gate(State(st): State<AppState>, req: Request, next: Next) -> Response 
 
 /// Build the complete axum application (API + embedded frontend).
 pub fn app(state: AppState) -> Router {
+    spawn_inbox_watcher(state.clone());
     Router::new()
         // Public static assets
         .route("/", get(index))
@@ -1219,6 +1368,8 @@ pub fn app(state: AppState) -> Router {
         .route("/api/favorites", get(favorites_list))
         .route("/api/favorites/{uid}", put(favorite_put).delete(favorite_delete))
         .route("/api/settings", get(settings_get))
+        .route("/api/settings/features", post(features_post))
+        .route("/api/settings/wallpaper", post(wallpaper_post))
         .route("/api/stats", get(stats_get))
         .route("/api/proxy/media", get(proxy_media))
         .route("/api/sources/{id}/credentials", put(put_credentials))

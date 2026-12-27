@@ -166,6 +166,8 @@ fn alias_tables() -> &'static AliasTables {
         for (key, value) in tag_data::POLISH_ALIASES
             .iter()
             .chain(tag_data::ENGLISH_ALIASES.iter())
+            .chain(tag_data::CURATED_PL2_ALIASES.iter())
+            .chain(tag_data::GENERATED_ALIASES.iter())
         {
             let folded = fold_key(key);
             if folded.is_empty() {
@@ -908,6 +910,11 @@ pub async fn resolve_query(
                 continue;
             }
 
+            if !tok.negated && matches!(group[i..i + 1].get(0), Some(t) if !t.negated && !t.quoted && STOPWORDS.contains(&fold_key(&t.word).as_str())) {
+                i += 1;
+                continue;
+            }
+
             // --- Greedy dictionary phrase matching (longest first)
             if smart {
                 let max_len = alias_tables().max_words.min(group.len() - i);
@@ -1261,6 +1268,12 @@ mod tests {
         assert_eq!(v.resolved, "red_hair 1girl");
         assert_eq!(v.chunks.len(), 2);
         assert_eq!(v.chunks[0].input, "czerwone włosy");
+    }
+
+    #[test]
+    fn dictionary_has_at_least_100k_phrases() {
+        let n = alias_tables().map.len();
+        assert!(n >= 100_000, "dictionary keys: {n}");
     }
 
     #[tokio::test]

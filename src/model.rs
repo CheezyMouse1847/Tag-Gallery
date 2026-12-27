@@ -699,6 +699,10 @@ pub struct SettingsResponse {
     pub max_file_mb: u64,
     pub default_limit: u32,
     pub sources: Vec<SourceInfo>,
+    #[serde(default)]
+    pub inbox_watch: bool,
+    #[serde(default)]
+    pub wallpaper: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

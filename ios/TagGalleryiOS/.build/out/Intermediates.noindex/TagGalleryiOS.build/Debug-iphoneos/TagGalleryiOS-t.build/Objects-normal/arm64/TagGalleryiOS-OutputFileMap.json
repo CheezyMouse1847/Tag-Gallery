@@ -1,0 +1,59 @@
+{
+  "" : {
+    "diagnostics" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/TagGalleryiOS-primary.dia",
+    "emit-module-dependencies" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/TagGalleryiOS-primary-emit-module.d",
+    "emit-module-diagnostics" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/TagGalleryiOS-primary-emit-module.dia",
+    "pch" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/TagGalleryiOS-primary-Bridging-header.pch",
+    "swift-dependencies" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/TagGalleryiOS-primary.swiftdeps"
+  },
+  "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/Sources/TagGalleryiOS/APIClient.swift" : {
+    "const-values" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/APIClient.swiftconstvalues",
+    "dependencies" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/APIClient.d",
+    "diagnostics" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/APIClient.dia",
+    "index-unit-output-path" : "/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/APIClient.o",
+    "llvm-bc" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/APIClient.bc",
+    "object" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/APIClient.o",
+    "swift-dependencies" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/APIClient.swiftdeps",
+    "swiftmodule" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/APIClient~partial.swiftmodule"
+  },
+  "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/Sources/TagGalleryiOS/App.swift" : {
+    "const-values" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/App.swiftconstvalues",
+    "dependencies" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/App.d",
+    "diagnostics" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/App.dia",
+    "index-unit-output-path" : "/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/App.o",
+    "llvm-bc" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/App.bc",
+    "object" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/App.o",
+    "swift-dependencies" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/App.swiftdeps",
+    "swiftmodule" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/App~partial.swiftmodule"
+  },
+  "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/Sources/TagGalleryiOS/DemoData.swift" : {
+    "const-values" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/DemoData.swiftconstvalues",
+    "dependencies" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/DemoData.d",
+    "diagnostics" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/DemoData.dia",
+    "index-unit-output-path" : "/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/DemoData.o",
+    "llvm-bc" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/DemoData.bc",
+    "object" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/DemoData.o",
+    "swift-dependencies" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/DemoData.swiftdeps",
+    "swiftmodule" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/DemoData~partial.swiftmodule"
+  },
+  "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/Sources/TagGalleryiOS/Models.swift" : {
+    "const-values" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/Models.swiftconstvalues",
+    "dependencies" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/Models.d",
+    "diagnostics" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/Models.dia",
+    "index-unit-output-path" : "/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/Models.o",
+    "llvm-bc" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/Models.bc",
+    "object" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/Models.o",
+    "swift-dependencies" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/Models.swiftdeps",
+    "swiftmodule" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/Models~partial.swiftmodule"
+  },
+  "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/Sources/TagGalleryiOS/Views.swift" : {
+    "const-values" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/Views.swiftconstvalues",
+    "dependencies" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/Views.d",
+    "diagnostics" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/Views.dia",
+    "index-unit-output-path" : "/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/Views.o",
+    "llvm-bc" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/Views.bc",
+    "object" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/Views.o",
+    "swift-dependencies" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/Views.swiftdeps",
+    "swiftmodule" : "/home/krzysiekoxd/Dokumenty/Projekt domyślny/ios/TagGalleryiOS/.build/out/Intermediates.noindex/TagGalleryiOS.build/Debug-iphoneos/TagGalleryiOS-t.build/Objects-normal/arm64/Views~partial.swiftmodule"
+  }
+}

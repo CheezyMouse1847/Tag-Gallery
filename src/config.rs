@@ -107,6 +107,12 @@ pub struct DownloadsConfig {
     pub max_file_mb: u64,
     /// Extra allowed host suffixes for downloads (besides provider CDNs).
     pub extra_allowed_hosts: Vec<String>,
+    /// AUTO2: import new files dropped into `<downloads-parent>/inbox`.
+    #[serde(default)]
+    pub inbox_watch: bool,
+    /// AUTO6: rotate the desktop wallpaper from the library hourly.
+    #[serde(default)]
+    pub wallpaper: bool,
 }
 
 impl Default for DownloadsConfig {
@@ -116,6 +122,8 @@ impl Default for DownloadsConfig {
             max_concurrent: default_max_concurrent(),
             max_file_mb: default_max_file_mb(),
             extra_allowed_hosts: Vec::new(),
+            inbox_watch: false,
+            wallpaper: false,
         }
     }
 }
@@ -355,6 +363,21 @@ impl Config {
         std::fs::rename(&tmp, &self.path)
             .with_context(|| format!("zapis {}", self.path.display()))?;
         Ok(())
+    }
+
+    /// Update feature toggles (inbox watcher / wallpaper rotation), persist.
+    pub fn update_feature_toggles(
+        &mut self,
+        inbox_watch: Option<bool>,
+        wallpaper: Option<bool>,
+    ) -> Result<()> {
+        if let Some(v) = inbox_watch {
+            self.file.downloads.inbox_watch = v;
+        }
+        if let Some(v) = wallpaper {
+            self.file.downloads.wallpaper = v;
+        }
+        self.save()
     }
 
     /// Update credentials/enabled flag for one source, persist and update memory.

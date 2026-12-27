@@ -625,6 +625,38 @@ async fn library_hidden_flag_roundtrip() {
 }
 
 #[tokio::test]
+async fn inbox_watcher_imports_dropped_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = test_state(dir.path());
+
+    // Disabled by default: scan is a no-op.
+    assert_eq!(tag_gallery::server::scan_inbox_once(&state).await, 0);
+
+    // Enable via the features endpoint (persisted in config).
+    let (status, _, body) = send_json(
+        &state,
+        json_req(Method::POST, "/api/settings/features", &json!({"inbox_watch": true})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["inbox_watch"], true);
+
+    // Drop a file into <parent-of-downloads>/inbox and scan.
+    let inbox = dir.path().join("inbox");
+    std::fs::create_dir_all(&inbox).unwrap();
+    std::fs::write(inbox.join("wakacje.jpg"), vec![9u8; 2048]).unwrap();
+    assert_eq!(tag_gallery::server::scan_inbox_once(&state).await, 1);
+    assert!(!inbox.join("wakacje.jpg").exists(), "source file moved");
+    let lib = state.store.library();
+    assert_eq!(lib.len(), 1);
+    assert_eq!(lib[0].source, "import");
+    assert!(lib[0].filename.contains("wakacje"), "{}", lib[0].filename);
+    assert!(lib[0].tags.iter().any(|t| t.name == "inbox_import"));
+    // Second scan finds nothing new.
+    assert_eq!(tag_gallery::server::scan_inbox_once(&state).await, 0);
+}
+
+#[tokio::test]
 async fn library_listing_and_delete() {
     let dir = tempfile::tempdir().unwrap();
     let state = test_state(dir.path());
