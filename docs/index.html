@@ -38,6 +38,8 @@
   .btn{display:inline-flex;align-items:center;gap:9px;padding:13px 24px;border-radius:14px;font-weight:700;text-decoration:none;border:0;cursor:pointer;font-size:15px}
   .btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;box-shadow:0 12px 32px rgba(255,55,95,.35)}
   .btn-primary:hover{filter:brightness(1.08)}
+  .btn-nav{display:inline-flex;align-items:center;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;box-shadow:0 8px 22px rgba(255,55,95,.35);padding:8px 16px;border-radius:10px;font-weight:700;text-decoration:none;font-size:14px}
+  .btn-nav:hover{filter:brightness(1.08);color:#fff}
   .btn-ghost{background:rgba(255,255,255,.07);color:#fff;border:1px solid rgba(255,255,255,.14)}
   .btn-ghost:hover{background:rgba(255,255,255,.12)}
   .mock{margin:56px auto 0;max-width:920px;border-radius:28px;padding:14px;background:linear-gradient(160deg,rgba(255,255,255,.14),rgba(255,255,255,.03));border:1px solid rgba(255,255,255,.12);box-shadow:0 40px 100px rgba(0,0,0,.5)}
@@ -79,19 +81,20 @@
   <div class="logo">TG</div><span class="brand">Tag Gallery</span>
   <nav>
     <a href="#funkcje">Funkcje</a><a href="#zrodla">Źródła</a><a href="#instalacja">Instalacja</a>
+    <a class="btn-nav" href="app/">Otwórz wersję webową</a>
   </nav>
 </div></header>
 
 <div class="hero"><div class="wrap">
-  <span class="pill">● Aplikacja desktopowa dla Linuksa · Rust · 18+</span>
+  <span class="pill">● Desktop · Web · Android · 18+</span>
   <h1>Jedno wyszukiwanie.<br><span class="grad">Wszystkie źródła naraz.</span></h1>
   <p class="lead">Wpisz słowa po polsku lub angielsku — Tag Gallery przetłumaczy je na tagi booru i przeszuka Rule34, Gelbooru, e621, Danbooru, Safebooru, Konachan, Yande.re i Pornhub w jednej, szybkiej galerii w stylu iPhone Photos.</p>
   <div class="cta">
-    <a class="btn btn-primary" href="#instalacja">Pobierz na Linuksa ↓</a>
-    <a class="btn btn-ghost" href="#funkcje">Zobacz funkcje</a>
-    <a class="btn btn-ghost" href="app/">Wypróbuj wersję web (demo) →</a>
+    <a class="btn btn-primary" href="app/">Przejdź do wersji webowej →</a>
+    <a class="btn btn-ghost" href="#instalacja">Pobierz na Linuksa ↓</a>
+    <a class="btn btn-ghost" href="https://github.com/CheezyMouse1847/Tag-Gallery/releases/download/android-apk/tag-gallery.apk">APK na Androida ↓</a>
   </div>
-  <p style="opacity:.75;font-size:.9em;margin-top:10px">Wersja web to demo na GitHub Pages (statyczne, bez serwera) — prawdziwe źródła, pobieranie i klucze API działają tylko w aplikacji na Linuksie.</p>
+  <p style="opacity:.75;font-size:.9em;margin-top:10px">Wersja webowa działa w pełni w przeglądarce — te same źródła i funkcje co aplikacja desktopowa (wyjątki: Pornhub oraz biblioteka plików na PC wymagają serwera na Linuksie).</p>
   <div class="mock" aria-hidden="true"><div class="mock-screen">
     <div class="mock-search">→ czerwone włosy 1girl -3d <b>Szukaj</b></div>
     <div class="tiles">
@@ -100,6 +103,17 @@
     </div>
   </div></div>
 </div></div>
+
+<section id="wersje" style="padding-top:0"><div class="wrap">
+  <h2>Dwie osobne wersje</h2>
+  <p class="sub">Ta strona to tylko strona informacyjna z opisami. Aplikacja otwiera się dopiero po kliknięciu przycisku „Przejdź do wersji webowej” — albo pobierz wersję dla swojego urządzenia poniżej.</p>
+  <div class="cards">
+    <div class="card"><div class="ico">💻</div><h3>Aplikacja desktopowa (Linux)</h3><p>Serwer Rust działający na Twoim komputerze, biblioteka plików, pobieranie do folderu, Pornhub oraz klucze API dla Rule34 i Gelbooru.</p><p style="margin-top:12px"><a href="#instalacja">Zobacz instalację ↓</a></p></div>
+    <div class="card"><div class="ico">🌐</div><h3>Wersja webowa</h3><p>Bez instalacji — ta sama galeria w przeglądarce, z prawdziwymi źródłami Danbooru, e621, Gelbooru, Safebooru, Konachan i Yandere (Rule34 w wersji webowej może wymagać klucza/proxy PC). Ulubione i pobieranie przez przeglądarkę.</p><p style="margin-top:12px"><a href="app/">Przejdź do wersji webowej →</a></p></div>
+    <div class="card"><div class="ico">📱</div><h3>APK na Androida</h3><p>Lekka aplikacja WebView na tę samą wersję webową. W menu można wpisać adres serwera PC z LAN. Obsługuje DualSense przez Bluetooth i wibracje.</p><p style="margin-top:12px"><a href="https://github.com/CheezyMouse1847/Tag-Gallery/releases/download/android-apk/tag-gallery.apk">Pobierz APK ↓</a></p></div>
+    <div class="card"><div class="ico">🍎</div><h3>iPhone</h3><p>Safari → Udostępnij → „Dodaj do ekranu głównego” (PWA standalone, profil iPhone 13). Natywny projekt iOS jest w repo (ios/), bez Apple ID niepodpisany.</p></div>
+  </div>
+</div></section>
 
 <section id="funkcje"><div class="wrap">
   <h2>Funkcje</h2>
@@ -115,7 +129,7 @@
 </div></section>
 
 <section id="zrodla" style="padding-top:0"><div class="wrap">
-  <h2>Dziewięć źródeł</h2>
+  <h2>Osiem źródeł</h2>
   <p class="sub">Rule34 i Gelbooru wymagają darmowych kluczy API (możesz je dodać w aplikacji). Reszta działa bez konta.</p>
   <div class="srcgrid">
     <div class="src">Rule34<span>wymaga klucza API</span></div>
@@ -144,7 +158,7 @@ tag-gallery app             <span class="c"># albo kliknij „Tag Gallery” w m
 </div></section>
 
 <footer><div class="wrap">
-  Tag Gallery jest darmowym oprogramowaniem na licencji MIT. Aplikacja działa lokalnie — ta strona niczego nie hostuje poza opisem projektu.
+  Tag Gallery jest darmowym oprogramowaniem na licencji MIT. Aplikacja działa lokalnie — ta strona niczego nie hostuje poza opisem projektu. Przycisk „Otwórz wersję webową” prowadzi do pełnej aplikacji webowej.
 </div></footer>
 </body>
 </html>

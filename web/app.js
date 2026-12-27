@@ -85,10 +85,10 @@ const state = {
   showHiddenLib: localStorage.getItem('tg_lib_show_hidden') === '1',
   exp: (() => { try { return { crt: false, museum: false, horror: false, boss: false, fakebuild: false, idle: false, achievements: true, arousalTest: true, arousalJoke: true, ...JSON.parse(localStorage.getItem('tg_exp') || '{}') }; } catch { return { achievements: true, arousalTest: true, arousalJoke: true }; } })(),
   hrBpm: 72,
-  // Tryb demo: GitHub Pages (statyczny hosting bez serwera Rust) — całe API
-  // jest wtedy obsługiwane lokalnie przez demoResponse() danymi picsum.photos.
-  demo: location.hostname.endsWith('github.io') || new URLSearchParams(location.search).has('demo'),
-  demoDb: { favorites: [], jobs: [], seq: 0 },
+  // Wersja webowa (GitHub Pages / APK / plik): bez serwera Rust — prawdziwe
+  // źródła pobierane prosto z przeglądarki (directSearchResponse/directResponse).
+  direct: location.hostname.endsWith('github.io') || location.protocol === 'file:' || new URLSearchParams(location.search).has('demo') || new URLSearchParams(location.search).has('web'),
+  directDb: loadDirectDb(),
   cheat: (() => { try { return sessionStorage.getItem('tg_cheat') === '1'; } catch { return false; } })(),
   soberMode: false,
   soberPrevIncognito: null,
@@ -125,59 +125,18 @@ function authHeaders(extra = {}) {
   return h;
 }
 
-const DEMO_SOURCES = [
-  ['rule34', 'Rule34', 'user_id'], ['gelbooru', 'Gelbooru', 'user_id'], ['e621', 'e621', 'login'],
-  ['danbooru', 'Danbooru', 'login'], ['safebooru', 'Safebooru (SFW)', ''], ['konachan', 'Konachan', ''],
-  ['yandere', 'Yandere', ''], ['pornhub', 'Pornhub', ''],
-].map(([id, label, auth_kind]) => ({
+const DIRECT_SOURCES = [
+  ['rule34', 'Rule34', 'user_id', 'https://rule34.xxx'], ['gelbooru', 'Gelbooru', 'user_id', 'https://gelbooru.com'],
+  ['e621', 'e621', 'login', 'https://e621.net'], ['danbooru', 'Danbooru', 'login', 'https://danbooru.donmai.us'],
+  ['safebooru', 'Safebooru (SFW)', '', 'https://safebooru.org'], ['konachan', 'Konachan', '', 'https://konachan.com'],
+  ['yandere', 'Yandere', '', 'https://yande.re'], ['pornhub', 'Pornhub', '', 'https://www.pornhub.com'],
+].map(([id, label, auth_kind, homepage]) => ({
   id, label, enabled: true, configured: true, requires_auth: auth_kind === 'user_id',
   auth_kind, safe_only: id === 'safebooru', supports_video: id !== 'safebooru',
-  homepage: 'https://example.com', notes: 'Tryb demo — dane demonstracyjne.', user_id_hint: null, has_api_key: false,
+  homepage, notes: id === 'pornhub' ? 'W wersji webowej niedostępne — wymaga serwera PC.' : 'Przeglądarka łączy się bezpośrednio z API źródła.', user_id_hint: null, has_api_key: false,
 }));
 
-function demoHash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return Math.abs(h); }
-
-function demoSearch(path) {
-  const u = new URL(path, location.origin);
-  const q = u.searchParams.get('q') || '';
-  const limit = Math.min(100, Math.max(1, parseInt(u.searchParams.get('limit') || '40', 10) || 40));
-  const page = Math.max(1, parseInt(u.searchParams.get('page') || '1', 10) || 1);
-  const wanted = (u.searchParams.get('sources') || '').split(',').map((x) => x.trim()).filter(Boolean);
-  const srcs = DEMO_SOURCES.filter((x) => !wanted.length || wanted.includes(x.id));
-  const ratings = (u.searchParams.get('rating') || '').split(',').map((x) => x.trim()).filter(Boolean);
-  const words = q.split(/\s+/).filter(Boolean);
-  const items = [], counts = {};
-  for (let i = 0; i < limit; i++) {
-    const src = srcs[i % srcs.length];
-    const seed = `${q}|${page}|${i}`;
-    const picId = demoHash(seed) % 1000;
-    const rating = i % 10 <= 5 || i % 10 === 9 ? 'safe' : i % 10 <= 7 ? 'questionable' : 'explicit';
-    if (ratings.length && !ratings.includes(rating)) continue;
-    if (u.searchParams.get('media') === 'video') continue;
-    const tags = [...words.slice(0, 2).map((w) => ({ name: w, kind: 'general' })),
-      { name: ['landscape', 'nature', 'photo', 'unsplash'][demoHash(seed + 't') % 4], kind: 'general' }];
-    if (i % 7 === 3) tags.push({ name: 'ai_generated', kind: 'meta' });
-    if (i % 5 === 2) tags.push({ name: 'demo_artist', kind: 'artist' });
-    if ((u.searchParams.get('ai') || 'all') === 'noai' && tags.some((t) => t.name === 'ai_generated')) continue;
-    if ((u.searchParams.get('ai') || 'all') === 'onlyai' && !tags.some((t) => t.name === 'ai_generated')) continue;
-    counts[src.id] = (counts[src.id] || 0) + 1;
-    items.push({
-      uid: `${src.id}:${100000 + (demoHash(seed) % 899999)}`, source: src.id, source_label: src.label,
-      id: String(100000 + (demoHash(seed) % 899999)), post_url: `https://picsum.photos/id/${picId}/1200/900`,
-      file_url: `https://picsum.photos/id/${picId}/1200/900`, preview_url: `https://picsum.photos/id/${picId}/400/300`,
-      sample_url: null, media_type: 'image', file_ext: 'jpg', width: 1200, height: 900,
-      duration_ms: null, file_size: null, rating, score: demoHash(seed + 's') % 5000,
-      favorites_count: null, tags, created_at: new Date(Date.now() - demoHash(seed + 'd') % (86400000 * 60)).toISOString(),
-      source_url: null, md5: null,
-    });
-  }
-  return {
-    query: { raw: q, tags: words, exclude_tags: [], per_source: {}, notes: ['Tryb demo (GitHub Pages) — zdjęcia demonstracyjne z picsum.photos, nie prawdziwe booru.'], chunks: [] },
-    items, errors: [], page, limit, has_more: page < 3, took_ms: 42, counts,
-  };
-}
-
-// --- Cheat mode (demo -> pelne zrodla przez CORS API Danbooru/e621) ---
+// --- Wersja webowa: prawdziwe źrodla prosto z przegladarki (API z CORS) ---
 // W plikach jest tylko hash SHA-256 kodu; tekst kodu nigdzie nie wystepuje.
 const CHEAT_HASH = 'd34fe435d5b99c71b650ca85975698b6a735bdb0ecccdd575636ec6ffe78595f';
 async function sha256Hex(text) {
@@ -189,12 +148,10 @@ async function sha256Hex(text) {
 function enableCheat() {
   state.cheat = true;
   try { sessionStorage.setItem('tg_cheat', '1'); } catch {}
-  const b = document.querySelector('.demo-banner');
-  if (b) b.textContent = 'TRYB PELNY (cheat): prawdziwe API Danbooru/e621 prosto z przegladarki.';
   document.title = 'Tag Gallery';
-  toast('Cheat aktywowany: prawdziwe zrodla Danbooru/e621.', 'success');
+  toast('Pełna wersja webowa jest już aktywna — prawdziwe źródła działają od razu w przeglądarce.', 'success');
 }
-const CHEAT_MINI_DICT = [
+const DIRECT_MINI_DICT = [
   ['czerwone włosy', 'red_hair'], ['niebieskie włosy', 'blue_hair'], ['czarne włosy', 'black_hair'],
   ['białe włosy', 'white_hair'], ['różowe włosy', 'pink_hair'], ['długie włosy', 'long_hair'],
   ['krótkie włosy', 'short_hair'], ['dziewczyna', '1girl'], ['chłopak', '1boy'],
@@ -203,29 +160,78 @@ const CHEAT_MINI_DICT = [
   ['oblana spermą', 'cum covered_in_cum'], ['zalana spermą', 'cum covered_in_cum'],
   ['spermą', 'cum'], ['sperma', 'cum'], ['dupie', 'anal'], ['analnie', 'anal'],
 ];
-function cheatTags(q) {
-  let str = ' ' + q.toLowerCase() + ' ';
-  for (const [pl, en] of CHEAT_MINI_DICT) str = str.split(pl).join(' ' + en + ' ');
-  return str.trim().split(/\s+/).filter((w) => w && !['z', 'w', 'na', 'i', 'do', 'od', 'po', 'za'].includes(w));
+function foldDiacritics(str) { return str.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l').replace(/Ł/g, 'L').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/ø/g, 'o').replace(/Ø/g, 'O'); }
+function resolveDirectTags(q) {
+  if (!q) return [];
+  if (!resolveDirectTags._fold) {
+    const mini = {};
+    for (const [pl, en] of DIRECT_MINI_DICT) mini[pl] = en;
+    const fold = {};
+    for (const [k, v] of Object.entries({ ...mini, ...(window.TG_DICT || {}) })) {
+      const fk = foldDiacritics(k.toLowerCase()).trim().replace(/\s+/g, ' ');
+      if (fk && !(fk in fold)) fold[fk] = v;
+    }
+    resolveDirectTags._fold = fold;
+  }
+  const fold = resolveDirectTags._fold;
+  const stop = new Set(window.TG_STOPWORDS || ['z', 'ze', 'w', 'na', 'i', 'do', 'od', 'po', 'za', 'przy', 'nad', 'pod', 'przed', 'oraz', 'lub', 'albo', 'the', 'a', 'an', 'in', 'on', 'at', 'of', 'with', 'by', 'and', 'or', 'is', 'are']);
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const out = [];
+  let i = 0;
+  while (i < words.length) {
+    const w = words[i];
+    if (w.startsWith('-') && w.length > 1) {
+      const rest = w.slice(1);
+      out.push('-' + (fold[foldDiacritics(rest)] || rest));
+      i++;
+      continue;
+    }
+    let hit = null, hitLen = 0;
+    const maxLen = Math.min(6, words.length - i);
+    for (let len = maxLen; len >= 1; len--) {
+      const phrase = words.slice(i, i + len).map(foldDiacritics).join(' ');
+      if (fold[phrase]) { hit = fold[phrase]; hitLen = len; break; }
+    }
+    if (hit) { out.push(...hit.split(/\s+/).filter(Boolean)); i += hitLen; continue; }
+    if (!stop.has(foldDiacritics(w))) out.push(w);
+    i++;
+  }
+  return out;
 }
 const splitTagStr = (v) => (typeof v === 'string' && v.trim() ? v.trim().split(/\s+/).map((name) => ({ name, kind: 'general' })) : []);
-async function cheatSearchResponse(path) {
+async function directSearchResponse(path) {
   const u = new URL(path, location.origin);
   const q = u.searchParams.get('q') || '';
   const page = Math.max(1, parseInt(u.searchParams.get('page') || '1', 10) || 1);
   const limit = Math.min(100, Math.max(1, parseInt(u.searchParams.get('limit') || '40', 10) || 40));
   const ratings = (u.searchParams.get('rating') || '').split(',').filter(Boolean);
   const ai = u.searchParams.get('ai') || 'all';
-  const tags = cheatTags(q);
-  const dstr = tags.join(' ');
-  const fetchJson = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
+  const media = u.searchParams.get('media') || 'all';
+  const smart = u.searchParams.get('smart') !== '0';
+  const tagsList = smart ? resolveDirectTags(q) : q.split(/\s+/).filter(Boolean);
+  const dstr = tagsList.join(' ');
+  const per = Math.min(60, limit);
+  const wanted = (u.searchParams.get('sources') || '').split(',').map((x) => x.trim()).filter(Boolean);
+  const enc = encodeURIComponent(dstr);
+  const extOf = (url) => ((url || '').split('?')[0].split('.').pop() || '').toLowerCase();
+  const mediaOf = (url) => /\.(webm|mp4|mov)($|\?)/i.test(url || '') ? 'video' : 'image';
+  const ratingOf = (r) => ({ g: 'safe', s: 'safe', q: 'questionable', e: 'explicit' })[r] || 'safe';
+  const fetchJson = async (url) => { const r = await fetch(url, { credentials: 'omit' }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
+  const createdOf = (post) => {
+    if (post.created && typeof post.created === 'number') return new Date(post.created * 1000).toISOString();
+    if (typeof post.created_at === 'number') return new Date(post.created_at * 1000).toISOString();
+    if (post.created_at && typeof post.created_at === 'object' && post.created_at.s) return new Date(post.created_at.s * 1000).toISOString();
+    return post.created_at || null;
+  };
   const mapD = (post) => ({
     uid: 'danbooru:' + post.id, source: 'danbooru', source_label: 'Danbooru', id: String(post.id),
-    file_url: post.file_url || post.large_file_url || '', preview_url: post.preview_url || post.file_url || '',
-    media_type: /\.(webm|mp4|mov)($|\?)/i.test(post.file_url || '') ? 'video' : 'image',
-    file_ext: (post.file_ext || '').toLowerCase(), width: post.image_width || 0, height: post.image_height || 0,
-    rating: { g: 'safe', s: 'safe', q: 'questionable', e: 'explicit' }[post.rating] || 'safe',
-    score: post.score ?? null, created_at: post.created_at || null, md5: post.md5 || null,
+    post_url: 'https://danbooru.donmai.us/posts/' + post.id,
+    file_url: post.file_url || post.large_file_url || '', preview_url: post.preview_url || post.file_url || '', sample_url: post.large_file_url || post.file_url || null,
+    media_type: mediaOf(post.file_url), file_ext: (post.file_ext || extOf(post.file_url)).toLowerCase(),
+    width: post.image_width || 0, height: post.image_height || 0, duration_ms: null,
+    file_size: post.file_size ? Number(post.file_size) : null,
+    rating: ratingOf(post.rating), score: post.score ?? null, favorites_count: null,
+    created_at: createdOf(post), source_url: post.source || null, md5: post.md5 || null,
     tags: [...splitTagStr(post.tag_string_general), ...splitTagStr(post.tag_string_character), ...splitTagStr(post.tag_string_copyright), ...splitTagStr(post.tag_string_artist)],
   });
   const mapE = (post) => {
@@ -233,40 +239,94 @@ async function cheatSearchResponse(path) {
     for (const [kind, arr] of Object.entries(post.tags || {})) for (const t of arr || []) tagsOut.push({ name: t, kind });
     return {
       uid: 'e621:' + post.id, source: 'e621', source_label: 'e621', id: String(post.id),
-      file_url: post.file?.url || '', preview_url: post.preview?.url || post.file?.url || '',
-      media_type: /\.(webm|mp4|mov)($|\?)/i.test(post.file?.url || '') ? 'video' : 'image',
-      file_ext: (post.file?.ext || '').toLowerCase(), width: post.file?.width || 0, height: post.file?.height || 0,
-      rating: { s: 'safe', q: 'questionable', e: 'explicit' }[post.rating] || 'safe',
-      score: post.score?.total ?? null, created_at: post.created_at || null, md5: post.file?.md5 || null,
-      tags: tagsOut,
+      post_url: 'https://e621.net/posts/' + post.id,
+      file_url: post.file?.url || '', preview_url: post.preview?.url || post.file?.url || '', sample_url: post.sample?.url || null,
+      media_type: mediaOf(post.file?.url), file_ext: (post.file?.ext || extOf(post.file?.url)).toLowerCase(),
+      width: post.file?.width || 0, height: post.file?.height || 0, duration_ms: null,
+      file_size: post.file?.size ? Number(post.file.size) : null,
+      rating: ratingOf(post.rating), score: post.score?.total ?? null, favorites_count: null,
+      created_at: createdOf(post), source_url: null, md5: post.file?.md5 || null, tags: tagsOut,
     };
   };
-  const [dRes, eRes] = await Promise.allSettled([
-    fetchJson(`https://danbooru.donmai.us/posts.json?tags=${encodeURIComponent(dstr)}&limit=${limit}&page=${page}`),
-    fetchJson(`https://e621.net/posts.json?tags=${encodeURIComponent(dstr)}&limit=${limit}&page=${page}`),
-  ]);
-  const errors = [], counts = {};
-  let items = [];
-  if (dRes.status === 'fulfilled' && Array.isArray(dRes.value)) { items.push(...dRes.value.map(mapD)); counts.danbooru = dRes.value.length; }
-  else errors.push({ source: 'danbooru', kind: 'upstream', message: String(dRes.reason?.message || dRes.reason) });
-  if (eRes.status === 'fulfilled' && Array.isArray(eRes.value?.posts)) { items.push(...eRes.value.posts.map(mapE)); counts.e621 = eRes.value.posts.length; }
-  else errors.push({ source: 'e621', kind: 'upstream', message: String(eRes.reason?.message || eRes.reason) });
-  const media = u.searchParams.get('media') || 'all';
-  items = items.filter((post) => {
+  const mapGel = (source, label, domain) => (post) => ({
+    uid: `${source}:${post.id}`, source, source_label: label, id: String(post.id),
+    post_url: `https://${domain}/index.php?page=post&s=view&id=${post.id}`,
+    file_url: post.file_url || '', preview_url: post.preview_url || post.sample_url || post.file_url || '', sample_url: post.sample_url || null,
+    media_type: mediaOf(post.file_url), file_ext: (post.file_ext || extOf(post.file_url)).toLowerCase(),
+    width: Number(post.width || 0), height: Number(post.height || 0), duration_ms: null,
+    file_size: post.file_size ? Number(post.file_size) : null,
+    rating: ratingOf(post.rating), score: post.score != null ? Number(post.score) : null, favorites_count: null,
+    created_at: createdOf(post), source_url: post.source || null, md5: post.md5 || post.hash || null,
+    tags: splitTagStr(post.tags),
+  });
+  const mapMoe = (source, label, domain) => (post) => ({
+    uid: `${source}:${post.id}`, source, source_label: label, id: String(post.id),
+    post_url: `https://${domain}/post/show/${post.id}`,
+    file_url: post.file_url || '', preview_url: post.preview_url || post.sample_url || post.file_url || '', sample_url: post.sample_url || null,
+    media_type: mediaOf(post.file_url), file_ext: (post.file_ext || extOf(post.file_url)).toLowerCase(),
+    width: Number(post.width || 0), height: Number(post.height || 0), duration_ms: null,
+    file_size: post.file_size ? Number(post.file_size) : null,
+    rating: ratingOf(post.rating), score: post.score != null ? Number(post.score) : null, favorites_count: null,
+    created_at: createdOf(post), source_url: post.source || null, md5: post.md5 || null,
+    tags: splitTagStr(post.tags),
+  });
+  const gelUrl = (host) => `https://${host}/index.php?page=dapi&s=post&q=index&json=1&limit=${per}&pid=${page - 1}&tags=${enc}`;
+  const providers = [
+    { id: 'danbooru', run: async () => { const v = await fetchJson(`https://danbooru.donmai.us/posts.json?tags=${enc}&limit=${per}&page=${page}`); return Array.isArray(v) ? v.map(mapD) : []; } },
+    { id: 'e621', run: async () => { const v = await fetchJson(`https://e621.net/posts.json?tags=${enc}&limit=${per}&page=${page}`); return Array.isArray(v?.posts) ? v.posts.map(mapE) : []; } },
+    { id: 'gelbooru', run: async () => { const v = await fetchJson(gelUrl('gelbooru.com')); const arr = Array.isArray(v) ? v : (v?.post || []); return arr.filter((x) => x && x.file_url).map(mapGel('gelbooru', 'Gelbooru', 'gelbooru.com')); } },
+    { id: 'rule34', run: async () => { const v = await fetchJson(gelUrl('api.rule34.xxx')); const arr = Array.isArray(v) ? v : (v?.post || []); return arr.filter((x) => x && x.file_url).map(mapGel('rule34', 'Rule34', 'rule34.xxx')); } },
+    { id: 'safebooru', run: async () => { const v = await fetchJson(gelUrl('safebooru.org')); const arr = Array.isArray(v) ? v : (v?.post || []); return arr.filter((x) => x && x.file_url).map(mapGel('safebooru', 'Safebooru', 'safebooru.org')); } },
+    { id: 'konachan', run: async () => { const v = await fetchJson(`https://konachan.com/post.json?tags=${enc}&limit=${per}&page=${page}`); return Array.isArray(v) ? v.map(mapMoe('konachan', 'Konachan', 'konachan.com')) : []; } },
+    { id: 'yandere', run: async () => { const v = await fetchJson(`https://yande.re/post.json?tags=${enc}&limit=${per}&page=${page}`); return Array.isArray(v) ? v.map(mapMoe('yandere', 'Yandere', 'yande.re')) : []; } },
+  ];
+  const active = providers.filter((pr) => !wanted.length || wanted.includes(pr.id));
+  const errors = [], counts = {}, bySource = [];
+  if (!wanted.length || wanted.includes('pornhub')) {
+    errors.push({ source: 'pornhub', kind: 'upstream', message: 'Pornhub w wersji webowej jest niedostępny (brak publicznego API w przeglądarce) — działa tylko przez serwer PC.' });
+  }
+  const results = await Promise.allSettled(active.map((pr) => pr.run()));
+  results.forEach((res, idx) => {
+    const pr = active[idx];
+    if (res.status === 'fulfilled') { bySource.push(res.value); counts[pr.id] = res.value.length; }
+    else { bySource.push([]); errors.push({ source: pr.id, kind: 'upstream', message: String(res.reason?.message || res.reason) }); }
+  });
+  const merged = [];
+  const maxLen = bySource.reduce((m, a) => Math.max(m, a.length), 0);
+  for (let i = 0; i < maxLen; i++) for (const arr of bySource) if (arr[i]) merged.push(arr[i]);
+  const numParam = (name) => parseFloat(u.searchParams.get(name) || '0') || 0;
+  const minW = numParam('min_width'), minH = numParam('min_height'), minScore = numParam('min_score');
+  const ca = u.searchParams.get('created_after') ? Date.parse(u.searchParams.get('created_after')) : NaN;
+  const cb = u.searchParams.get('created_before') ? Date.parse(u.searchParams.get('created_before')) : NaN;
+  let items = merged.filter((post) => {
     if (ratings.length && !ratings.includes(post.rating)) return false;
-    const isAi = post.tags.some((t) => t.name === 'ai_generated');
+    const isAi = post.tags.some((t) => AI_GENERATED_TAGS.has(t.name));
     if (ai === 'noai' && isAi) return false;
     if (ai === 'onlyai' && !isAi) return false;
     if (media === 'video' && post.media_type !== 'video') return false;
     if (media === 'image' && post.media_type === 'video') return false;
+    if (minW && post.width < minW) return false;
+    if (minH && post.height < minH) return false;
+    if (minScore && (post.score ?? 0) < minScore) return false;
+    const ct = post.created_at ? Date.parse(post.created_at) : NaN;
+    if (Number.isFinite(ca) && Number.isFinite(ct) && ct < ca) return false;
+    if (Number.isFinite(cb) && Number.isFinite(ct) && ct > cb) return false;
     return true;
   });
+  const sort = u.searchParams.get('sort') || 'relevance';
+  if (sort === 'score') items.sort((a, b) => (b.score || 0) - (a.score || 0));
+  else if (sort === 'newest') items.sort((a, b) => (Date.parse(b.created_at || 0) || 0) - (Date.parse(a.created_at || 0) || 0));
+  else if (sort === 'random') { for (let i = items.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [items[i], items[j]] = [items[j], items[i]]; } }
+  items = items.slice(0, 240);
   return new Response(JSON.stringify({
-    query: { raw: q, tags, exclude_tags: [], per_source: {}, notes: state.incognito ? ['Cheat mode + incognito: tylko safe.'] : [], chunks: [] },
-    items, errors, page, limit, has_more: items.length >= limit, took_ms: 0, counts,
+    query: {
+      raw: q, tags: tagsList.filter((t) => !t.startsWith('-')), exclude_tags: tagsList.filter((t) => t.startsWith('-')).map((t) => t.slice(1)),
+      per_source: {}, notes: state.incognito ? ['Wersja webowa + incognito: tylko bezpieczne.'] : [], chunks: [],
+    },
+    items, errors, page, limit, has_more: bySource.some((a) => a.length >= per), took_ms: 0, counts,
   }), { headers: { 'Content-Type': 'application/json' } });
 }
-async function cheatSuggestResponse(path) {
+async function directSuggestResponse(path) {
   const q = new URL(path, location.origin).searchParams.get('q') || '';
   try {
     const r = await fetch(`https://danbooru.donmai.us/tags.json?search[name_matches]=${encodeURIComponent(q)}*&search[order]=count&limit=10`);
@@ -277,49 +337,90 @@ async function cheatSuggestResponse(path) {
   }
 }
 
-function demoResponse(path, options = {}) {
+function loadDirectDb() {
+  try {
+    const d = JSON.parse(localStorage.getItem('tg_web_db') || '{}');
+    return { favorites: Array.isArray(d.favorites) ? d.favorites : [], jobs: Array.isArray(d.jobs) ? d.jobs : [], seq: Number(d.seq || 0) };
+  } catch { return { favorites: [], jobs: [], seq: 0 }; }
+}
+function saveDirectDb() {
+  try { localStorage.setItem('tg_web_db', JSON.stringify({ favorites: state.directDb.favorites, jobs: state.directDb.jobs.slice(-100), seq: state.directDb.seq })); } catch {}
+}
+async function directDownloadResponse(path, options = {}) {
+  const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json' } });
+  const body = (() => { try { return options.body ? JSON.parse(options.body) : {}; } catch { return {}; } })();
+  const posts = path.endsWith('batch') ? (body.items || []) : [body];
+  const jobs = [];
+  for (const post of posts) {
+    const job = { id: `web-${++state.directDb.seq}`, uid: post?.uid, status: 'done', progress: 1, downloaded_bytes: 0, total_bytes: post?.file_size || null, error: null };
+    try {
+      const url = post?.file_url || post?.preview_url;
+      if (!url) throw new Error('brak adresu pliku');
+      const r = await fetch(url, { credentials: 'omit' });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const blob = await r.blob();
+      const a = document.createElement('a');
+      const href = URL.createObjectURL(blob);
+      a.href = href;
+      const ext = (post.file_ext || (url.split('?')[0].split('.').pop() || 'bin')).toLowerCase();
+      a.download = `${post.source || 'tag-gallery'}-${post.id || 'post'}.${ext}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(href), 4000);
+      job.downloaded_bytes = blob.size;
+    } catch (e) {
+      job.status = 'failed';
+      job.error = String(e?.message || e);
+      try { window.open(post?.file_url || post?.post_url, '_blank'); } catch {}
+    }
+    jobs.push(job);
+    state.directDb.jobs.push(job);
+  }
+  saveDirectDb();
+  return json(path.endsWith('batch') ? { jobs } : { job: jobs[0] }, 202);
+}
+function directResponse(path, options = {}) {
   const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json' } });
   const pathname = path.split('?')[0];
   const body = (() => { try { return options.body ? JSON.parse(options.body) : {}; } catch { return {}; } })();
-  if (pathname.startsWith('/api/files/')) return new Response('demo', { status: 404 });
-  if (pathname === '/api/health') return json({ status: 'ok', version: '1.0.0-demo', name: 'Tag Gallery (demo)', auth_required: false, age_gate: true, downloads_dir: '(demo)', sources_configured: DEMO_SOURCES.map((x) => x.id) });
-  if (pathname === '/api/sources') return json({ sources: DEMO_SOURCES });
-  if (pathname === '/api/settings') return json({ sources: DEMO_SOURCES, downloads_dir: '(demo — GitHub Pages)', max_file_mb: 500, default_limit: 40, version: '1.0.0-demo', auth_required: false });
-  if (pathname === '/api/stats') return json({ favorites: state.demoDb.favorites.length, library_items: 0, library_bytes: 0, jobs_done: state.demoDb.jobs.filter((j) => j.status === 'done').length, jobs_failed: 0, jobs_canceled: 0, blocklist_size: 0 });
-  if (pathname === '/api/search') return json(demoSearch(path.startsWith('http') ? path : location.origin + path));
-  if (pathname === '/api/tags/suggest') {
-    const q = new URL(path, location.origin).searchParams.get('q') || '';
-    return json({ suggestions: ['landscape', 'nature', 'photo', 'sunset', 'mountains', 'ocean', 'forest'].filter((t) => t.startsWith(q.toLowerCase())).map((t) => ({ name: t, post_count: 1000, kind: 'general', source: 'e621' })) });
-  }
-  if (pathname === '/api/tags/resolve') return json({ query: { raw: body.q || '', tags: String(body.q || '').split(/\s+/).filter(Boolean), exclude_tags: [], notes: [], chunks: [] } });
+  if (pathname.startsWith('/api/files/')) return new Response('web', { status: 404 });
+  if (pathname === '/api/health') return json({ status: 'ok', version: '1.0.0-web', name: 'Tag Gallery (wersja webowa)', auth_required: false, age_gate: true, downloads_dir: '(folder Pobrane przeglądarki)', sources_configured: DIRECT_SOURCES.map((x) => x.id) });
+  if (pathname === '/api/sources') return json({ sources: DIRECT_SOURCES });
+  if (pathname === '/api/settings') return json({ sources: DIRECT_SOURCES, downloads_dir: '(przeglądarka — folder Pobrane)', max_file_mb: 500, default_limit: 40, version: '1.0.0-web', auth_required: false });
+  if (pathname === '/api/stats') return json({ favorites: state.directDb.favorites.length, library_items: 0, library_bytes: 0, jobs_done: state.directDb.jobs.filter((j) => j.status === 'done').length, jobs_failed: 0, jobs_canceled: 0, blocklist_size: 0 });
+  if (pathname === '/api/search') return json({ query: { raw: '', tags: [], exclude_tags: [], notes: [], chunks: [] }, items: [], errors: [], page: 1, limit: 40, has_more: false, took_ms: 0, counts: {} });
+  if (pathname === '/api/tags/suggest') return json({ suggestions: [] });
+  if (pathname === '/api/tags/resolve') { const rq = body.q || ''; const rtags = resolveDirectTags(rq); return json({ query: { raw: rq, tags: rtags, exclude_tags: rtags.filter((t) => t.startsWith('-')).map((t) => t.slice(1)), resolved: rtags.join(' '), notes: [], chunks: [] } }); }
   if (pathname === '/api/favorites') {
-    if (options.method === 'PUT') { state.demoDb.favorites = [body, ...state.demoDb.favorites.filter((x) => x.uid !== body.uid)]; return json({ ok: true }); }
-    return json({ items: state.demoDb.favorites });
+    if (options.method === 'PUT') { state.directDb.favorites = [body, ...state.directDb.favorites.filter((x) => x.uid !== body.uid)]; saveDirectDb(); return json({ ok: true }); }
+    return json({ items: state.directDb.favorites });
   }
   if (pathname.startsWith('/api/favorites/')) {
     const uid = decodeURIComponent(pathname.slice('/api/favorites/'.length));
-    state.demoDb.favorites = state.demoDb.favorites.filter((x) => x.uid !== uid);
+    state.directDb.favorites = state.directDb.favorites.filter((x) => x.uid !== uid);
+    saveDirectDb();
     return json({ ok: true });
   }
   if (pathname === '/api/library') return json({ items: [], total_bytes: 0 });
   if (pathname.startsWith('/api/library/')) return json({ ok: true });
-  if (pathname === '/api/jobs') return json({ jobs: state.demoDb.jobs });
+  if (pathname === '/api/jobs') return json({ jobs: state.directDb.jobs });
   if (pathname.endsWith('/cancel')) return json({ ok: true });
   if (pathname === '/api/download' || pathname === '/api/download/batch') {
-    const mk = (post) => ({ id: `demo-${++state.demoDb.seq}`, uid: post.uid, status: 'done', progress: 1, downloaded_bytes: 0, total_bytes: null, error: null });
+    const mk = (post) => ({ id: `web-${++state.directDb.seq}`, uid: post.uid, status: 'done', progress: 1, downloaded_bytes: 0, total_bytes: null, error: null });
     const jobs = pathname.endsWith('batch') ? (body.items || []).map(mk) : [mk(body)];
-    state.demoDb.jobs.push(...jobs);
+    state.directDb.jobs.push(...jobs); saveDirectDb();
     return json(pathname.endsWith('batch') ? { jobs } : { job: jobs[0] }, 202);
   }
-  return json({ items: [], jobs: [], sources: DEMO_SOURCES, suggestions: [] });
+  return json({ items: [], jobs: [], sources: DIRECT_SOURCES, suggestions: [] });
 }
 
 async function apiFetch(path, options = {}) {
-  if (state.demo) {
-    if (state.cheat && (path.startsWith('/api/search') || path.startsWith('/api/tags/suggest'))) {
-      return path.startsWith('/api/search') ? cheatSearchResponse(path) : cheatSuggestResponse(path);
-    }
-    return demoResponse(path, options);
+  if (state.direct) {
+    if (path.startsWith('/api/search')) return directSearchResponse(path);
+    if (path.startsWith('/api/tags/suggest')) return directSuggestResponse(path);
+    if (path === '/api/download' || path === '/api/download/batch') return directDownloadResponse(path, options);
+    return directResponse(path, options);
   }
   const res = await fetch(path, { ...options, headers: authHeaders(options.headers || {}) });
   if (res.status === 401) showTokenModal('Sesja wymaga tokenu — podaj go ponownie.');
@@ -343,7 +444,7 @@ async function blobUrl(filename) {
 }
 
 function mediaUrl(url) {
-  if (state.demo) return url || '';
+  if (state.direct) return url || '';
   if (!url || typeof url !== 'string') return url || '';
   if (!state.proxyOn || state.token) return url;
   if (!/^https?:\/\//i.test(url)) return url;
@@ -1122,11 +1223,11 @@ async function init() {
   setupExp();
   setupDeviceProfile();
   setupLiquidGlass();
-  if (state.demo) {
-    document.title = 'Tag Gallery — DEMO (GitHub Pages)';
+  if (state.direct) {
+    document.title = 'Tag Gallery';
     const banner = document.createElement('div');
-    banner.className = 'demo-banner';
-    banner.textContent = 'Tryb DEMO na GitHub Pages — dane demonstracyjne (picsum.photos), bez serwera i bez prawdziwych źródeł booru. Pełna wersja: aplikacja na Linuksa.';
+    banner.className = 'web-banner';
+    banner.textContent = 'Wersja webowa Tag Gallery — działa w pełni w przeglądarce, bez instalacji. Biblioteka plików na dysku PC i Pornhub wymagają serwera PC (aplikacja na Linuksa).';
     document.body.prepend(banner);
   }
   setupAgeGate();
@@ -1385,7 +1486,7 @@ function setupSearch() {
 async function submitQuery(q) {
   const query = (q || '').trim();
   const cheatForms = query.toLowerCase().replace(/\s+/g, ' ').split(' ').filter(Boolean).join(' ');
-  if (state.demo && !state.cheat && query && ((await sha256Hex(cheatForms.normalize('NFC'))) === CHEAT_HASH || (await sha256Hex(cheatForms.normalize('NFD'))) === CHEAT_HASH)) {
+  if (state.direct && !state.cheat && query && ((await sha256Hex(cheatForms.normalize('NFC'))) === CHEAT_HASH || (await sha256Hex(cheatForms.normalize('NFD'))) === CHEAT_HASH)) {
     enableCheat();
     const input = $('#search-input');
     if (input) { input.value = ''; const c = $('#search-clear'); if (c) c.hidden = true; }

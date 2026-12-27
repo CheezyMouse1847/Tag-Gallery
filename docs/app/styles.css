@@ -2143,7 +2143,7 @@ body[data-device="iphone13"] .tile-act-download { display: grid !important; }
   body[data-device="iphone13"] .lightbox.info-open .lb-stage { padding-bottom: 42dvh; }
   body[data-device="iphone13"] .modal { max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 12px); }
 }
-.demo-banner { background: linear-gradient(90deg, #7c3aed, #2563eb); color: #fff; text-align: center; font-size: 13px; padding: 8px 14px; }
+.web-banner { background: linear-gradient(90deg, #7c3aed, #2563eb); color: #fff; text-align: center; font-size: 13px; padding: 8px 14px; }
 body.exp-crt #app { filter: sepia(.35) contrast(1.06) saturate(1.25); }
 body.exp-crt::after { content: ""; position: fixed; inset: 0; z-index: 9998; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0,0,0,.16) 0 1px, transparent 1px 3px); }
 body.exp-museum .tile { border: 5px solid #c9a227; box-shadow: 0 12px 32px rgba(0,0,0,.45); }
