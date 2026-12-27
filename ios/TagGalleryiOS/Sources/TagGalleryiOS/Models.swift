@@ -35,9 +35,10 @@ struct SearchResponse: Decodable {
     var items: [PostData]
     var hasMore: Bool?
     var tookMs: Int?
+    var notes: [String]?
 
     enum CodingKeys: String, CodingKey {
-        case items
+        case items, notes
         case hasMore = "has_more"
         case tookMs = "took_ms"
     }

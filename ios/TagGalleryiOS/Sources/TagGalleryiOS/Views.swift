@@ -97,6 +97,7 @@ struct SearchView: View {
     @State private var hasMore = false
     @State private var loading = false
     @State private var searchedOnce = false
+    @State private var searchNotes: [String] = []
     @FocusState private var searchFocused: Bool
 
     private let columns = [GridItem(.adaptive(minimum: 170), spacing: 8)]
@@ -114,12 +115,11 @@ struct SearchView: View {
                 }
                 .padding(12)
 
-                if client.isDemo {
-                    Text("Demo — brak połączenia z serwerem Tag Gallery (picsum.photos). Ustaw adres serwera w Ustawieniach.")
-                        .font(.footnote).foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(8)
-                        .background(Color.purple)
+                if !searchNotes.isEmpty {
+                    Text(searchNotes.joined(separator: " "))
+                        .font(.footnote).foregroundStyle(.orange)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 12)
                 }
 
                 if loading && posts.isEmpty {
@@ -182,6 +182,7 @@ struct SearchView: View {
                 page += 1
             }
             hasMore = resp.hasMore ?? false
+            searchNotes = resp.notes ?? []
             searchedOnce = true
         } catch {
             searchedOnce = true
@@ -342,7 +343,7 @@ struct SettingsView: View {
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                     SecureField("Token (jeśli serwer go wymaga)", text: $client.token).focused($fieldFocused)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    Text("Pusty adres = tryb demo. Na telefonie serwer z komputera jest osiągalny po adresie LAN (uruchom: tag-gallery serve --host 0.0.0.0 --token …).")
+                    Text("Pusty adres = tryb standalone: telefon pobiera wyniki bezpośrednio ze źródeł booru (słownik PL→EN wbudowany). Serwer PC jest opcjonalny — daje Pornhub, bibliotekę plików i synchronizację ulubionych (adres LAN serwera, np. tag-gallery serve --host 0.0.0.0 --token …).")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 Section("Filtry") {
@@ -354,7 +355,7 @@ struct SettingsView: View {
                     }
                 }
                 Section("O aplikacji") {
-                    Text("Tag Gallery iOS — natywny klient tego samego API co wersja desktopowa i webowa. Pobieranie plików odbywa się przez Udostępnij/Pobierz na karcie posta.")
+                    Text("Tag Gallery iOS — standalone (bezpośrednie źródła: Danbooru, e621, Gelbooru, Rule34, Safebooru, Konachan, Yandere) albo klient serwera PC. Pobieranie plików odbywa się przez Udostępnij/Pobierz na karcie posta.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }

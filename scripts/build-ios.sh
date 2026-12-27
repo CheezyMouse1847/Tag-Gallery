@@ -71,7 +71,7 @@ src = {
             "name": "Tag Gallery",
             "bundleIdentifier": "com.cheezymouse1847.taggallery",
             "developerName": "CheezyMouse1847",
-            "localizedDescription": "Wyszukiwanie tagow PL/EN po zrodlach booru, siatka wynikow, ulubione, tryb incognito. Wymaga serwera Tag Gallery w sieci LAN (Ustawienia w aplikacji); bez serwera dane demonstracyjne.",
+            "localizedDescription": "Standalone: wyszukiwanie tagow PL/EN bezposrednio ze zrodel booru z telefonu, slownik PL->EN wbudowany, siatka wynikow i ulubione lokalnie. Opcjonalnie serwer PC w LAN (Pornhub, biblioteka plikow, synchronizacja ulubionych).",
             "iconURL": icon,
             "downloadURL": "https://github.com/CheezyMouse1847/Tag-Gallery/releases/download/ios-ipa/tag-gallery.ipa",
             "version": version,

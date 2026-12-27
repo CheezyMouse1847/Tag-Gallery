@@ -2,9 +2,13 @@
 
 Natywny klient SwiftUI na iPhone'a zbudowany na Linuksie przy użyciu
 [xtool](https://github.com/xtool-org/xtool) — zamiennika Xcode dla SwiftPM.
-Aplikacja gada z **tym samym serwerem** co wersja desktopowa i webowa
-(`GET /api/search`, ulubione), a gdy serwer jest nieosiągalny, przechodzi
-w tryb demo z danymi picsum.photos (tak jak wersja webowa na GitHub Pages).
+Aplikacja działa **standalone**: wyniki pobiera bezpośrednio ze źródeł
+booru (Danbooru, e621, Gelbooru, Rule34, Safebooru, Konachan, Yandere),
+a zapytania PL tłumaczy wbudowanym słownikiem (`DictData.swift`,
+generowany przez `scripts/gen-ios-dict.py` z `web/dict.js`) — tak jak
+wersja webowa. Opcjonalny serwer PC (`GET /api/search`, Pornhub,
+biblioteka, synchronizacja ulubionych) ma pierwszeństwo, gdy adres
+jest ustawiony i serwer odpowiada.
 
 ## Funkcje
 
@@ -65,7 +69,7 @@ tag-gallery serve --host 0.0.0.0 --port 3037 --token "$(openssl rand -hex 24)"
 ```
 
 W aplikacji: Ustawienia → adres `http://<IP-komputera>:3037` + ten sam token.
-Bez adresu aplikacja działa w trybie demo (picsum.photos).
+Bez adresu aplikacja działa standalone bezpośrednio ze źródeł booru.
 
 ## Budowanie i publikacja IPA ze źródłem AltStore (automatyczne aktualizacje)
 
