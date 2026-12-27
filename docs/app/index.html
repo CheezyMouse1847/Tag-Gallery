@@ -17,7 +17,7 @@
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="stylesheet" href="styles.css?v=4">
   <script defer src="dict.js?v=1"></script>
-  <script defer src="app.js?v=12"></script>
+  <script defer src="app.js?v=13"></script>
 </head>
 <body>
   <!-- SVG icon sprite (SF-Symbols-like, stroke icons) -->
@@ -351,11 +351,18 @@
                 <label class="field-label" for="measure-underbust">Obwód pod biustem [cm]</label>
                 <input type="number" class="input" id="measure-underbust" value="75" min="1" step="any" inputmode="decimal">
                 <button type="button" class="btn btn-soft" id="measure-photo-auto" hidden>Analizuj automatycznie</button>
+                <button type="button" class="btn btn-soft" id="measure-photo-mannequin" aria-pressed="false" hidden>Tryb manekina</button>
                 <button type="button" class="btn btn-soft" id="measure-photo-clear" hidden>Wyczyść zdjęcie</button>
               </div>
             </div>
 
-            <p class="hint">Model poglądowy. Po wczytaniu zdjęcia linie ustawiają się <strong>automatycznie</strong> (wykrycie sylwetki), bez podawania obwodu — wtedy przyjmuje się umowne 75 cm pod biustem i wynik jest samą proporcją. Możesz też przeciągnąć linie ręcznie. Skala: mm/px = (obwód pod biustem × 10) / odległość linii pionowych [px]; rise = wysokość między poziomymi × skala; projekcja = rise × 0,55; obwód biustu = pod biustem + projekcja.</p>
+            <p class="hint">Model poglądowy. Po wczytaniu zdjęcia analiza (lokalnie, canvas) wykrywa sylwetkę na tle, blok stanika/topu (jego dolna krawędź = linia pod biustem), obrót sylwetki i liczy pewność — linie ustawiają się same. Bez podanego obwodu przyjmuje się umowne 75 cm pod biustem (sama proporcja). Perspektywę koryguje suwak kąta (1/cos). Tryb manekina zdejmuje zdjęcie do konturu sylwetki — zdjęcie nadal nigdzie nie wychodzi. Skala: mm/px = (obwód pod biustem × 10) / odległość linii pionowych [px]; rise = wysokość między poziomymi × skala; projekcja = rise × 0,55; obwód biustu = pod biustem + projekcja.</p>
+
+            <div class="field">
+              <label class="field-label" for="measure-photo-pitch">Perspektywa kamery — patrzenie z góry albo z dołu [°]: <span id="measure-photo-pitch-val">0</span>°</label>
+              <input type="range" class="measure-pitch" id="measure-photo-pitch" min="0" max="50" step="1" value="0">
+              <p class="hint">0° = aparat na wysokości biustu. Oba kierunki (z góry i z dołu) skracają pionową odległość o cos(kąt); suwak tę odległość koryguje.</p>
+            </div>
 
             <div class="measure-photo-stage" id="measure-photo-stage" hidden>
               <img class="measure-photo-img" id="measure-photo-img" alt="Zdjęcie do poglądowego szacunku">
@@ -378,8 +385,13 @@
                 <span class="measure-result-label">Rise</span>
                 <span class="measure-big"><span id="measure-bust-rise">—</span> <small>cm</small></span>
               </div>
+              <div class="measure-result">
+                <span class="measure-result-label">Rozmiar EU (parodia)</span>
+                <span class="measure-big measure-big-cup" id="measure-bust-bra">—</span>
+              </div>
             </div>
-            <p class="hint" id="measure-photo-detail">Wczytaj zdjęcie i przeciągnij linie: górną na szczyt/fullest, dolną pod biust, pionowe na szerokość pod biustem.</p>
+            <p class="hint" id="measure-photo-detail">Wczytaj zdjęcie — analiza ustawi linie automatycznie. Linie możesz też przeciągnąć ręcznie.</p>
+            <p class="hint" id="measure-photo-meta"></p>
           </div>
         </div>
 

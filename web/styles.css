@@ -2302,3 +2302,8 @@ body[data-device="iphone13"] input[type="range"].measure-range-vertical { width:
 .measure-scene-wrap.is-fs .measure-scene { height: var(--measure-scene-h); }
 .measure-scene-wrap:fullscreen { --measure-scene-h: calc(100dvh - 32px); background: var(--bg); padding: 12px; box-sizing: border-box; }
 .measure-scene-wrap:fullscreen .measure-scene { height: var(--measure-scene-h); }
+
+/* Miara: perspektywa, meta wykrywania, manekin */
+.measure-pitch { width: 100%; min-width: 0; }
+body[data-device="iphone13"] input[type="range"].measure-pitch { width: 100%; flex: 1 1 auto; }
+#measure-photo-meta { margin-top: 2px; }

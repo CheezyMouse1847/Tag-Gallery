@@ -1394,6 +1394,9 @@ const measureState = {
   calManual: false,
   photoUrl: null,
   photoLines: { top: 0.30, bottom: 0.70, left: 0.25, right: 0.75 },
+  photoAnalysis: null,
+  photoAuto: false,
+  mannequin: false,
 };
 
 const measureFmt = (v, d = 2) => (Number.isFinite(v) ? v.toFixed(d).replace('.', ',') : '—');
@@ -1641,136 +1644,481 @@ function applyMeasurePhotoLines() {
   if (left) left.style.left = `${(measureState.photoLines.left * 100).toFixed(3)}%`;
   if (right) right.style.left = `${(measureState.photoLines.right * 100).toFixed(3)}%`;
 }
+function measureClamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+// Tabela rozmiarow EU (parodia): obwod pod biustem -> najblizsza podstawa (co 5 cm), miseczka z roznicy.
+const MEASURE_CUPS = ['AA', 'A', 'B', 'C', 'D', 'DD', 'E', 'F', 'G', 'H', 'I', 'J'];
+function measureBraSize(underCm, diffCm) {
+  if (!(underCm > 0) || !Number.isFinite(diffCm)) return null;
+  const band = Math.min(130, Math.max(60, 5 * Math.round(underCm / 5)));
+  const cup = measureCupByDiffCm(diffCm);
+  const idx = MEASURE_CUPS.indexOf(cup);
+  const sisters = [];
+  if (idx >= 0) {
+    if (idx + 1 < MEASURE_CUPS.length && band - 5 >= 60) sisters.push(`${band - 5}${MEASURE_CUPS[idx + 1]}`);
+    if (idx - 1 >= 0 && band + 5 <= 130) sisters.push(`${band + 5}${MEASURE_CUPS[idx - 1]}`);
+  }
+  return { band, cup, label: `${band}${cup}`, sisters };
+}
+function measurePerspectiveFactor(pitchDeg) {
+  const deg = measureClamp(Number(pitchDeg) || 0, 0, 55);
+  return 1 / Math.cos((deg * Math.PI) / 180);
+}
+// Analiza zdjecia (czysta funkcja na pikselach RGBA; lokalnie, bez sieci):
+// - tlo: mediana pikseli ramki + adaptacyjny prog odleglosci koloru,
+// - sylwetka: najdluzszy spojny przebieg w wierszu (bez odcietych ramion),
+// - stanik/top: spojny blok tkaniny (nie-skory) ze skora nad i pod -> dolna krawedz = linia pod biustem,
+// - fallback: profil szerokosci (szczyt -> najwezsze miejsce pod nim),
+// - perspektywa: obrot sylwetki (roll) z regresji srodkow wierszy torsu.
+// Zwraca null, gdy nie da sie wykryc sensownej sylwetki.
+function measureAnalyzeImageData(data, W, H) {
+  if (!data || !(W > 4) || !(H > 4)) return null;
+  const pix = (x, y) => (y * W + x) * 4;
+  const med = (arr) => { if (!arr.length) return 0; const s = arr.slice().sort((a, b) => a - b); return s[s.length >> 1]; };
+  // 1) tlo z ramki (2 px z kazdej strony), odpornie na pojedyncze piksele
+  const ring = [];
+  const stepX = Math.max(1, Math.floor(W / 160));
+  const stepY = Math.max(1, Math.floor(H / 240));
+  for (let x = 0; x < W; x += stepX) {
+    for (const y of [0, 1, H - 1]) {
+      const i = pix(x, y);
+      if (data[i + 3] >= 16) ring.push([data[i], data[i + 1], data[i + 2]]);
+    }
+  }
+  for (let y = 0; y < H; y += stepY) {
+    for (const x of [0, 1, W - 1]) {
+      const i = pix(x, y);
+      if (data[i + 3] >= 16) ring.push([data[i], data[i + 1], data[i + 2]]);
+    }
+  }
+  const bg = ring.length >= 8
+    ? [med(ring.map((c) => c[0])), med(ring.map((c) => c[1])), med(ring.map((c) => c[2]))]
+    : [0, 0, 0];
+  const distBg = (r, g, b) => Math.sqrt((r - bg[0]) ** 2 + (g - bg[1]) ** 2 + (b - bg[2]) ** 2);
+  const noise = med(ring.map(([r, g, b]) => distBg(r, g, b)));
+  const threshold = Math.max(34, Math.min(86, noise * 3 + 26));
+  // 2) skora: regula RGB + YCbCr (dziala dla jasnej i ciemnej karnacji)
+  const isSkin = (r, g, b) => {
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    const rgbOk = r > 48 && g > 24 && b > 12 && mx - mn > 12 && r >= g - 4 && r > b && r - Math.min(g, b) > 14;
+    const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
+    const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
+    const yccOk = cr >= 133 && cr <= 180 && cb >= 76 && cb <= 130 && r > 45;
+    return rgbOk || yccOk;
+  };
+  // 3) wiersze: najdluzszy przebieg sylwetki (luki <= 2 px), skora vs tkanina
+  const rows = new Array(H);
+  const mask = new Uint8Array(W);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = pix(x, y);
+      mask[x] = data[i + 3] >= 16 && distBg(data[i], data[i + 1], data[i + 2]) > threshold ? 1 : 0;
+    }
+    let a = -1, b = -1, best = 0;
+    let x = 0;
+    while (x < W) {
+      if (!mask[x]) { x++; continue; }
+      const start = x;
+      let last = x, gap = 0;
+      while (x < W) {
+        if (mask[x]) { last = x; gap = 0; }
+        else if (++gap > 2) break;
+        x++;
+      }
+      const len = last - start + 1;
+      if (len > best || (len === best && a >= 0 && Math.abs((start + last) / 2 - W / 2) < Math.abs((a + b) / 2 - W / 2))) {
+        best = len; a = start; b = last;
+      }
+    }
+    if (best > 0) {
+      let skin = 0, fabric = 0;
+      for (let xx = a; xx <= b; xx++) {
+        if (!mask[xx]) continue;
+        const i = pix(xx, y);
+        if (isSkin(data[i], data[i + 1], data[i + 2])) skin++; else fabric++;
+      }
+      rows[y] = { a, b, width: b - a + 1, cx: (a + b) / 2, skin, fabric };
+    } else {
+      rows[y] = { a: 0, b: 0, width: 0, cx: W / 2, skin: 0, fabric: 0 };
+    }
+  }
+  // 4) wygladzanie i najwiekszy blok sylwetki
+  const smooth = (arr, r) => {
+    const out = new Array(arr.length);
+    for (let i = 0; i < arr.length; i++) {
+      let sum = 0, n = 0;
+      const lo = Math.max(0, i - r), hi = Math.min(arr.length - 1, i + r);
+      for (let k = lo; k <= hi; k++) { sum += arr[k]; n++; }
+      out[i] = sum / Math.max(1, n);
+    }
+    return out;
+  };
+  const sr = Math.max(2, Math.round(H / 120));
+  const widths = smooth(rows.map((r) => r.width), sr);
+  const centers = smooth(rows.map((r) => r.cx), sr);
+  const fabricRaw = rows.map((r) => (r.skin + r.fabric > 0 ? r.fabric / (r.skin + r.fabric) : 0));
+  const fabricFrac = smooth(fabricRaw, Math.max(1, Math.round(sr / 2)));
+  const minW = Math.max(3, W * 0.025);
+  const segs = [];
+  let s0 = -1, s1 = -1;
+  for (let y = 0; y < H; y++) {
+    if (rows[y].width <= 0 || widths[y] < minW) continue;
+    if (s0 < 0) { s0 = y; s1 = y; }
+    else if (y - s1 <= 3) s1 = y;
+    else { segs.push([s0, s1]); s0 = y; s1 = y; }
+  }
+  if (s0 >= 0) segs.push([s0, s1]);
+  if (!segs.length) return null;
+  segs.sort((p, q) => (q[1] - q[0]) - (p[1] - p[0]));
+  const topY = segs[0][0], botY = segs[0][1];
+  const subjH = botY - topY + 1;
+  if (subjH < Math.max(18, H * 0.10)) return null;
+  const peakLo = Math.round(topY + subjH * 0.06);
+  const peakHi = Math.round(topY + subjH * 0.64);
+  // 5) profil szerokosci: lokalne szczyty + najwezsze miejsce pod szczytem
+  const findProfileBust = () => {
+    const r = Math.max(2, Math.round(subjH * 0.03));
+    let bestP = null;
+    for (let py = Math.max(peakLo + r, 1); py <= Math.min(peakHi - r, botY - 1); py++) {
+      let isPeak = true;
+      for (let k = py - r; k <= py + r; k++) {
+        if (widths[k] > widths[py] + 1e-6) { isPeak = false; break; }
+      }
+      if (!isPeak) continue;
+      const vLo = py + Math.max(2, Math.round(subjH * 0.03));
+      const vHi = Math.min(botY - 1, py + Math.round(subjH * 0.28));
+      let vy = -1, vw = Infinity;
+      for (let k = vLo; k <= vHi; k++) {
+        if (rows[k].width <= 0) continue;
+        if (widths[k] < vw) { vw = widths[k]; vy = k; }
+      }
+      if (vy < 0) continue;
+      const prom = (widths[py] - vw) / Math.max(1, widths[py]);
+      if (prom < 0.008) continue;
+      const pos = (py - topY) / subjH;
+      const prior = Math.exp(-(((pos - 0.30) / 0.20) ** 2));
+      const score = prom + 0.30 * prior;
+      if (!bestP || score > bestP.score) bestP = { peak: py, valley: vy, prom, score };
+    }
+    if (!bestP) {
+      // plaskie szczyty (brak wyraznego lokalnego maksimum) — bierz najszerszy wiersz okna
+      let wy = -1, ww = -1;
+      for (let k = Math.max(1, peakLo); k <= Math.min(botY - 1, peakHi); k++) {
+        if (rows[k].width > 0 && widths[k] > ww) { ww = widths[k]; wy = k; }
+      }
+      if (wy < 0) return null;
+      const vLo = wy + Math.max(2, Math.round(subjH * 0.03));
+      const vHi = Math.min(botY - 1, wy + Math.round(subjH * 0.28));
+      let vy = -1, vw = Infinity;
+      for (let k = vLo; k <= vHi; k++) {
+        if (rows[k].width > 0 && widths[k] < vw) { vw = widths[k]; vy = k; }
+      }
+      if (vy < 0) return null;
+      bestP = { peak: wy, valley: vy, prom: (ww - vw) / Math.max(1, ww), score: 0 };
+    }
+    return bestP;
+  };
+  const profile = findProfileBust();
+  // 6) bloki stanika/topu: tkanina w strefie torsu, ze skora nad (dekolt) i pod (brzuch)
+  const zoneLo = Math.round(topY + subjH * 0.08);
+  const zoneHi = Math.round(topY + subjH * 0.80);
+  const fHi = 0.58, fLo = 0.42;
+  const braBlocks = [];
+  let y = zoneLo;
+  while (y <= zoneHi) {
+    if (fabricFrac[y] < fHi) { y++; continue; }
+    const start = y;
+    while (y <= zoneHi && fabricFrac[y] >= fHi * 0.85) y++;
+    const end = y - 1;
+    const len = end - start + 1;
+    if (len < Math.max(3, Math.round(subjH * 0.03)) || len > Math.round(subjH * 0.45)) continue;
+    const upLo = Math.max(topY, start - Math.round(subjH * 0.14));
+    const dnHi = Math.min(botY, end + Math.round(subjH * 0.14));
+    let upMin = 1, dnMin = 1;
+    for (let k = upLo; k < start; k++) upMin = Math.min(upMin, fabricFrac[k]);
+    for (let k = end + 1; k <= dnHi; k++) dnMin = Math.min(dnMin, fabricFrac[k]);
+    const hasUp = start > zoneLo && upMin <= fLo;
+    const hasDown = end < zoneHi && dnMin <= fLo * 1.15;
+    if (!hasUp || !hasDown) continue;
+    const mid = (start + end) / 2;
+    const score = (1 - dnMin) + 0.5 * (1 - upMin) - Math.abs(mid - (topY + subjH * 0.38)) / subjH;
+    braBlocks.push({ start, end, score });
+  }
+  let bestBra = null;
+  for (const blk of braBlocks) {
+    if (!bestBra || blk.score > bestBra.score) bestBra = blk;
+  }
+  // 7) wybor linii
+  let topRow = profile ? profile.peak : null;
+  let bottomRow = profile ? profile.valley : null;
+  let braCover = null;
+  if (bestBra) {
+    const tLo = Math.max(topY + 1, bestBra.start - Math.round(subjH * 0.08));
+    const tHi = Math.max(tLo, bestBra.end - 1);
+    let wy = -1, ww = -1;
+    for (let k = tLo; k <= tHi; k++) {
+      if (rows[k].width > 0 && widths[k] > ww) { ww = widths[k]; wy = k; }
+    }
+    if (wy >= 0 && bestBra.end > wy + 1) {
+      topRow = wy;
+      bottomRow = bestBra.end;
+      braCover = { start: bestBra.start, end: bestBra.end };
+    }
+  }
+  if (topRow == null || bottomRow == null) return null;
+  while (bottomRow > topRow + 1 && rows[bottomRow].width <= 0) bottomRow--;
+  while (topRow < bottomRow - 1 && rows[topRow].width <= 0) topRow++;
+  if (!(bottomRow > topRow) || rows[topRow].width <= 0 || rows[bottomRow].width <= 0) return null;
+  // 8) obrot sylwetki (roll) z regresji srodkow wierszy torsu
+  let tiltDeg = 0;
+  {
+    const ryLo = Math.max(topY, topRow - Math.round(subjH * 0.12));
+    const ryHi = Math.min(botY, bottomRow + Math.round(subjH * 0.12));
+    let n = 0, sy = 0, sx = 0, syy = 0, sxy = 0, sxx = 0;
+    for (let k = ryLo; k <= ryHi; k++) {
+      if (rows[k].width <= 0) continue;
+      const cx = rows[k].cx;
+      n++; sy += k; sx += cx; syy += k * k; sxy += cx * k; sxx += cx * cx;
+    }
+    if (n > 6) {
+      const denY = n * syy - sy * sy;
+      const denX = n * sxx - sx * sx;
+      if (Math.abs(denY) > 1e-9 && Math.abs(denX) > 1e-9) {
+        const slope = (n * sxy - sx * sy) / denY;
+        const corr2 = ((n * sxy - sx * sy) ** 2) / (denY * denX);
+        const deg = (Math.atan(slope * Math.min(1, Math.max(0, corr2))) * 180) / Math.PI;
+        tiltDeg = measureClamp(deg, -25, 25);
+        if (Math.abs(tiltDeg) < 0.8) tiltDeg = 0;
+      }
+    }
+  }
+  // 9) pewnosc i dane dla manekina
+  const prom = braCover
+    ? Math.max(0, (widths[topRow] - widths[bottomRow]) / Math.max(1, widths[topRow]))
+    : Math.max(0, profile ? profile.prom : 0);
+  let confidence = 34;
+  confidence += 28 * measureClamp(prom / 0.12, 0, 1);
+  if (braCover) confidence += 20;
+  confidence += 10 * measureClamp(subjH / (H * 0.5), 0, 1);
+  if (noise > 26) confidence -= 12;
+  if (rows[bottomRow].width < W * 0.06) confidence -= 10;
+  confidence = Math.round(measureClamp(confidence, 5, 95));
+  const rowRuns = new Array(H).fill(null);
+  for (let k = topY; k <= botY; k++) {
+    if (rows[k].width > 0) rowRuns[k] = [rows[k].a, rows[k].b];
+  }
+  return {
+    W, H,
+    lines: {
+      top: measureClamp01(topRow / H),
+      bottom: measureClamp01(bottomRow / H),
+      left: measureClamp01(rows[bottomRow].a / W),
+      right: measureClamp01(rows[bottomRow].b / W),
+    },
+    confidence,
+    braCover,
+    tiltDeg: Number(tiltDeg.toFixed(1)),
+    rowRuns,
+  };
+}
 function setMeasurePhotoResultDash() {
   const bust = $('#measure-bust-cm');
   const cup = $('#measure-bust-cup');
   const rise = $('#measure-bust-rise');
+  const bra = $('#measure-bust-bra');
   if (bust) bust.textContent = '—';
   if (cup) cup.textContent = '—';
   if (rise) rise.textContent = '—';
+  if (bra) bra.textContent = '—';
 }
 function updateMeasurePhotoResult() {
   const stage = $('#measure-photo-stage');
   const detail = $('#measure-photo-detail');
+  const meta = $('#measure-photo-meta');
   if (!stage || !measureState.photoUrl || stage.hidden) {
     setMeasurePhotoResultDash();
-    if (detail) detail.textContent = 'Wczytaj zdjęcie i przeciągnij linie: górną na szczyt/fullest, dolną pod biust, pionowe na szerokość pod biustem.';
+    if (detail) detail.textContent = 'Wczytaj zdjęcie — analiza ustawi linie automatycznie. Linie możesz też przeciągnąć ręcznie.';
+    if (meta) meta.textContent = '';
     return;
   }
   const rect = stage.getBoundingClientRect();
-  const under = parseMeasureNum($('#measure-underbust'));
+  const underRaw = parseMeasureNum($('#measure-underbust'));
+  const under = underRaw > 0 ? underRaw : 75;
   const vDistPx = Math.abs(measureState.photoLines.bottom - measureState.photoLines.top) * rect.height;
   const hDistPx = Math.abs(measureState.photoLines.right - measureState.photoLines.left) * rect.width;
   if (!(under > 0) || !(hDistPx > 0) || !(rect.height > 0)) {
     setMeasurePhotoResultDash();
     if (detail) detail.textContent = 'Uzupełnij obwód pod biustem i ustaw linie pionowe w różnych miejscach.';
+    if (meta) meta.textContent = '';
     return;
   }
   // Skala: mm/px = (obwód_pod_biustem_cm * 10) / odległość_pionowych_linii_px.
   const scaleMmPerPx = (under * 10) / hDistPx;
-  const riseCm = (vDistPx * scaleMmPerPx) / 10;
+  const pitch = parseMeasureNum($('#measure-photo-pitch')) || 0;
+  const persp = measurePerspectiveFactor(pitch);
+  const riseRawCm = (vDistPx * scaleMmPerPx) / 10;
+  // Perspektywa (patrzenie z gory/dolu) skraca pion o cos(kat) -> korekta 1/cos.
+  const riseCm = riseRawCm * persp;
   // Model poglądowy: projekcja_cm = rise_cm * 0,55.
   const projectionCm = riseCm * 0.55;
   const bustCm = under + projectionCm;
+  const bra = measureBraSize(under, projectionCm);
   const bustEl = $('#measure-bust-cm');
   const cupEl = $('#measure-bust-cup');
   const riseEl = $('#measure-bust-rise');
+  const braEl = $('#measure-bust-bra');
   if (bustEl) bustEl.textContent = measureFmt(bustCm, 1);
   if (cupEl) cupEl.textContent = measureCupByDiffCm(projectionCm);
   if (riseEl) riseEl.textContent = measureFmt(riseCm, 2);
-  if (detail) detail.textContent = `Skala: ${measureFmt(scaleMmPerPx, 4)} mm/px · rise: ${measureFmt(riseCm, 2)} cm · projekcja = rise × 0,55 = ${measureFmt(projectionCm, 2)} cm · obwód biustu = ${measureFmt(under, 1)} + ${measureFmt(projectionCm, 2)} = ${measureFmt(bustCm, 1)} cm (szacunek poglądowy — nie pomiar medyczny).`;
+  if (braEl) braEl.textContent = bra ? bra.label : '—';
+  if (detail) {
+    const perspText = pitch > 0
+      ? ` · perspektywa: ${measureFmt(pitch, 0)}° → korekta ×${measureFmt(persp, 2)} (${measureFmt(riseRawCm, 2)} → ${measureFmt(riseCm, 2)} cm)`
+      : '';
+    const sizeText = bra
+      ? ` · rozmiar EU (parodia): ${bra.label}${bra.sisters.length ? ` (siostrzane: ${bra.sisters.join(', ')})` : ''}`
+      : '';
+    detail.textContent = `Skala: ${measureFmt(scaleMmPerPx, 4)} mm/px · rise: ${measureFmt(riseCm, 2)} cm${perspText} · projekcja = rise × 0,55 = ${measureFmt(projectionCm, 2)} cm · obwód biustu = ${measureFmt(under, 1)} + ${measureFmt(projectionCm, 2)} = ${measureFmt(bustCm, 1)} cm${sizeText} (szacunek poglądowy — nie pomiar medyczny).`;
+  }
+  if (meta) {
+    const an = measureState.photoAnalysis;
+    if (an) {
+      const parts = [
+        an.braCover ? 'stanik/top wykryty (dolna krawędź = linia pod biustem)' : 'sylwetka (bez wyraźnego stanika/topu)',
+        `pewność ${an.confidence}%`,
+      ];
+      if (Math.abs(an.tiltDeg) >= 0.8) parts.push(`obrót sylwetki ${measureFmt(an.tiltDeg, 1)}°`);
+      if (!(underRaw > 0)) parts.push('obwód pod biustem: przyjęto 75 cm (proporcja)');
+      meta.textContent = `Auto: ${parts.join(' · ')}.`;
+    } else {
+      meta.textContent = 'Auto: nie wykryto sylwetki — ustaw linie ręcznie.';
+    }
+  }
+}
+// Manekin: zdejmuje zdjecie do schematycznego konturu sylwetki (bez szczegolow),
+// z zaznaczonym wykrytym blokiem stanika/topu. Rysowane lokalnie na canvas.
+function buildMeasureMannequin() {
+  const an = measureState.photoAnalysis;
+  if (!an || !an.rowRuns || !(an.W > 0) || !(an.H > 0)) return null;
+  const { W, H, rowRuns } = an;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#181824');
+  bg.addColorStop(1, '#0d0d14');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x < W; x += 24) { ctx.beginPath(); ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, H); ctx.stroke(); }
+  for (let y = 0; y < H; y += 24) { ctx.beginPath(); ctx.moveTo(0, y + 0.5); ctx.lineTo(W, y + 0.5); ctx.stroke(); }
+  const fill = ctx.createLinearGradient(0, 0, W, 0);
+  fill.addColorStop(0, '#7f7a99');
+  fill.addColorStop(0.5, '#ded9ec');
+  fill.addColorStop(1, '#7f7a99');
+  const bra = an.braCover;
+  for (let y = 0; y < H; y++) {
+    const run = rowRuns[y];
+    if (!run) continue;
+    const a = run[0], b = run[1];
+    ctx.fillStyle = fill;
+    ctx.fillRect(a, y, b - a + 1, 1);
+    if (bra && y >= bra.start && y <= bra.end) {
+      ctx.fillStyle = 'rgba(255, 72, 132, 0.55)';
+      ctx.fillRect(a, y, b - a + 1, 1);
+    }
+  }
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+  ctx.lineWidth = 1.25;
+  for (const idx of [0, 1]) {
+    ctx.beginPath();
+    let streak = false;
+    for (let y = 0; y < H; y++) {
+      const run = rowRuns[y];
+      if (!run) { streak = false; continue; }
+      const x = run[idx];
+      if (!streak) { ctx.moveTo(x, y); streak = true; } else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  if (bra) {
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.font = `600 ${Math.max(10, Math.round(H * 0.022))}px system-ui, sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.fillText('stanik / top', 10, Math.max(14, bra.start - 4));
+  }
+  return c.toDataURL('image/png');
 }
 function clearMeasurePhoto() {
   if (measureState.photoUrl) {
     try { URL.revokeObjectURL(measureState.photoUrl); } catch {}
     measureState.photoUrl = null;
   }
+  measureState.photoAnalysis = null;
+  measureState.mannequin = false;
+  measureState.photoAuto = false;
   const img = $('#measure-photo-img');
-  if (img) { img.removeAttribute('src'); img.src = ''; }
+  if (img) { img.onload = null; img.onerror = null; img.removeAttribute('src'); img.src = ''; }
   const stage = $('#measure-photo-stage');
   if (stage) stage.hidden = true;
   const clearBtn = $('#measure-photo-clear');
   if (clearBtn) clearBtn.hidden = true;
   const autoBtn = $('#measure-photo-auto');
   if (autoBtn) autoBtn.hidden = true;
+  const manBtn = $('#measure-photo-mannequin');
+  if (manBtn) {
+    manBtn.hidden = true;
+    manBtn.setAttribute('aria-pressed', 'false');
+    manBtn.textContent = 'Tryb manekina';
+  }
+  const pitch = $('#measure-photo-pitch');
+  if (pitch) { pitch.value = '0'; syncRangeFill(pitch); }
+  const pitchVal = $('#measure-photo-pitch-val');
+  if (pitchVal) pitchVal.textContent = '0';
   const input = $('#measure-photo-input');
   if (input) input.value = '';
   updateMeasurePhotoResult();
 }
-// Auto-analiza zdjecia: wykrywa sylwetke wzgledem tla (lokalnie, canvas),
-// ustawia linie pomiarowe na najszerszym miejscu torsu (gora) i na zwężeniu
-// ponizej (dol), a linie pionowe na szerokosci w tym dolnym miejscu.
-// Bez podanego obwodu wynik jest sama proporcja (wewn. przyjete 75 cm).
+// Auto-analiza zdjecia: rysuje zdjecie na canvas (lokalnie), liczy analize
+// (sylwetka, stanik/top, obrot, pewnosc), ustawia linie i odswieza wyniki.
 function autoAnalyzeMeasurePhoto(img) {
   try {
     const natW = img.naturalWidth || 0;
     const natH = img.naturalHeight || 0;
     if (!(natW > 0) || !(natH > 0)) return false;
-    const W = Math.max(2, Math.min(480, natW));
-    const H = Math.max(2, Math.round((natH * W) / natW));
+    const scale = Math.min(1, 480 / natW, 720 / natH);
+    const W = Math.max(2, Math.round(natW * scale));
+    const H = Math.max(2, Math.round(natH * scale));
     const c = document.createElement('canvas');
     c.width = W; c.height = H;
     const ctx = c.getContext('2d');
     if (!ctx) return false;
     ctx.drawImage(img, 0, 0, W, H);
     const data = ctx.getImageData(0, 0, W, H).data;
-    // Kolor tla: srednia z rogów obrazu.
-    let br = 0, bgc = 0, bb = 0, bn = 0;
-    const corners = [[0, 0], [W - 1, 0], [0, H - 1], [W - 1, H - 1]];
-    for (const [cx, cy] of corners) {
-      const i = (cy * W + cx) * 4;
-      br += data[i]; bgc += data[i + 1]; bb += data[i + 2]; bn++;
+    const res = measureAnalyzeImageData(data, W, H);
+    if (!res) {
+      measureState.photoAnalysis = null;
+      measureState.photoAuto = false;
+      updateMeasurePhotoResult();
+      return false;
     }
-    if (!bn) return false;
-    br /= bn; bgc /= bn; bb /= bn;
-    // Zakresy sylwetki per wiersz (maska = piksel wyraźnie różny od tla i nieprzezroczysty).
-    const rows = [];
-    for (let y = 0; y < H; y++) {
-      let minX = -1, maxX = -1, count = 0;
-      const base = y * W * 4;
-      for (let x = 0; x < W; x++) {
-        const i = base + x * 4;
-        if (data[i + 3] < 10) continue;
-        const dr = data[i] - br, dg = data[i + 1] - bgc, db = data[i + 2] - bb;
-        if (dr * dr + dg * dg + db * db > 48 * 48) {
-          if (minX < 0) minX = x;
-          maxX = x; count++;
-        }
-      }
-      rows.push({ y, minX, maxX, width: count > 0 ? maxX - minX + 1 : 0, count });
-    }
-    const filled = rows.filter((r) => r.count > W * 0.04);
-    if (filled.length < 10) return false;
-    const topY = filled[0].y;
-    const botY = filled[filled.length - 1].y;
-    const subjH = Math.max(1, botY - topY);
-    // Góra: najszerszy wiersz w górnej połowie sylwetki.
-    let bust = rows[filled[0].y];
-    for (const r of filled) {
-      if (r.y > topY + subjH * 0.55) break;
-      if (r.width > bust.width) bust = r;
-    }
-    // Dół: najwęższy wiersz w paśmie poniżej szczytu (ok. +6%..+40% wysokosci sylwetki).
-    let under = null;
-    for (const r of filled) {
-      if (r.y < bust.y + subjH * 0.06) continue;
-      if (r.y > bust.y + subjH * 0.40) break;
-      if (!under || r.width < under.width) under = r;
-    }
-    if (!under || !(bust.width > 0) || !(under.width > 0)) return false;
-    measureState.photoLines = {
-      top: bust.y / H,
-      bottom: under.y / H,
-      left: Math.max(0, under.minX) / W,
-      right: Math.max(0, under.maxX) / W,
-    };
+    measureState.photoAnalysis = res;
+    measureState.photoLines = { ...res.lines };
     measureState.photoAuto = true;
     applyMeasurePhotoLines();
+    if (measureState.mannequin) {
+      const url = buildMeasureMannequin();
+      const el = $('#measure-photo-img');
+      if (url && el) el.src = url;
+    }
     updateMeasurePhotoResult();
-    const detail = $('#measure-photo-detail');
-    if (detail) detail.textContent += ' Linie wykryte automatycznie z sylwetki (proporcja; obwód pod biustem przyjęto 75 cm — możesz zmienić pole wyżej albo poprawić linie ręcznie).';
     return true;
-  } catch { return false; }
+  } catch {
+    measureState.photoAnalysis = null;
+    measureState.photoAuto = false;
+    return false;
+  }
 }
 function setupMeasurePhotoLine(el, key, axis) {
   if (!el) return;
@@ -1910,18 +2258,27 @@ function setupMeasure() {
     const stage = $('#measure-photo-stage');
     if (!img || !stage) return;
     img.onload = () => {
-      try {
-        const c = document.createElement('canvas');
-        c.width = img.naturalWidth || 1;
-        c.height = img.naturalHeight || 1;
-        c.getContext('2d')?.drawImage(img, 0, 0, c.width, c.height);
-      } catch {}
+      img.onload = null;
+      img.onerror = null;
       measureState.photoLines = { top: 0.30, bottom: 0.70, left: 0.25, right: 0.75 };
+      measureState.photoAnalysis = null;
+      measureState.mannequin = false;
+      measureState.photoAuto = false;
       stage.hidden = false;
       const clearBtn = $('#measure-photo-clear');
       if (clearBtn) clearBtn.hidden = false;
       const autoBtn = $('#measure-photo-auto');
       if (autoBtn) autoBtn.hidden = false;
+      const manBtn = $('#measure-photo-mannequin');
+      if (manBtn) {
+        manBtn.hidden = false;
+        manBtn.setAttribute('aria-pressed', 'false');
+        manBtn.textContent = 'Tryb manekina';
+      }
+      const pitch = $('#measure-photo-pitch');
+      const pitchVal = $('#measure-photo-pitch-val');
+      if (pitch) { pitch.value = '0'; syncRangeFill(pitch); }
+      if (pitchVal) pitchVal.textContent = '0';
       if (autoAnalyzeMeasurePhoto(img)) return;
       applyMeasurePhotoLines();
       requestAnimationFrame(updateMeasurePhotoResult);
@@ -1930,11 +2287,43 @@ function setupMeasure() {
     img.onerror = () => { toast('Nie udało się wczytać zdjęcia.', 'error'); clearMeasurePhoto(); };
     img.src = url;
   });
+  const setMannequin = (on) => {
+    const imgEl = $('#measure-photo-img');
+    if (!imgEl) return;
+    if (on) {
+      const url = buildMeasureMannequin();
+      if (!url) { toast('Najpierw przeanalizuj zdjęcie — manekin potrzebuje wykrytej sylwetki.', 'info'); return; }
+      measureState.mannequin = true;
+      imgEl.src = url;
+    } else {
+      measureState.mannequin = false;
+      if (measureState.photoUrl) imgEl.src = measureState.photoUrl;
+    }
+    const btn = $('#measure-photo-mannequin');
+    if (btn) {
+      btn.setAttribute('aria-pressed', String(measureState.mannequin));
+      btn.textContent = measureState.mannequin ? 'Pokaż zdjęcie' : 'Tryb manekina';
+    }
+  };
   $('#measure-photo-clear')?.addEventListener('click', clearMeasurePhoto);
   $('#measure-photo-auto')?.addEventListener('click', () => {
-    const img = $('#measure-photo-img');
-    if (!img || !measureState.photoUrl) { toast('Najpierw wczytaj zdjęcie.', 'info'); return; }
-    if (!autoAnalyzeMeasurePhoto(img)) toast('Nie udało się wykryć sylwetki — ustaw linie ręcznie.', 'error');
+    if (!measureState.photoUrl) { toast('Najpierw wczytaj zdjęcie.', 'info'); return; }
+    const src = new Image();
+    src.onload = () => {
+      if (!autoAnalyzeMeasurePhoto(src)) toast('Nie udało się wykryć sylwetki — ustaw linie ręcznie.', 'error');
+      else toast('Przeanalizowano zdjęcie.', 'success');
+    };
+    src.onerror = () => toast('Nie udało się wczytać zdjęcia.', 'error');
+    src.src = measureState.photoUrl;
+  });
+  $('#measure-photo-mannequin')?.addEventListener('click', () => setMannequin(!measureState.mannequin));
+  const pitchEl = $('#measure-photo-pitch');
+  const pitchValEl = $('#measure-photo-pitch-val');
+  if (pitchEl) { syncRangeFill(pitchEl); if (pitchValEl) pitchValEl.textContent = pitchEl.value; }
+  pitchEl?.addEventListener('input', () => {
+    if (pitchValEl) pitchValEl.textContent = pitchEl.value;
+    syncRangeFill(pitchEl);
+    updateMeasurePhotoResult();
   });
   $('#measure-underbust')?.addEventListener('input', updateMeasurePhotoResult);
   setupMeasurePhotoLine($('#measure-line-top'), 'top', 'y');
