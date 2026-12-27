@@ -17,7 +17,7 @@
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="stylesheet" href="styles.css?v=4">
   <script defer src="dict.js?v=1"></script>
-  <script defer src="app.js?v=17"></script>
+  <script defer src="app.js?v=18"></script>
 </head>
 <body>
   <!-- SVG icon sprite (SF-Symbols-like, stroke icons) -->
@@ -66,7 +66,7 @@
     <section class="gate-card" role="dialog" aria-modal="true" aria-labelledby="gate-title">
       <span class="brand-mark gate-logo" aria-hidden="true"><svg class="icon"><use href="#i-logo"></use></svg></span>
       <p class="gate-wordmark">Tag Gallery</p>
-      <span class="pill pill-18">18+</span>
+      <span class="pill pill-18">18+</span><span class="pill" data-heat-chip title="Poziom napalenia (lokalnie)">🔥 0%</span>
       <h1 id="gate-title">Treści explicit — tylko dla dorosłych</h1>
       <p class="gate-lead">Ta aplikacja wyszukuje explicite treści pornograficzne z zewnętrznych serwisów booru i pokazuje je bez domyślnego rozmywania. To miejsce wyłącznie dla osób pełnoletnich.</p>
       <ul class="gate-list">
@@ -92,7 +92,7 @@
           <span class="brand-name">Tag Gallery</span>
           <span class="brand-sub">Galeria wielu źródeł</span>
         </div>
-        <span class="pill pill-18">18+</span>
+        <span class="pill pill-18">18+</span><span class="pill" data-heat-chip title="Poziom napalenia (lokalnie)">🔥 0%</span>
       </div>
       <nav class="side-nav" aria-label="Główne">
         <a class="side-link" href="#/search" data-route="search"><svg class="icon"><use href="#i-search"></use></svg><span>Szukaj</span></a>
@@ -122,7 +122,7 @@
         <span class="brand-mark brand-mark-sm" aria-hidden="true"><svg class="icon"><use href="#i-logo"></use></svg></span>
         <span class="mobile-title" id="mobile-title">Galeria</span>
       </div>
-      <span class="pill pill-18">18+</span>
+      <span class="pill pill-18">18+</span><span class="pill" data-heat-chip title="Poziom napalenia (lokalnie)">🔥 0%</span>
     </div>
 
     <main class="main" id="main" tabindex="-1">
@@ -135,6 +135,21 @@
           </div>
         </header>
 
+        <div class="card creator-card">
+          <details id="creator-details">
+            <summary>Kreator sceny — zbuduj zapytanie z klocków</summary>
+            <div class="measure-pad">
+              <p class="hint">Wybierz elementy albo zostaw „losowe” — losowanie waży Twój profil fetyszy z Ustawień.</p>
+              <div class="form-grid" id="creator-slots"></div>
+              <div class="creator-actions">
+                <button type="button" class="btn btn-primary" id="creator-build">Szukaj takiej sceny</button>
+                <button type="button" class="btn btn-soft" id="creator-fill-random">Wylosuj wszystko</button>
+                <span class="hint" id="creator-preview"></span>
+              </div>
+            </div>
+          </details>
+        </div>
+
         <div class="search-area">
           <form class="search-form" id="search-form" role="search" autocomplete="off">
             <div class="search-field" id="search-field">
@@ -145,6 +160,7 @@
             </div>
             <div class="suggest" id="suggest" role="listbox" aria-label="Podpowiedzi tagów" hidden></div>
           </form>
+          <button type="button" class="btn btn-soft btn-sm" id="story-open">▶ Story</button>
           <div class="search-meta">
             <div class="quick-row" id="recent-row"></div>
           </div>
@@ -464,8 +480,14 @@
             <form class="chat-form" id="chat-form">
               <input class="input" id="chat-input" placeholder="Napisz do Zuzy…" autocomplete="off" enterkeyhint="send" aria-label="Wiadomość do Zuzy">
               <button type="submit" class="btn btn-primary" id="chat-send">Wyślij</button>
+              <button type="button" class="btn btn-soft" id="chat-scene-btn">🎲 Zuza wymyśla scenę</button>
+              <button type="button" class="btn btn-primary" id="chat-scene-search" hidden>🔎 Szukaj sceny Zuzy</button>
               <button type="button" class="btn btn-soft" id="chat-clear">Wyczyść</button>
             </form>
+            <p class="hint">
+              <label class="chat-opt"><input type="checkbox" id="chat-voice"> Czytaj odpowiedzi Zuzy (głos)</label>
+              <label class="chat-opt"><input type="checkbox" id="chat-autocomment"> Auto-komentarz Zuzy po otwarciu posta</label>
+            </p>
           </div>
         </div>
       </section>
@@ -478,6 +500,37 @@
           </div>
         </header>
         <div id="settings-content" class="settings"></div>
+
+        <div class="card measure-card" style="margin-top:14px">
+          <div class="measure-pad">
+            <h2 class="measure-title">Profil fetyszy</h2>
+            <p class="hint">Suwaki ważą losowanie w Kreatorze sceny i podpowiedzi Zuzy. Zapisywane tylko lokalnie w przeglądarce.</p>
+            <div id="fetish-profile"></div>
+          </div>
+        </div>
+
+        <div class="card measure-card" style="margin-top:14px">
+          <div class="measure-pad">
+            <h2 class="measure-title">Sejf prywatności</h2>
+            <p class="hint">PIN (4–6 cyfr) blokuje aplikację po ponownym otwarciu. Ekran panic (też Alt+P) natychmiast pokazuje niewinną kartkę; kliknięcie w nią wraca do blokady PIN.</p>
+            <div class="form-grid">
+              <div class="field">
+                <label class="field-label" for="sejf-current">Aktualny PIN (jeśli ustawiony)</label>
+                <input class="input" id="sejf-current" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" placeholder="••••">
+              </div>
+              <div class="field">
+                <label class="field-label" for="sejf-new">Nowy PIN</label>
+                <input class="input" id="sejf-new" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="4–6 cyfr">
+              </div>
+            </div>
+            <div class="creator-actions">
+              <button type="button" class="btn btn-primary btn-sm" id="sejf-set">Ustaw / zmień PIN</button>
+              <button type="button" class="btn btn-soft btn-sm" id="sejf-remove">Usuń PIN</button>
+              <button type="button" class="btn btn-soft btn-sm" id="panic-btn">🚨 Ekran panic</button>
+              <span class="hint" id="sejf-status"></span>
+            </div>
+          </div>
+        </div>
       </section>
     </main>
 
@@ -550,6 +603,10 @@
           <a class="lb-btn lb-btn-round" id="lb-external" target="_blank" rel="noopener noreferrer" aria-label="Otwórz post w źródle"><svg class="icon"><use href="#i-external"></use></svg></a>
         </div>
       </header>
+      <div class="lb-zuza-bar" id="lb-zuza-bar">
+        <button type="button" class="btn btn-soft btn-sm" id="lb-zuza-btn">💬 Komentarz Zuzy</button>
+        <span class="hint" id="lb-zuza-text"></span>
+      </div>
       <div class="lb-body">
         <div class="lb-stage" id="lb-stage">
           <button type="button" class="lb-nav lb-prev" id="lb-prev" aria-label="Poprzedni"><svg class="icon"><use href="#i-chev-left"></use></svg></button>
@@ -558,6 +615,41 @@
         </div>
         <aside class="lb-info" id="lb-info" aria-label="Informacje o poście"></aside>
       </div>
+    </div>
+  </div>
+
+  <!-- ===== Story mode ===== -->
+  <div class="story-overlay" id="story-overlay" hidden>
+    <div class="story-top">
+      <span class="hint" id="story-counter"></span>
+      <button type="button" class="lb-btn lb-btn-round" id="story-close" aria-label="Zamknij Story"><svg class="icon"><use href="#i-x"></use></svg></button>
+    </div>
+    <button type="button" class="story-zone story-prev" id="story-prev" aria-label="Poprzedni post"></button>
+    <img class="story-img" id="story-img" alt="">
+    <button type="button" class="story-zone story-next" id="story-next" aria-label="Następny post"></button>
+    <div class="story-bottom">
+      <button type="button" class="btn btn-soft" id="story-fav">🤍 Ulubione</button>
+      <span class="hint" id="story-tags"></span>
+    </div>
+  </div>
+
+  <!-- ===== Sejf PIN + ekran panic ===== -->
+  <div class="sejf-gate" id="sejf-gate" hidden>
+    <section class="sejf-card" role="dialog" aria-modal="true" aria-labelledby="sejf-title">
+      <h2 id="sejf-title">Sejf prywatności</h2>
+      <p class="hint">Podaj PIN, aby odblokować Tag Gallery.</p>
+      <form id="sejf-form" class="chat-form">
+        <input class="input" id="sejf-pin" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" placeholder="PIN" aria-label="PIN">
+        <button class="btn btn-primary" type="submit">Odblokuj</button>
+      </form>
+      <p class="hint" id="sejf-gate-status"></p>
+    </section>
+  </div>
+  <div class="panic-cover" id="panic-cover" hidden role="button" aria-label="Ekran panic — kliknij, aby wrócić">
+    <div class="panic-inner">
+      <h2>Notatki</h2>
+      <p>Lista zakupów: kawa, mleko, chleb, jajka.</p>
+      <p class="hint">Kliknij ekran, aby wrócić.</p>
     </div>
   </div>
 

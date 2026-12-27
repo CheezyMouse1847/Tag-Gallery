@@ -2749,7 +2749,7 @@ async function zuzaWebLLMReply(messages) {
   }
   setZuzaStatus('Zuza myśli…');
   const res = await zuzaState.engine.chat.completions.create({
-    messages: [{ role: 'system', content: ZUZA_SYSTEM_PROMPT }, ...messages],
+    messages: [{ role: 'system', content: ZUZA_SYSTEM_PROMPT + zuzaHeatSuffix() }, ...messages],
     temperature: 0.85,
     max_tokens: 220,
   });
@@ -2762,13 +2762,13 @@ async function zuzaServerReply(messages) {
   const res = await apiFetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ messages, model: model || undefined }),
+    body: JSON.stringify({ messages, model: model || undefined, context_heat: Math.round(heatLevel()) }),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data?.error?.message || data?.message || `Serwer czatu zwrócił HTTP ${res.status}`);
   return String(data.reply || '').trim();
 }
-async function sendZuza(text) {
+async function sendZuza(text, opts = {}) {
   if (zuzaState.busy) return;
   zuzaState.busy = true;
   const sendBtn = $('#chat-send');
@@ -2777,6 +2777,7 @@ async function sendZuza(text) {
   msgs.push({ role: 'user', content: text });
   saveZuzaHistory(msgs);
   renderZuzaMessages(msgs);
+  bumpHeat(2);
   try {
     let reply;
     try {
@@ -2788,6 +2789,8 @@ async function sendZuza(text) {
     msgs.push({ role: 'assistant', content: reply });
     saveZuzaHistory(msgs);
     renderZuzaMessages(msgs);
+    if (opts.parseTags) zuzaOfferSceneSearch(reply);
+    if (localStorage.getItem('tg_zuza_voice') === '1') speakZuza(reply);
     setZuzaStatus('Zuza jest gotowa.');
   } catch (e) {
     setZuzaStatus(`Zuza nie odpowiedziała: ${e?.message || e}. Włącz WebGPU (Chrome) albo uruchom serwer PC z Ollamą (ollama serve, model np. llama3.1:8b) i spróbuj ponownie.`);
@@ -2830,6 +2833,336 @@ function setupZuza() {
     renderZuzaMessages([]);
     setZuzaStatus('Historia wyczyszczona. Napisz coś do Zuzy.');
   });
+  const voiceBox = $('#chat-voice');
+  if (voiceBox) {
+    voiceBox.checked = localStorage.getItem('tg_zuza_voice') === '1';
+    voiceBox.addEventListener('change', () => {
+      try { localStorage.setItem('tg_zuza_voice', voiceBox.checked ? '1' : '0'); } catch {}
+      if (!voiceBox.checked) { try { speechSynthesis.cancel(); } catch {} }
+    });
+  }
+  const autoBox = $('#chat-autocomment');
+  if (autoBox) {
+    autoBox.checked = localStorage.getItem('tg_zuza_autocomment') === '1';
+    autoBox.addEventListener('change', () => { try { localStorage.setItem('tg_zuza_autocomment', autoBox.checked ? '1' : '0'); } catch {} });
+  }
+  $('#chat-scene-btn')?.addEventListener('click', () => {
+    const prompt = `Wymyśl mi scenę na dziś wieczór. Mój profil fetyszy: ${profileSummaryForPrompt()}. Poziom napalenia: ${Math.round(heatLevel())}/100. Odpowiedz krótkim wstępem (1-2 zdania), a potem jedną linijką dokładnie w formacie: TAGI: tag1 tag2 tag3 (same tagi booru po angielsku z podkreśleniami, maksymalnie 6 tagów, bez dodatkowych słów w tej linijce).`;
+    sendZuza(prompt, { parseTags: true });
+  });
+  $('#chat-scene-search')?.addEventListener('click', (e) => {
+    const tags = e.currentTarget.dataset.tags || '';
+    if (tags) runSearchWithTags(tags);
+  });
+}
+
+/* ====================== Pakiet: heat / profil / kreator ====================== */
+function heatStored() {
+  try { const h = JSON.parse(localStorage.getItem('tg_heat') || '{"v":0,"t":0}'); return { v: Number(h.v) || 0, t: Number(h.t) || 0 }; } catch { return { v: 0, t: 0 }; }
+}
+function heatLevel() {
+  const { v, t } = heatStored();
+  const decay = t ? (Date.now() - t) / 30000 : 0;
+  return Math.max(0, Math.min(100, v - decay));
+}
+function bumpHeat(n) {
+  try { localStorage.setItem('tg_heat', JSON.stringify({ v: Math.max(0, Math.min(100, heatLevel() + n)), t: Date.now() })); } catch {}
+  renderHeatChip();
+}
+function renderHeatChip() {
+  const pct = Math.round(heatLevel());
+  document.querySelectorAll('[data-heat-chip]').forEach((el) => { el.textContent = `🔥 ${pct}%`; });
+}
+function setupHeat() {
+  renderHeatChip();
+  setInterval(renderHeatChip, 30000);
+}
+const FETISH_CATEGORIES = [
+  { id: 'futa', label: 'Futanari' },
+  { id: 'cum', label: 'Płyny (cum)' },
+  { id: 'anal', label: 'Anal / zabawki' },
+  { id: 'bdsm', label: 'BDSM' },
+  { id: 'body', label: 'Ciało / biust' },
+  { id: 'clothes', label: 'Ubrania / bielizna' },
+  { id: 'feet', label: 'Stopy / nogi' },
+  { id: 'group', label: 'Grupy / pary' },
+  { id: 'monster', label: 'Potwory / gatunki' },
+  { id: 'sweat', label: 'Pot / soki' },
+];
+function fetishProfile() {
+  try { const p = JSON.parse(localStorage.getItem('tg_fetish_profile') || '{}'); return (p && typeof p === 'object') ? p : {}; } catch { return {}; }
+}
+function fetishWeight(catId) {
+  const v = Number(fetishProfile()[catId] || 0);
+  return [0, 1, 2, 3].includes(v) ? v : 0;
+}
+function profileSummaryForPrompt() {
+  const parts = FETISH_CATEGORIES.filter((c) => fetishWeight(c.id) >= 2).map((c) => c.label);
+  return parts.length ? parts.join(', ') : 'brak wyraźnych preferencji';
+}
+function setupFetishProfile() {
+  const box = $('#fetish-profile');
+  if (!box) return;
+  const labels = ['brak', 'słabe', 'średnie', 'mocne'];
+  box.innerHTML = FETISH_CATEGORIES.map((c) => `
+    <div class="fetish-row">
+      <span class="fetish-label">${esc(c.label)}</span>
+      <input type="range" min="0" max="3" step="1" value="${fetishWeight(c.id)}" data-fetish-cat="${c.id}" aria-label="${esc(c.label)}">
+      <span class="hint" data-fetish-val="${c.id}">${labels[fetishWeight(c.id)]}</span>
+    </div>`).join('');
+  box.querySelectorAll('input[data-fetish-cat]').forEach((inp) => {
+    syncRangeFill(inp);
+    inp.addEventListener('input', () => {
+      const p = fetishProfile();
+      p[inp.dataset.fetishCat] = Number(inp.value);
+      try { localStorage.setItem('tg_fetish_profile', JSON.stringify(p)); } catch {}
+      const lab = box.querySelector(`[data-fetish-val="${inp.dataset.fetishCat}"]`);
+      if (lab) lab.textContent = labels[Number(inp.value)];
+      syncRangeFill(inp);
+    });
+  });
+}
+const CREATOR_SLOTS = [
+  { id: 'postac', label: 'Postać', options: [['dziewczyna', '1girl', ''], ['chłopak', '1boy', ''], ['futanari', 'futanari', 'futa'], ['dwie dziewczyny', '2girls', 'group'], ['para', 'couple', 'group']] },
+  { id: 'cialo', label: 'Cecha ciała', options: [['duże piersi', 'large_breasts', 'body'], ['małe piersi', 'small_breasts', 'body'], ['grube uda', 'thick_thighs', 'body'], ['krągłe kształty', 'curvy', 'body'], ['bose stopy', 'barefoot', 'feet']] },
+  { id: 'akt', label: 'Akt / fetysz', options: [['masturbacja', 'masturbation', ''], ['penetracja analna', 'anal_penetration', 'anal'], ['zabawka w tyłku', 'dildo+anal', 'anal'], ['seks grupowy', 'group_sex', 'group'], ['zalana spermą', 'cum+covered_in_cum', 'cum'], ['krępowanie', 'bondage', 'bdsm']] },
+  { id: 'stan', label: 'Płyn / stan', options: [['spocona', 'sweat', 'sweat'], ['mokre ciało', 'wet_body', 'sweat'], ['kałuża spermy', 'cum_puddle', 'cum'], ['wytrysk', 'ejaculation', 'cum']] },
+  { id: 'pozycja', label: 'Pozycja', options: [['leżąca', 'lying', ''], ['na kolanach', 'kneeling', ''], ['od tyłu', 'sex_from_behind', ''], ['jeździec', 'cowgirl_position', ''], ['misjonarska', 'missionary_position', '']] },
+  { id: 'ubranie', label: 'Ubranie', options: [['bielizna', 'lingerie', 'clothes'], ['pokojówka', 'maid_outfit', 'clothes'], ['pończochy', 'thighhighs', 'clothes'], ['strój kąpielowy', 'swimsuit', 'clothes'], ['naga', 'nude', '']] },
+  { id: 'miejsce', label: 'Miejsce', options: [['łóżko', 'bed', ''], ['prysznic', 'shower_(place)', ''], ['plaża', 'beach', ''], ['las', 'forest', ''], ['biuro', 'office', '']] },
+];
+function weightedPickOption(options) {
+  if (!options.length) return null;
+  const weights = options.map((o) => 1 + fetishWeight(o[2] || '') * 2);
+  const total = weights.reduce((a, b) => a + b, 0);
+  let r = Math.random() * total;
+  for (let i = 0; i < options.length; i++) {
+    r -= weights[i];
+    if (r <= 0) return options[i];
+  }
+  return options[options.length - 1];
+}
+function buildSceneTags() {
+  const tags = [];
+  for (const slot of CREATOR_SLOTS) {
+    const sel = $(`select[data-creator-slot="${slot.id}"]`);
+    const v = sel?.value || '';
+    const en = v || (weightedPickOption(slot.options)?.[1] || '');
+    for (const t of en.split('+')) if (t && !tags.includes(t)) tags.push(t);
+  }
+  return tags;
+}
+function runSearchWithTags(tagsStr) {
+  const inp = $('#search-input');
+  if (inp) inp.value = tagsStr;
+  state.query = tagsStr;
+  bumpHeat(3);
+  if (state.route !== 'search') {
+    location.hash = '#/search';
+    setTimeout(() => performSearch(false), 120);
+  } else {
+    performSearch(false);
+  }
+}
+function setupCreator() {
+  const box = $('#creator-slots');
+  if (!box) return;
+  box.innerHTML = CREATOR_SLOTS.map((slot) => `
+    <div class="field">
+      <label class="field-label" for="creator-${slot.id}">${esc(slot.label)}</label>
+      <select class="select" id="creator-${slot.id}" data-creator-slot="${slot.id}">
+        <option value="">— losowe (profil)</option>
+        ${slot.options.map((o) => `<option value="${esc(o[1])}">${esc(o[0])}</option>`).join('')}
+      </select>
+    </div>`).join('');
+  const preview = () => {
+    const el = $('#creator-preview');
+    if (el) el.textContent = buildSceneTags().join(' ');
+  };
+  box.querySelectorAll('select[data-creator-slot]').forEach((s) => s.addEventListener('change', preview));
+  $('#creator-build')?.addEventListener('click', () => {
+    const tags = buildSceneTags();
+    if (!tags.length) { toast('Wybierz albo wylosuj elementy sceny.', 'info'); return; }
+    runSearchWithTags(tags.join(' '));
+  });
+  $('#creator-fill-random')?.addEventListener('click', () => {
+    for (const slot of CREATOR_SLOTS) {
+      const sel = $(`select[data-creator-slot="${slot.id}"]`);
+      const pick = weightedPickOption(slot.options);
+      if (sel && pick) sel.value = pick[1];
+    }
+    preview();
+  });
+  preview();
+}
+
+/* ====================== Pakiet: sejf / story / Zuza+ ====================== */
+function sejfPinHashStored() { return localStorage.getItem('tg_sejf_pin_hash') || ''; }
+function sejfIsUnlocked() { return sessionStorage.getItem('tg_sejf_unlocked') === '1'; }
+function applySejfGate() {
+  const gate = $('#sejf-gate');
+  if (gate) gate.hidden = !(!sejfPinHashStored() || sejfIsUnlocked());
+}
+function showPanicCover() { const c = $('#panic-cover'); if (c) c.hidden = false; }
+function hidePanicCover() { const c = $('#panic-cover'); if (c) c.hidden = true; applySejfGate(); }
+async function setupSejf() {
+  applySejfGate();
+  $('#sejf-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const pin = $('#sejf-pin')?.value || '';
+    const hash = await sha256Hex(pin);
+    const st = $('#sejf-gate-status');
+    if (hash && hash === sejfPinHashStored()) {
+      try { sessionStorage.setItem('tg_sejf_unlocked', '1'); } catch {}
+      applySejfGate();
+      if (st) st.textContent = '';
+    } else if (st) st.textContent = 'Zły PIN.';
+  });
+  const setStatus = (t) => { const el = $('#sejf-status'); if (el) el.textContent = t; };
+  $('#sejf-set')?.addEventListener('click', async () => {
+    const cur = $('#sejf-current')?.value || '';
+    const nw = $('#sejf-new')?.value || '';
+    const existing = sejfPinHashStored();
+    if (existing && (await sha256Hex(cur)) !== existing) { setStatus('Aktualny PIN nieprawidłowy.'); return; }
+    if (!/^\d{4,6}$/.test(nw)) { setStatus('Nowy PIN: 4–6 cyfr.'); return; }
+    const h = await sha256Hex(nw);
+    if (!h) { setStatus('Brak WebCrypto — PIN niedostępny w tej przeglądarce.'); return; }
+    try { localStorage.setItem('tg_sejf_pin_hash', h); sessionStorage.setItem('tg_sejf_unlocked', '1'); } catch {}
+    setStatus('PIN ustawiony. Aplikacja zablokuje się po ponownym otwarciu.');
+    applySejfGate();
+  });
+  $('#sejf-remove')?.addEventListener('click', async () => {
+    const cur = $('#sejf-current')?.value || '';
+    const existing = sejfPinHashStored();
+    if (!existing) { setStatus('PIN nie jest ustawiony.'); return; }
+    if ((await sha256Hex(cur)) !== existing) { setStatus('Aktualny PIN nieprawidłowy.'); return; }
+    try { localStorage.removeItem('tg_sejf_pin_hash'); sessionStorage.setItem('tg_sejf_unlocked', '1'); } catch {}
+    setStatus('PIN usunięty.');
+    applySejfGate();
+  });
+  $('#panic-btn')?.addEventListener('click', showPanicCover);
+  $('#panic-cover')?.addEventListener('click', hidePanicCover);
+  document.addEventListener('keydown', (e) => {
+    if (e.altKey && (e.key === 'p' || e.key === 'P')) { e.preventDefault(); showPanicCover(); }
+  });
+}
+let storyIndex = 0;
+function storyItems() { return (state.posts || []).filter((p) => p && (p.file_url || p.preview_url)); }
+function storyIsFav(post) { const list = state.favoritesList || state.favoritesView || []; return list.some((x) => x.uid === post.uid); }
+function renderStory() {
+  const items = storyItems();
+  const img = $('#story-img');
+  if (!items.length) { closeStory(); return; }
+  storyIndex = Math.max(0, Math.min(items.length - 1, storyIndex));
+  const p = items[storyIndex];
+  if (img) img.src = p.file_url || p.preview_url || '';
+  const c = $('#story-counter');
+  if (c) c.textContent = `${storyIndex + 1} / ${items.length} · ${p.source_label || p.source || ''}`;
+  const tg = $('#story-tags');
+  if (tg) tg.textContent = (p.tags || []).slice(0, 8).map((t) => t.name).join(' ');
+  const fav = $('#story-fav');
+  if (fav) fav.textContent = storyIsFav(p) ? '❤️ W ulubionych' : '🤍 Ulubione';
+}
+function openStory() {
+  if (!storyItems().length) { toast('Najpierw wyszukaj coś, a potem włącz Story.', 'info'); return; }
+  storyIndex = 0;
+  const ov = $('#story-overlay');
+  if (ov) ov.hidden = false;
+  document.body.style.overflow = 'hidden';
+  renderStory();
+  bumpHeat(2);
+}
+function closeStory() {
+  const ov = $('#story-overlay');
+  if (ov) ov.hidden = true;
+  if ($('#lightbox')?.hidden) document.body.style.overflow = '';
+  const img = $('#story-img');
+  if (img) img.removeAttribute('src');
+}
+function stepStory(d) {
+  const items = storyItems();
+  if (!items.length) return;
+  storyIndex = (storyIndex + d + items.length) % items.length;
+  renderStory();
+  bumpHeat(1);
+}
+function setupStory() {
+  $('#story-open')?.addEventListener('click', openStory);
+  $('#story-close')?.addEventListener('click', closeStory);
+  $('#story-next')?.addEventListener('click', () => stepStory(1));
+  $('#story-prev')?.addEventListener('click', () => stepStory(-1));
+  $('#story-fav')?.addEventListener('click', () => {
+    const p = storyItems()[storyIndex];
+    if (p) { toggleFavorite(p); setTimeout(renderStory, 350); }
+  });
+  document.addEventListener('keydown', (e) => {
+    const ov = $('#story-overlay');
+    if (!ov || ov.hidden) return;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); stepStory(1); }
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); stepStory(-1); }
+    else if (e.key === 'Escape') closeStory();
+    else if (e.key === 'f' || e.key === 'F') { const p = storyItems()[storyIndex]; if (p) { toggleFavorite(p); setTimeout(renderStory, 350); } }
+  });
+  let touchY = null;
+  const ov = $('#story-overlay');
+  ov?.addEventListener('touchstart', (e) => { touchY = e.touches[0]?.clientY ?? null; }, { passive: true });
+  ov?.addEventListener('touchend', (e) => {
+    if (touchY == null) return;
+    const y = e.changedTouches[0]?.clientY ?? touchY;
+    const d = y - touchY;
+    touchY = null;
+    if (d < -50) stepStory(1);
+    else if (d > 50) stepStory(-1);
+  }, { passive: true });
+}
+function zuzaHeatSuffix() {
+  const h = Math.round(heatLevel());
+  return h > 0 ? `\nAktualny poziom napalenia użytkownika: ${h}/100 — dopasuj ton do tego poziomu.` : '';
+}
+function speakZuza(text) {
+  try {
+    if (!('speechSynthesis' in window)) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(String(text).slice(0, 400));
+    u.lang = 'pl-PL';
+    u.rate = 1.0;
+    u.pitch = 1.05;
+    const v = speechSynthesis.getVoices().find((x) => x.lang?.toLowerCase().startsWith('pl'));
+    if (v) u.voice = v;
+    speechSynthesis.speak(u);
+  } catch {}
+}
+function zuzaOfferSceneSearch(reply) {
+  const btn = $('#chat-scene-search');
+  const m = String(reply).match(/^\s*TAGI:\s*(.+)$/im);
+  if (!btn || !m) { if (btn) btn.hidden = true; return; }
+  const tags = m[1].split(/[\s,]+/).filter((t) => /^[a-z0-9_().-]+$/i.test(t)).slice(0, 6).join(' ');
+  if (!tags) { btn.hidden = true; return; }
+  btn.dataset.tags = tags;
+  btn.hidden = false;
+  btn.textContent = `🔎 Szukaj sceny Zuzy: ${tags}`;
+}
+function resetLbZuza() { const t = $('#lb-zuza-text'); if (t) t.textContent = ''; }
+async function zuzaCommentForCurrent() {
+  const p = currentLbItem();
+  const t = $('#lb-zuza-text');
+  if (!p || !t) return;
+  const tags = (p.tags || []).map((x) => x.name).slice(0, 25).join(' ');
+  const ctx = `Oceń ten post z Tag Gallery: źródło ${p.source_label || p.source || ''}, ocena ${p.rating || ''}, tagi: ${tags}. Napisz jedną zadziorną linijkę komentarza po polsku (bez dosadnych opisów aktów).`;
+  t.textContent = 'Zuza myśli…';
+  try {
+    let reply;
+    try { reply = await zuzaWebLLMReply([{ role: 'user', content: ctx }]); }
+    catch (e1) { if (state.direct) throw e1; reply = await zuzaServerReply([{ role: 'user', content: ctx }]); }
+    t.textContent = reply;
+    bumpHeat(2);
+    if (localStorage.getItem('tg_zuza_voice') === '1') speakZuza(reply);
+  } catch {
+    t.textContent = 'Zuza nie może teraz odpowiedzieć (brak WebGPU/serwera).';
+  }
+}
+function setupLbZuza() {
+  $('#lb-zuza-btn')?.addEventListener('click', zuzaCommentForCurrent);
 }
 
 /* =============================== init ================================ */
@@ -2841,6 +3174,12 @@ async function init() {
   setupExp();
   setupDeviceProfile();
   setupLiquidGlass();
+  setupHeat();
+  setupFetishProfile();
+  setupCreator();
+  setupSejf();
+  setupStory();
+  setupLbZuza();
   if (state.direct) {
     document.title = 'Tag Gallery';
     const banner = document.createElement('div');
@@ -3253,6 +3592,7 @@ async function performSearch(append) {
     }
     if (state.incognito) items = items.filter(incognitoVisible);
     state.posts = append ? [...state.posts, ...items.filter((p) => !state.posts.some((x) => x.uid === p.uid))] : items;
+    if (!append) bumpHeat(3);
     bumpStat('searches');
     state.hasMore = !!data.has_more;
     state.lastQuery = data.query || null;
@@ -4088,6 +4428,9 @@ function openLightboxFor(list, idx, kind) {
   lb.hidden = false;
   document.body.style.overflow = 'hidden';
   renderLightboxItem();
+  bumpHeat(5);
+  resetLbZuza();
+  if (localStorage.getItem('tg_zuza_autocomment') === '1') zuzaCommentForCurrent();
 }
 function currentLbItem() { return state.lb.items[state.lb.index] || null; }
 function stepLightbox(d) {

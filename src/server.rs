@@ -795,10 +795,18 @@ struct ChatMessageBody {
 struct ChatBody {
     messages: Vec<ChatMessageBody>,
     model: Option<String>,
+    context_heat: Option<i32>,
 }
 
-fn build_ollama_payload(model: &str, messages: &[ChatMessageBody]) -> Value {
-    let mut out: Vec<Value> = vec![json!({ "role": "system", "content": ZUZA_SYSTEM_PROMPT })];
+fn build_ollama_payload(model: &str, messages: &[ChatMessageBody], heat: Option<i32>) -> Value {
+    let mut system = ZUZA_SYSTEM_PROMPT.to_string();
+    if let Some(h) = heat.filter(|h| *h > 0) {
+        system.push_str(&format!(
+            "\nAktualny poziom napalenia użytkownika: {}/100 — dopasuj ton do tego poziomu.",
+            h.min(100)
+        ));
+    }
+    let mut out: Vec<Value> = vec![json!({ "role": "system", "content": system })];
     for m in messages {
         if m.role == "user" || m.role == "assistant" {
             out.push(json!({ "role": m.role, "content": m.content }));
@@ -833,7 +841,7 @@ async fn chat_post(
     let url = format!("{}/api/chat", ollama_base());
     let resp = client
         .post(&url)
-        .json(&build_ollama_payload(&model, &body.messages))
+        .json(&build_ollama_payload(&model, &body.messages, body.context_heat))
         .send()
         .await
         .map_err(|_| ApiError::bad_gateway(ollama_unavailable_hint()))?;
@@ -1935,7 +1943,7 @@ mod chat_tests {
             ChatMessageBody { role: "assistant".to_string(), content: "hejka".to_string() },
             ChatMessageBody { role: "tool".to_string(), content: "wynik".to_string() },
         ];
-        let v = build_ollama_payload("model-x", &msgs);
+        let v = build_ollama_payload("model-x", &msgs, None);
         let arr = v["messages"].as_array().expect("messages array");
         assert_eq!(arr.len(), 3);
         assert_eq!(arr[0]["role"], "system");
@@ -1944,5 +1952,7 @@ mod chat_tests {
         assert_eq!(arr[2]["role"], "assistant");
         assert_eq!(v["model"], "model-x");
         assert_eq!(v["stream"], false);
+        let v2 = build_ollama_payload("model-x", &msgs, Some(73));
+        assert!(v2["messages"][0]["content"].as_str().expect("system content").contains("73/100"));
     }
 }
