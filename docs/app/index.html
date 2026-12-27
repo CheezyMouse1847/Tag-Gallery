@@ -17,7 +17,7 @@
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="stylesheet" href="styles.css?v=4">
   <script defer src="dict.js?v=1"></script>
-  <script defer src="app.js?v=9"></script>
+  <script defer src="app.js?v=10"></script>
 </head>
 <body>
   <!-- SVG icon sprite (SF-Symbols-like, stroke icons) -->
@@ -254,12 +254,25 @@
               <p class="hint" id="measure-calibration-note">Formuła: mm/px = wysokość obudowy [mm] / window.innerHeight; kontrolnie mm/px = szerokość obudowy [mm] / window.innerWidth.</p>
             </div>
 
+            <div class="field">
+              <span class="field-label">Kalibracja kartą płatniczą (85,6 mm)</span>
+              <div class="measure-cal-track" id="measure-cal-track" aria-label="Kalibracja: przeciągnij koniec paska do szerokości karty przyłożonej do ekranu">
+                <div class="measure-cal-bar" id="measure-cal-bar"><span class="measure-cal-handle" aria-hidden="true"></span></div>
+              </div>
+              <p class="hint" id="measure-cal-readout">Przyłóż kartę do ekranu i rozciągnij pasek do jej szerokości, potem zapisz kalibrację.</p>
+              <div class="measure-cal-actions">
+                <button type="button" class="btn btn-soft btn-sm" id="measure-cal-use">Użyj tej kalibracji</button>
+                <button type="button" class="btn btn-soft btn-sm" id="measure-cal-clear">Reset kalibracji</button>
+              </div>
+            </div>
+
             <div class="measure-scene-wrap">
               <div class="measure-rail">
                 <input type="range" class="measure-range-vertical" id="measure-range" min="0" max="1000" step="1" value="650" aria-label="Pozycja kreski pomiarowej">
               </div>
               <div class="measure-scene" id="measure-scene" aria-label="Scena pomiarowa. Przeciągnij kreskę od zera u góry.">
                 <div class="measure-zero" aria-hidden="true"><span>0</span><span class="measure-zero-unit">cm od zera</span></div>
+                <div class="measure-ref-line" id="measure-ref-line" hidden><span class="measure-ref-label" id="measure-ref-label"></span></div>
                 <div class="measure-line" id="measure-line"><span class="measure-line-track"></span><span class="measure-handle-lg" aria-hidden="true">↕</span></div>
               </div>
             </div>
@@ -280,18 +293,45 @@
               </div>
             </div>
 
+            <div class="measure-guess-row">
+              <button type="button" class="btn btn-soft btn-sm" id="measure-guess-toggle" aria-pressed="false">Tryb zgadywania</button>
+              <span class="hint" id="measure-guess-target" hidden></span>
+              <button type="button" class="btn btn-primary btn-sm" id="measure-guess-check" hidden>Pokaż wynik</button>
+              <span class="hint" id="measure-guess-score"></span>
+            </div>
+            <p class="hint" id="measure-guess-result" hidden></p>
+
             <div class="form-grid">
               <div class="field">
                 <label class="field-label" for="measure-manual-cm">Wynik zmierzony linijką [cm]</label>
                 <input type="number" class="input" id="measure-manual-cm" min="0" step="any" inputmode="decimal" placeholder="np. 14,5">
                 <p class="hint" id="measure-manual-result">Po wpisaniu przeliczy cale i odpowiednik.</p>
               </div>
+              <div class="field">
+                <label class="field-label" for="measure-ref-object">Porównaj z przedmiotem</label>
+                <select class="select" id="measure-ref-object">
+                  <option value="none" selected>Brak</option>
+                  <option value="card">Karta płatnicza (8,56 cm)</option>
+                  <option value="banknote">Banknot 100 zł (15,6 cm)</option>
+                  <option value="cigpack">Paczka papierosów (8,5 cm)</option>
+                  <option value="can330">Puszka 330 ml — wysokość (11,5 cm)</option>
+                  <option value="pen">Długopis (14,5 cm)</option>
+                  <option value="iphone13w">Szerokość iPhone 13 (7,15 cm)</option>
+                </select>
+                <p class="hint" id="measure-ref-result">Linia przerywana na scenie pokazuje długość wybranego przedmiotu.</p>
+              </div>
               <div class="field measure-save-field">
                 <span class="field-label">Historia (ostatnie 8)</span>
                 <button type="button" class="btn btn-primary" id="measure-save">Zapisz pomiar</button>
+                <button type="button" class="btn btn-soft" id="measure-card-png">Karta wyniku PNG</button>
               </div>
             </div>
             <div id="measure-history" class="measure-history"></div>
+            <p class="hint" id="measure-stats"></p>
+            <div class="measure-history-actions">
+              <button type="button" class="btn btn-soft btn-sm" id="measure-export-csv">Eksport CSV</button>
+              <button type="button" class="btn btn-soft btn-sm" id="measure-clear-all">Wyczyść całą historię</button>
+            </div>
           </div>
         </div>
 
@@ -337,6 +377,39 @@
               </div>
             </div>
             <p class="hint" id="measure-photo-detail">Wczytaj zdjęcie i przeciągnij linie: górną na szczyt/fullest, dolną pod biust, pionowe na szerokość pod biustem.</p>
+          </div>
+        </div>
+
+        <div class="card measure-card">
+          <div class="measure-pad">
+            <h2 class="measure-title">Kalkulator proporcji</h2>
+            <p class="hint">Długość + obwód → średnica, objętość (model walca) i porównania. Wszystko poglądowe, na wesoło.</p>
+            <div class="form-grid">
+              <div class="field">
+                <label class="field-label" for="measure-prop-length">Długość [cm]</label>
+                <input type="number" class="input" id="measure-prop-length" min="0" step="any" inputmode="decimal" placeholder="np. 14,5">
+              </div>
+              <div class="field">
+                <label class="field-label" for="measure-prop-girth">Obwód [cm]</label>
+                <input type="number" class="input" id="measure-prop-girth" min="0" step="any" inputmode="decimal" placeholder="np. 11">
+              </div>
+            </div>
+            <button type="button" class="btn btn-soft btn-sm" id="measure-prop-fill">Weź wynik z miarki powyżej</button>
+            <div class="measure-results">
+              <div class="measure-result">
+                <span class="measure-result-label">Średnica</span>
+                <span class="measure-big"><span id="measure-prop-diameter">—</span> <small>cm</small></span>
+              </div>
+              <div class="measure-result">
+                <span class="measure-result-label">Objętość (walec)</span>
+                <span class="measure-big"><span id="measure-prop-volume">—</span> <small>ml</small></span>
+              </div>
+              <div class="measure-result">
+                <span class="measure-result-label">Długość / obwód</span>
+                <span class="measure-big"><span id="measure-prop-ratio">—</span></span>
+              </div>
+            </div>
+            <p class="hint" id="measure-prop-note">Wpisz obie wartości powyżej, a policzę średnicę (obwód/π), objętość walca i porównanie do puszki 330 ml.</p>
           </div>
         </div>
       </section>

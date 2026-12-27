@@ -1497,6 +1497,64 @@ function syncMeasureCalibrationField(force = false) {
   }
   updateMeasureCalibrationNote();
 }
+const MEASURE_REF_OBJECTS = {
+  card: { name: 'karta płatnicza', cm: 8.56 },
+  banknote: { name: 'banknot 100 zł', cm: 15.6 },
+  cigpack: { name: 'paczka papierosów', cm: 8.5 },
+  can330: { name: 'puszka 330 ml (wysokość)', cm: 11.5 },
+  pen: { name: 'długopis', cm: 14.5 },
+  iphone13w: { name: 'szerokość iPhone 13', cm: 7.15 },
+};
+function updateMeasureRef(mmPerPx, cm) {
+  const line = $('#measure-ref-line');
+  const label = $('#measure-ref-label');
+  const out = $('#measure-ref-result');
+  const sel = $('#measure-ref-object');
+  const ref = MEASURE_REF_OBJECTS[sel?.value || ''] || null;
+  if (!line) return;
+  if (!ref || !(mmPerPx > 0)) {
+    line.hidden = true;
+    if (out) out.textContent = 'Linia przerywana na scenie pokazuje długość wybranego przedmiotu.';
+    return;
+  }
+  line.hidden = false;
+  line.style.top = `${Math.max(0, (ref.cm * 10) / mmPerPx)}px`;
+  if (label) label.textContent = ref.name;
+  if (out && cm > 0) {
+    const diff = cm - ref.cm;
+    out.textContent = `Twój wynik to ${measureFmt(cm / ref.cm, 2)}× (${esc(ref.name)}: ${measureFmt(ref.cm, 2)} cm)${diff >= 0 ? ` — o ${measureFmt(diff, 2)} cm dłuższy` : ` — o ${measureFmt(-diff, 2)} cm krótszy`}.`;
+  }
+}
+function measureGuessStored() {
+  try { return JSON.parse(localStorage.getItem('tg_measure_guess') || '{}'); } catch { return {}; }
+}
+function renderMeasureGuessScore() {
+  const el = $('#measure-guess-score');
+  if (!el) return;
+  const g = measureGuessStored();
+  el.textContent = g.plays ? `Seria: ${g.streak || 0} · rekord pkt: ${g.best || 0} · rundy: ${g.plays}` : '';
+}
+function updateMeasureProps() {
+  const L = parseMeasureNum($('#measure-prop-length'));
+  const C = parseMeasureNum($('#measure-prop-girth'));
+  const dEl = $('#measure-prop-diameter');
+  const vEl = $('#measure-prop-volume');
+  const rEl = $('#measure-prop-ratio');
+  const note = $('#measure-prop-note');
+  if (!(L > 0) || !(C > 0)) {
+    if (dEl) dEl.textContent = '—';
+    if (vEl) vEl.textContent = '—';
+    if (rEl) rEl.textContent = '—';
+    if (note) note.textContent = 'Wpisz obie wartości powyżej, a policzę średnicę (obwód/π), objętość walca i porównanie do puszki 330 ml.';
+    return;
+  }
+  const d = C / Math.PI;
+  const vol = Math.PI * (d / 2) * (d / 2) * L;
+  if (dEl) dEl.textContent = measureFmt(d, 2);
+  if (vEl) vEl.textContent = measureFmt(vol, 0);
+  if (rEl) rEl.textContent = measureFmt(L / C, 2);
+  if (note) note.textContent = `Objętość ${measureFmt(vol, 0)} ml to ${measureFmt((vol / 330) * 100, 0)}% puszki 330 ml · średnica ${measureFmt(d, 2)} cm · (model walca, poglądowo).`;
+}
 function updateMeasureResult() {
   const scene = $('#measure-scene');
   if (!scene) return;
@@ -1519,9 +1577,11 @@ function updateMeasureResult() {
   const inEl = $('#measure-inch');
   const cupEl = $('#measure-cup');
   const distEl = $('#measure-distance');
-  if (cmEl) cmEl.textContent = measureFmt(cm, 2);
-  if (inEl) inEl.textContent = measureFmt(cm / 2.54, 2);
-  if (cupEl) cupEl.textContent = measureCupByLengthCm(cm);
+  const guessing = measureState.guessMode && !measureState.guessRevealed;
+  if (cmEl) cmEl.textContent = guessing ? '?' : measureFmt(cm, 2);
+  if (inEl) inEl.textContent = guessing ? '?' : measureFmt(cm / 2.54, 2);
+  if (cupEl) cupEl.textContent = guessing ? '?' : measureCupByLengthCm(cm);
+  updateMeasureRef(mmPerPx, cm);
   if (distEl) distEl.textContent = `Odległość od zera: ${Math.round(distPx)} px · kalibracja: ${mmPerPx > 0 ? measureFmt(mmPerPx, 4) : '—'} mm/px. Tło sceny ma podziałkę co ok. 1 cm wg kalibracji.`;
 }
 function setMeasurePct(pct) {
@@ -1539,8 +1599,19 @@ function saveMeasureHistoryItems(items) {
 }
 function renderMeasureHistory() {
   const box = $('#measure-history');
+  const stats = $('#measure-stats');
   if (!box) return;
   const items = loadMeasureHistory();
+  const cmVals = items.map((it) => Number(it?.cm)).filter((v) => Number.isFinite(v) && v > 0).sort((a, b) => a - b);
+  if (stats) {
+    if (cmVals.length) {
+      const sum = cmVals.reduce((a, b) => a + b, 0);
+      const med = cmVals.length % 2 ? cmVals[(cmVals.length - 1) / 2] : (cmVals[cmVals.length / 2 - 1] + cmVals[cmVals.length / 2]) / 2;
+      stats.textContent = `Statystyki (${cmVals.length}): min ${measureFmt(cmVals[0], 2)} · max ${measureFmt(cmVals[cmVals.length - 1], 2)} · średnia ${measureFmt(sum / cmVals.length, 2)} · mediana ${measureFmt(med, 2)} cm.`;
+    } else {
+      stats.textContent = 'Statystyki pojawią się po zapisaniu pomiarów.';
+    }
+  }
   if (!items.length) {
     box.innerHTML = '<p class="hint measure-history-empty">Brak zapisanych pomiarów.</p>';
     return;
@@ -1665,6 +1736,9 @@ function setupMeasurePhotoLine(el, key, axis) {
 function setupMeasure() {
   if (measureSetupDone) return;
   measureSetupDone = true;
+  measureState.guessMode = measureState.guessMode ?? false;
+  measureState.guessTargetCm = measureState.guessTargetCm ?? null;
+  measureState.guessRevealed = measureState.guessRevealed ?? false;
   const scene = $('#measure-scene');
   if (!scene) return;
 
@@ -1792,8 +1866,190 @@ function setupMeasure() {
     updateMeasurePhotoResult();
   });
 
+  // --- Skala porownawcza (przedmioty) ---
+  $('#measure-ref-object')?.addEventListener('change', updateMeasureResult);
+
+  // --- Gra: zgadnij dlugosc ---
+  renderMeasureGuessScore();
+  $('#measure-guess-toggle')?.addEventListener('click', (e) => {
+    measureState.guessMode = !measureState.guessMode;
+    if (measureState.guessMode) {
+      measureState.guessTargetCm = Math.round((4 + Math.random() * 18) * 10) / 10;
+      measureState.guessRevealed = false;
+    }
+    e.currentTarget.setAttribute('aria-pressed', String(measureState.guessMode));
+    const t = $('#measure-guess-target');
+    const chk = $('#measure-guess-check');
+    const res = $('#measure-guess-result');
+    if (measureState.guessMode) {
+      if (t) { t.textContent = `Cel: ${measureFmt(measureState.guessTargetCm, 1)} cm — przeciągnij kreskę na tę długość.`; t.hidden = false; }
+      if (chk) { chk.hidden = false; chk.textContent = 'Pokaż wynik'; }
+      if (res) res.hidden = true;
+    } else {
+      if (t) t.hidden = true;
+      if (chk) chk.hidden = true;
+      if (res) res.hidden = true;
+    }
+    updateMeasureResult();
+  });
+  $('#measure-guess-check')?.addEventListener('click', (e) => {
+    const res = $('#measure-guess-result');
+    if (!measureState.guessRevealed) {
+      measureState.guessRevealed = true;
+      const err = Math.abs((measureState.cm || 0) - (measureState.guessTargetCm || 0));
+      const points = Math.max(0, Math.round(100 - err * 12));
+      const g = measureGuessStored();
+      g.plays = (g.plays || 0) + 1;
+      g.streak = err <= 0.5 ? (g.streak || 0) + 1 : 0;
+      g.best = Math.max(g.best || 0, points);
+      try { localStorage.setItem('tg_measure_guess', JSON.stringify(g)); } catch {}
+      renderMeasureGuessScore();
+      e.currentTarget.textContent = 'Nowa runda';
+      if (res) {
+        res.hidden = false;
+        res.textContent = `Twój strzał: ${measureFmt(measureState.cm, 2)} cm · cel: ${measureFmt(measureState.guessTargetCm, 1)} cm · błąd: ${measureFmt(err, 2)} cm · ${points} pkt${err <= 0.5 ? ' · seria trafień!' : ''}.`;
+      }
+    } else {
+      measureState.guessTargetCm = Math.round((4 + Math.random() * 18) * 10) / 10;
+      measureState.guessRevealed = false;
+      e.currentTarget.textContent = 'Pokaż wynik';
+      const t = $('#measure-guess-target');
+      if (t) t.textContent = `Cel: ${measureFmt(measureState.guessTargetCm, 1)} cm — przeciągnij kreskę na tę długość.`;
+      if (res) res.hidden = true;
+    }
+    updateMeasureResult();
+  });
+
+  // --- Kalibracja karta platnicza 85,6 mm (pasek poziomy) ---
+  const calTrack = $('#measure-cal-track');
+  const calBar = $('#measure-cal-bar');
+  const calReadout = $('#measure-cal-readout');
+  const CAL_CARD_MM = 85.6;
+  const calWidthFromStored = () => {
+    const stored = Number(localStorage.getItem('tg_measure_cal') || '');
+    if (Number.isFinite(stored) && stored > 0) return CAL_CARD_MM / stored;
+    const mmPerPx = getMeasureMmPerPx();
+    return mmPerPx > 0 ? CAL_CARD_MM / mmPerPx : 240;
+  };
+  const paintCalBar = () => {
+    if (!calBar || !calTrack) return;
+    const w = Math.max(30, Math.min(calTrack.clientWidth || 320, Number(calBar.dataset.w || calWidthFromStored())));
+    calBar.style.width = `${w}px`;
+    const mmPerPx = CAL_CARD_MM / w;
+    if (calReadout) calReadout.textContent = `Pasek = 85,6 mm · szerokość ${Math.round(w)} px · kalibracja ${measureFmt(mmPerPx, 4)} mm/px.`;
+  };
+  if (calBar) calBar.dataset.w = String(calWidthFromStored());
+  paintCalBar();
+  let calDragId = null;
+  calTrack?.addEventListener('pointerdown', (e) => {
+    calDragId = e.pointerId;
+    try { calTrack.setPointerCapture(e.pointerId); } catch {}
+    const move = (ev) => {
+      const r = calTrack.getBoundingClientRect();
+      if (calBar) calBar.dataset.w = String(Math.max(30, Math.min(r.width, ev.clientX - r.left)));
+      paintCalBar();
+    };
+    move(e);
+    const up = (ev) => {
+      if (calDragId !== ev.pointerId) return;
+      calDragId = null;
+      calTrack.removeEventListener('pointermove', move);
+      calTrack.removeEventListener('pointerup', up);
+      calTrack.removeEventListener('pointercancel', up);
+    };
+    calTrack.addEventListener('pointermove', move);
+    calTrack.addEventListener('pointerup', up);
+    calTrack.addEventListener('pointercancel', up);
+    e.preventDefault();
+  });
+  $('#measure-cal-use')?.addEventListener('click', () => {
+    const w = Number(calBar?.dataset.w || 0);
+    if (!(w > 0)) return;
+    const mmPerPx = CAL_CARD_MM / w;
+    try { localStorage.setItem('tg_measure_cal', String(mmPerPx)); } catch {}
+    const cal = $('#measure-calibration');
+    if (cal) cal.value = mmPerPx.toFixed(4);
+    measureState.calManual = true;
+    updateMeasureCalibrationNote();
+    updateMeasureResult();
+    toast('Zapisano kalibrację kartą.', 'success');
+  });
+  $('#measure-cal-clear')?.addEventListener('click', () => {
+    try { localStorage.removeItem('tg_measure_cal'); } catch {}
+    measureState.calManual = false;
+    syncMeasureCalibrationField(true);
+    updateMeasureResult();
+    toast('Przywrócono kalibrację z modelu telefonu.', 'info');
+  });
+
+  // --- Kalkulator proporcji ---
+  ['measure-prop-length', 'measure-prop-girth'].forEach((id) => $(`#${id}`)?.addEventListener('input', updateMeasureProps));
+  $('#measure-prop-fill')?.addEventListener('click', () => {
+    const inp = $('#measure-prop-length');
+    if (inp && measureState.cm > 0) { inp.value = String(measureFmt(measureState.cm, 2)).replace(',', '.'); updateMeasureProps(); }
+  });
+  updateMeasureProps();
+
+  // --- Eksport CSV + czyszczenie historii ---
+  $('#measure-export-csv')?.addEventListener('click', () => {
+    const items = loadMeasureHistory();
+    if (!items.length) { toast('Brak pomiarów do eksportu.', 'info'); return; }
+    const rows = [['data', 'cm', 'model'], ...items.map((it) => [it.date || '', String(it.cm ?? ''), String(it.model || '').replaceAll(',', ' ')])];
+    const csv = '\uFEFF' + rows.map((r) => r.join(',')).join('\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'miara-pomiary.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  });
+  $('#measure-clear-all')?.addEventListener('click', () => {
+    saveMeasureHistoryItems([]);
+    renderMeasureHistory();
+    toast('Historia pomiarów wyczyszczona.', 'info');
+  });
+
+  // --- Karta wyniku PNG ---
+  $('#measure-card-png')?.addEventListener('click', () => {
+    const cm = measureState.manualCm != null ? measureState.manualCm : measureState.cm;
+    if (!(cm > 0)) { toast('Najpierw zmierz coś kreską albo wpisz wynik ręcznie.', 'info'); return; }
+    const c = document.createElement('canvas');
+    c.width = 720; c.height = 440;
+    const x = c.getContext('2d');
+    const grad = x.createLinearGradient(0, 0, 720, 440);
+    grad.addColorStop(0, '#17171f'); grad.addColorStop(1, '#101018');
+    x.fillStyle = grad; x.fillRect(0, 0, 720, 440);
+    x.strokeStyle = 'rgba(255,255,255,.25)'; x.lineWidth = 4; x.strokeRect(14, 14, 692, 412);
+    x.fillStyle = '#fff'; x.textAlign = 'center';
+    x.font = '700 34px system-ui, sans-serif'; x.fillText('Tag Gallery — Miara', 360, 84);
+    x.font = '800 110px system-ui, sans-serif'; x.fillText(`${measureFmt(cm, 2)} cm`, 360, 220);
+    x.font = '500 36px system-ui, sans-serif';
+    x.fillText(`${measureFmt(cm / 2.54, 2)} cala · odpowiednik biustu (parodia): ${measureCupByLengthCm(cm)}`, 360, 292);
+    x.font = '400 26px system-ui, sans-serif'; x.fillStyle = 'rgba(255,255,255,.65)';
+    x.fillText(`${measureModelLabel()} · ${new Date().toLocaleString('pl-PL')}`, 360, 356);
+    x.font = '400 22px system-ui, sans-serif';
+    x.fillText('humorystyczna miarka — nie pomiar medyczny', 360, 394);
+    c.toBlob((blob) => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `miara-${String(cm.toFixed(2)).replace('.', ',')}cm.png`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    }, 'image/png');
+  });
+
   applyCustomVisibility();
-  syncMeasureCalibrationField(true);
+  const storedCal = Number(localStorage.getItem('tg_measure_cal') || '');
+  if (Number.isFinite(storedCal) && storedCal > 0) {
+    measureState.calManual = true;
+    const calInp = $('#measure-calibration');
+    if (calInp) calInp.value = storedCal.toFixed(4);
+    updateMeasureCalibrationNote();
+  } else {
+    syncMeasureCalibrationField(true);
+  }
   applyMeasurePhotoLines();
   updateMeasureResult();
   updateMeasurePhotoResult();

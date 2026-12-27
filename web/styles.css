@@ -2282,3 +2282,14 @@ body[data-device="iphone13"] input[type="range"].measure-range-vertical { width:
   .tab { font-size: 9.5px; padding: 5px 1px 4px; }
   .tab .icon { width: 22px; height: 22px; }
 }
+
+/* Miara: rozszerzenia (referencja, gra, kalibracja karta, akcje historii) */
+.measure-ref-line { position: absolute; left: 0; right: 0; height: 0; border-top: 2px dashed #ffb340; z-index: 2; pointer-events: none; }
+.measure-ref-label { position: absolute; right: 8px; top: -11px; font-size: 11px; font-weight: 700; color: #1a1207; background: #ffb340; border-radius: 999px; padding: 2px 8px; }
+.measure-guess-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 2px 0 8px; }
+.measure-cal-track { position: relative; height: 44px; border-radius: 12px; background: var(--fill); overflow: hidden; touch-action: none; cursor: ew-resize; }
+.measure-cal-bar { position: relative; height: 100%; min-width: 30px; border-radius: 12px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+.measure-cal-handle { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+.measure-cal-handle::after { content: "↔"; position: absolute; inset: 0; display: grid; place-items: center; color: var(--text); font-size: 16px; font-weight: 800; }
+.measure-cal-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.measure-history-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
