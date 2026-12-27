@@ -2911,6 +2911,8 @@ function setupZuza() {
     if (f) handleZuzaAvatarUpload(f);
     e.target.value = '';
   });
+  $('#zuza-avatar-v1-btn')?.addEventListener('click', () => { try { localStorage.setItem('tg_zuza_avatar_mode', 'v1'); } catch {} renderZuzaAvatar(); });
+  $('#zuza-avatar-v2-btn')?.addEventListener('click', () => { try { localStorage.setItem('tg_zuza_avatar_mode', 'v2'); } catch {} renderZuzaAvatar(); });
   renderZuzaAvatar();
   $('#chat-seq-btn')?.addEventListener('click', () => zuzaBuildSequence());
   $('#zuza-seq-play')?.addEventListener('click', () => startZuzaSequence());
@@ -3802,11 +3804,17 @@ async function zuzaCastForCurrent() {
     t.textContent = 'Zuza nie może teraz wymyślić postaci (brak WebGPU/serwera).';
   }
 }
+function zuzaAvatarSrc() {
+  const mode = localStorage.getItem('tg_zuza_avatar_mode') || '';
+  if (mode === 'v1') return 'zuza-avatar-v1.png';
+  if (mode === 'v2') return 'zuza-avatar-v2.jpg';
+  return localStorage.getItem('tg_zuza_avatar') || '';
+}
 function renderZuzaAvatar() {
   const img = $('#zuza-avatar-img');
   const box = $('#zuza-avatar');
   const mood = $('#zuza-avatar-mood');
-  const stored = localStorage.getItem('tg_zuza_avatar') || '';
+  const stored = zuzaAvatarSrc();
   if (img) {
     if (stored) { img.src = stored; img.hidden = false; box?.classList.add('has-photo'); }
     else { img.hidden = true; img.removeAttribute('src'); box?.classList.remove('has-photo'); }
@@ -3816,7 +3824,7 @@ function renderZuzaAvatar() {
   if (box) box.dataset.mood = h >= 66 ? 'hot' : h >= 33 ? 'flirty' : 'calm';
 }
 function zuzaAvatarBubbleHtml() {
-  const stored = localStorage.getItem('tg_zuza_avatar') || '';
+  const stored = zuzaAvatarSrc();
   return stored
     ? `<img class="chat-mini-avatar" src="${esc(stored)}" alt="">`
     : '<span class="chat-mini-avatar-fallback">Z</span>';
@@ -3834,7 +3842,7 @@ async function handleZuzaAvatarUpload(file) {
     const side = Math.min(img.naturalWidth, img.naturalHeight);
     ctx.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, size, size);
     const data = c.toDataURL('image/jpeg', 0.82);
-    try { localStorage.setItem('tg_zuza_avatar', data); } catch { toast('Zdjęcie za duże na pamięć przeglądarki.', 'error'); return; }
+    try { localStorage.setItem('tg_zuza_avatar', data); localStorage.setItem('tg_zuza_avatar_mode', 'custom'); } catch { toast('Zdjęcie za duże na pamięć przeglądarki.', 'error'); return; }
     renderZuzaAvatar();
     toast('Ustawiono awatar Zuzy.', 'success');
   } catch {

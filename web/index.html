@@ -17,7 +17,7 @@
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="stylesheet" href="styles.css?v=4">
   <script defer src="dict.js?v=1"></script>
-  <script defer src="app.js?v=21"></script>
+  <script defer src="app.js?v=22"></script>
 </head>
 <body>
   <!-- SVG icon sprite (SF-Symbols-like, stroke icons) -->
@@ -468,6 +468,8 @@
               </div>
               <span style="flex:1"></span>
               <label class="btn btn-soft btn-sm" for="chat-avatar-input">📷 Awatar</label>
+              <button type="button" class="btn btn-soft btn-sm" id="zuza-avatar-v1-btn">Wersja 1</button>
+              <button type="button" class="btn btn-soft btn-sm" id="zuza-avatar-v2-btn">Wersja 2</button>
               <input type="file" id="chat-avatar-input" accept="image/*" hidden>
             </div>
             <p class="hint">Zuza działa lokalnie w Twojej przeglądarce: przy pierwszej wiadomości pobierze model (raz, do cache przeglądarki) i od tej pory odpowiada już na urządzeniu — rozmowa nigdzie nie wychodzi. Wymaga przeglądarki z WebGPU (Chrome/Android; na iPhonie najnowszy Safari/Chrome). Gdy WebGPU jest niedostępne, czat spróbuje serwera PC z Ollamą (jeśli aplikacja działa przez serwer).</p>
