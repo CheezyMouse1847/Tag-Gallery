@@ -396,6 +396,7 @@ const EXP_DEFS = [
   ['midi', 'Mikser MIDI (TEL6)', 'Pady MIDI losują tagi do wyszukania (Web MIDI, Chrome/Edge).'],
   ['shake', 'Potrząśnij telefonem (TEL4)', 'Wstrząśnięcie telefonem z otwartą wersją web losuje nowe wyniki.'],
   ['qr', 'Skan QR z kamery (TEL7)', 'Paleta komend: skanuje kod QR/matriks (kamera Iriuna) i traktuje tekst jako zapytanie.'],
+  ['videohaptics', 'Wibracje z wideo (rytm + wokalizacje)', 'Analiza audio odtwarzanego filmu (WebAudio, lokalnie): rytm uderzeń i tony wokalne 80–400 Hz zamieniane na wibracje telefonu/gampada. iPhone Safari nie obsługuje Vibration API — tam zadziała tylko gamepad.'],
   ['hrpulse', 'Smartwatch i puls (ELEKTRONIKA)', 'Slideshow zwalnia przy spokojnym pulsie, przyspiesza przy pobudzonym. Puls z suwaka poniżej albo POST /api/settings/hr (np. skrót iOS z Apple Watch).'],
   ['arousalTest', 'Tryb testowy telefonu (domyślnie wł.)', 'TEST/parodia: przy bezruchu i spokojnym pulsie pokazuje wybrane zdjęcia, przy skoku pulsu usuwa je z widoku. Kamera analizuje tylko ruch obrazu na urządzeniu — nic nie nagrywa ani nie wysyła; to NIE jest detektor ciała.'],
   ['arousalJoke', 'Tryb testowy: żartobliwa symulacja (domyślnie wł.)', 'PARODIA: statusy trybu testowego mówią „mały/duży” jak żart — to dalej tylko bezruch + puls, kamera NIC nie mierzy.'], // arousalJoke default true // arousalTest default true (ponizej)
@@ -2265,6 +2266,7 @@ function closeLightbox() {
   if (!lb || lb.hidden) return;
   if (state.lbSlideshow) { clearInterval(state.lbSlideshow); state.lbSlideshow = null; $('#lb-slideshow')?.setAttribute('aria-pressed', 'false'); }
   stopSpacescan();
+  stopVideoHapticsLoop();
   try { speechSynthesis.cancel(); } catch {}
   const media = $('#lb-media');
   media?.querySelectorAll('video').forEach((v) => { try { v.pause(); } catch {} });
@@ -2273,6 +2275,83 @@ function closeLightbox() {
   lb.classList.remove('info-open');
   $('#lb-info-btn')?.setAttribute('aria-pressed', 'false');
   document.body.style.overflow = '';
+}
+
+let vh = { ctx: null, analyser: null, source: null, timer: null, video: null, envelope: [], intervals: [], lastBeatAt: 0, lastVocalAt: 0, silentTicks: 0 };
+function vibrateDevice(pattern, strength = 0.6) {
+  try { if (navigator.vibrate) { navigator.vibrate(pattern); return; } } catch {}
+  try {
+    const gp = (navigator.getGamepads?.() || []).find(Boolean);
+    const act = gp?.vibrationActuator;
+    if (act?.playEffect) {
+      const dur = Array.isArray(pattern) ? pattern.reduce((a, b) => a + b, 0) : pattern;
+      act.playEffect('dual-rumble', { duration: Math.max(60, dur), strongMagnitude: strength, weakMagnitude: strength * 0.6 }).catch(() => {});
+    }
+  } catch {}
+}
+function stopVideoHapticsLoop() {
+  if (vh.timer) { clearInterval(vh.timer); vh.timer = null; }
+}
+function pitchHz(data, sampleRate) {
+  let best = -1, bestCorr = 0;
+  const maxLag = Math.floor(data.length / 2);
+  for (let lag = Math.floor(sampleRate / 400); lag <= Math.floor(sampleRate / 80); lag++) {
+    let corr = 0;
+    for (let i = 0; i < maxLag; i++) corr += data[i] * data[i + lag];
+    if (corr > bestCorr) { bestCorr = corr; best = lag; }
+  }
+  return best > 0 ? sampleRate / best : 0;
+}
+function attachVideoHaptics(video) {
+  stopVideoHapticsLoop();
+  if (!state.exp.videohaptics) return;
+  try {
+    vh.ctx = vh.ctx || new (window.AudioContext || window.webkitAudioContext)();
+    const ctx = vh.ctx;
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    if (vh.source) { try { vh.source.disconnect(); } catch {} }
+    vh.source = ctx.createMediaElementSource(video);
+    vh.analyser = ctx.createAnalyser();
+    vh.analyser.fftSize = 2048;
+    vh.source.connect(vh.analyser);
+    vh.analyser.connect(ctx.destination);
+    vh.video = video;
+    vh.envelope = []; vh.intervals = []; vh.lastBeatAt = 0; vh.lastVocalAt = 0; vh.silentTicks = 0;
+    const data = new Float32Array(vh.analyser.fftSize);
+    vh.timer = setInterval(() => {
+      if (!vh.analyser || !vh.video || vh.video.paused || vh.video.ended) return;
+      vh.analyser.getFloatTimeDomainData(data);
+      let rms = 0;
+      for (const v of data) rms += v * v;
+      rms = Math.sqrt(rms / data.length);
+      if (rms < 0.0015) {
+        vh.silentTicks++;
+        if (vh.silentTicks === 30) toast('Wideo: analiza audio wyciszona (CORS albo brak dźwięku) — wibracje niedostępne dla tego pliku.', 'info');
+        return;
+      }
+      vh.silentTicks = 0;
+      vh.envelope.push(rms);
+      if (vh.envelope.length > 40) vh.envelope.shift();
+      const avg = vh.envelope.reduce((a, b) => a + b, 0) / vh.envelope.length;
+      const now = performance.now();
+      if (rms > Math.max(0.09, avg * 2.1) && now - vh.lastBeatAt > 180) {
+        if (vh.lastBeatAt > 0) {
+          const iv = now - vh.lastBeatAt;
+          if (iv >= 250 && iv <= 2000) { vh.intervals.push(iv); if (vh.intervals.length > 6) vh.intervals.shift(); }
+        }
+        vh.lastBeatAt = now;
+        const ivs = vh.intervals;
+        if (ivs.length >= 3 && Math.max(...ivs) <= Math.min(...ivs) * 1.35) vibrateDevice([70, 45], 0.85);
+      } else if (vh.lastBeatAt > 0 && vh.intervals.length >= 3) {
+        const period = vh.intervals.reduce((a, b) => a + b, 0) / vh.intervals.length;
+        if (now - vh.lastBeatAt >= period - 30) { vibrateDevice([70, 45], 0.85); vh.lastBeatAt = now; }
+      }
+      if (now - vh.lastVocalAt > 1400 && rms > 0.03) {
+        const f = pitchHz(data, ctx.sampleRate);
+        if (f >= 80 && f <= 400) { vh.lastVocalAt = now; vibrateDevice([190, 60, 190], 0.65); }
+      }
+    }, 100);
+  } catch {}
 }
 
 async function renderLightboxItem() {
@@ -2321,6 +2400,7 @@ async function renderLightboxItem() {
     el.src = isLib ? src : mediaUrl(src);
     el.addEventListener('error', () => showLbError(p, isLib), { once: true });
     media.appendChild(el);
+    if (el.tagName === 'VIDEO') attachVideoHaptics(el);
   } catch {
     if (currentLbItem() === p) showLbError(p, isLib);
   }
