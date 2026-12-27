@@ -721,7 +721,7 @@ async fn favorite_delete(
 
 async fn settings_get(State(st): State<AppState>) -> Json<SettingsResponse> {
     let sources = st.source_infos();
-    let (auth_required, age_gate, downloads_dir, max_file_mb, default_limit, inbox_watch, wallpaper) = {
+    let (auth_required, age_gate, downloads_dir, max_file_mb, default_limit, inbox_watch, wallpaper, led_url) = {
         let cfg = lock_read(&st.config);
         (
             cfg.auth_required(),
@@ -731,6 +731,7 @@ async fn settings_get(State(st): State<AppState>) -> Json<SettingsResponse> {
             cfg.file.search.default_limit,
             cfg.file.downloads.inbox_watch,
             cfg.file.downloads.wallpaper,
+            cfg.file.downloads.led_url.clone(),
         )
     };
     Json(SettingsResponse {
@@ -743,6 +744,7 @@ async fn settings_get(State(st): State<AppState>) -> Json<SettingsResponse> {
         sources,
         inbox_watch,
         wallpaper,
+        led_url,
     })
 }
 
@@ -750,6 +752,7 @@ async fn settings_get(State(st): State<AppState>) -> Json<SettingsResponse> {
 struct FeaturesBody {
     inbox_watch: Option<bool>,
     wallpaper: Option<bool>,
+    led_url: Option<String>,
 }
 
 async fn features_post(
@@ -759,7 +762,7 @@ async fn features_post(
     let body = json_body(payload)?;
     let (inbox_watch, wallpaper) = {
         let mut cfg = lock_write(&st.config);
-        cfg.update_feature_toggles(body.inbox_watch, body.wallpaper)
+        cfg.update_feature_toggles(body.inbox_watch, body.wallpaper, body.led_url.clone())
             .map_err(|e| {
                 tracing::error!("zapis przełączników funkcji: {e:#}");
                 ApiError::internal("Nie udało się zapisać ustawień funkcji.")
@@ -888,6 +891,178 @@ fn spawn_inbox_watcher(st: AppState) {
             }
         }
     });
+}
+
+#[derive(Debug, Deserialize)]
+struct BulkBody {
+    #[serde(default)]
+    apply: bool,
+    #[serde(default)]
+    days: Option<u64>,
+}
+
+fn sha256_of_file(path: &std::path::Path) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    let mut f = std::fs::File::open(path).ok()?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        let n = f.read(&mut buf).ok()?;
+        if n == 0 { break; }
+        hasher.update(&buf[..n]);
+    }
+    Some(hasher.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+fn quarantine_dir(st: &AppState, label: &str) -> std::path::PathBuf {
+    let base = lock_read(&st.config).downloads_dir.clone();
+    let stamp = chrono::Utc::now().format("%Y%m%d-%H%M%S").to_string();
+    base.join("_kwarantanna").join(format!("{label}-{stamp}"))
+}
+
+/// AUTO1 (PC): group library files by content hash; optionally move duplicates
+/// (all but the best copy) into a quarantine folder and drop their entries.
+async fn library_bunkier(
+    State(st): State<AppState>,
+    payload: Result<Json<BulkBody>, JsonRejection>,
+) -> Result<Json<Value>, ApiError> {
+    let body = json_body(payload)?;
+    let items = st.store.library();
+    let dir = lock_read(&st.config).downloads_dir.clone();
+    let mut groups_map: HashMap<String, Vec<crate::model::DownloadedItem>> = HashMap::new();
+    for it in &items {
+        if let Some(h) = sha256_of_file(&dir.join(&it.filename)) {
+            groups_map.entry(h).or_default().push(it.clone());
+        }
+    }
+    let mut groups: Vec<Value> = Vec::new();
+    let mut moved = 0usize;
+    let qdir = if body.apply { Some(quarantine_dir(&st, "bunkier")) } else { None };
+    if let Some(q) = &qdir {
+        let _ = std::fs::create_dir_all(q);
+    }
+    for (hash, mut group) in groups_map {
+        if group.len() < 2 { continue; }
+        group.sort_by(|a, b| {
+            (b.width as u64 * b.height as u64).cmp(&(a.width as u64 * a.height as u64))
+                .then(b.bytes.cmp(&a.bytes))
+                .then(b.downloaded_at.cmp(&a.downloaded_at))
+        });
+        let keep = group[0].clone();
+        let dups: Vec<_> = group[1..].to_vec();
+        if body.apply {
+            if let Some(q) = &qdir {
+                for d in &dups {
+                    let src = dir.join(&d.filename);
+                    let _ = std::fs::rename(&src, q.join(&d.filename));
+                    let _ = st.store.remove_library_item(&d.uid);
+                    moved += 1;
+                }
+            }
+        }
+        groups.push(json!({
+            "hash_prefix": &hash[..12.min(hash.len())],
+            "keep": keep.uid,
+            "duplicates": dups.iter().map(|d| d.uid.clone()).collect::<Vec<_>>(),
+        }));
+    }
+    Ok(Json(json!({ "apply": body.apply, "groups": groups, "moved": moved,
+        "quarantine_dir": qdir.as_ref().map(|q| q.to_string_lossy().to_string()) })))
+}
+
+/// AUTO4 (PC): report (and optionally move) library items not opened for
+/// `days` (default 365) that are not favorites.
+async fn library_garden(
+    State(st): State<AppState>,
+    payload: Result<Json<BulkBody>, JsonRejection>,
+) -> Result<Json<Value>, ApiError> {
+    let body = json_body(payload)?;
+    let days = body.days.unwrap_or(365);
+    let cutoff = (chrono::Utc::now() - chrono::Duration::days(days as i64))
+        .format("%Y-%m-%d").to_string();
+    let favs: std::collections::HashSet<String> =
+        st.store.favorites().iter().map(|p| p.uid.clone()).collect();
+    let items = st.store.library();
+    let dir = lock_read(&st.config).downloads_dir.clone();
+    let mut candidates: Vec<Value> = Vec::new();
+    let mut moved = 0usize;
+    let qdir = if body.apply { Some(quarantine_dir(&st, "ogrod")) } else { None };
+    if let Some(q) = &qdir {
+        let _ = std::fs::create_dir_all(q);
+    }
+    for it in &items {
+        if favs.contains(&it.uid) { continue; }
+        let date10 = &it.downloaded_at[..it.downloaded_at.len().min(10)];
+        if date10 >= cutoff.as_str() { continue; }
+        if body.apply {
+            if let Some(q) = &qdir {
+                let _ = std::fs::rename(dir.join(&it.filename), q.join(&it.filename));
+            }
+            let _ = st.store.remove_library_item(&it.uid);
+            moved += 1;
+        }
+        candidates.push(json!({ "uid": it.uid, "filename": it.filename, "downloaded_at": it.downloaded_at, "bytes": it.bytes }));
+    }
+    Ok(Json(json!({ "apply": body.apply, "days": days, "cutoff": cutoff, "candidates": candidates, "moved": moved })))
+}
+
+/// AUTO7 (PC): suggest tags missing from the library but present in favorites.
+async fn library_breath(State(st): State<AppState>) -> Json<Value> {
+    let favs = st.store.favorites();
+    let lib = st.store.library();
+    let mut fav_counts: HashMap<String, usize> = HashMap::new();
+    for p in &favs {
+        for t in &p.tags {
+            *fav_counts.entry(t.name.clone()).or_insert(0) += 1;
+        }
+    }
+    let lib_tags: std::collections::HashSet<String> =
+        lib.iter().flat_map(|i| i.tags.iter().map(|t| t.name.clone())).collect();
+    let mut missing: Vec<(String, usize)> = fav_counts
+        .into_iter()
+        .filter(|(name, _)| !lib_tags.contains(name))
+        .collect();
+    missing.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    let query = missing.iter().take(5).map(|(n, _)| n.clone()).collect::<Vec<_>>().join(" ");
+    Json(json!({
+        "query": query,
+        "missing": missing.iter().map(|(n, c)| json!({"tag": n, "favorites": c})).collect::<Vec<_>>(),
+        "favorites_total": favs.len(),
+    }))
+}
+
+#[derive(Debug, Deserialize)]
+struct LedBody {
+    color: [u8; 3],
+}
+
+/// MUZ5 (PC): set a WLED lamp color (URL configured in downloads.led_url).
+async fn led_post(
+    State(st): State<AppState>,
+    payload: Result<Json<LedBody>, JsonRejection>,
+) -> Result<Json<Value>, ApiError> {
+    let body = json_body(payload)?;
+    let base = lock_read(&st.config)
+        .file
+        .downloads
+        .led_url
+        .clone()
+        .filter(|u| !u.trim().is_empty())
+        .ok_or_else(|| ApiError::bad("Brak adresu LED — ustaw go w Ustawieniach (downloads.led_url)."))?;
+    let url = format!("{}/json/state", base.trim_end_matches('/'));
+    let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(5)).build()
+        .map_err(|e| ApiError::internal(format!("klient HTTP: {e}")))?;
+    let resp = client
+        .post(&url)
+        .json(&json!({ "on": true, "bri": 200, "col": [[body.color[0], body.color[1], body.color[2]]] }))
+        .send()
+        .await
+        .map_err(|e| ApiError::bad_gateway(format!("LED nieosiągalne: {e}")))?;
+    if !resp.status().is_success() {
+        return Err(ApiError::bad_gateway(format!("LED odpowiedziało statusem {}.", resp.status())));
+    }
+    Ok(Json(json!({ "ok": true })))
 }
 
 async fn put_credentials(
@@ -1370,6 +1545,10 @@ pub fn app(state: AppState) -> Router {
         .route("/api/settings", get(settings_get))
         .route("/api/settings/features", post(features_post))
         .route("/api/settings/wallpaper", post(wallpaper_post))
+        .route("/api/settings/led", post(led_post))
+        .route("/api/library/bunkier", post(library_bunkier))
+        .route("/api/library/garden", post(library_garden))
+        .route("/api/library/breath", get(library_breath))
         .route("/api/stats", get(stats_get))
         .route("/api/proxy/media", get(proxy_media))
         .route("/api/sources/{id}/credentials", put(put_credentials))

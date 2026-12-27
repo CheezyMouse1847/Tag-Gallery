@@ -113,6 +113,9 @@ pub struct DownloadsConfig {
     /// AUTO6: rotate the desktop wallpaper from the library hourly.
     #[serde(default)]
     pub wallpaper: bool,
+    /// MUZ5: base URL of a WLED device (e.g. http://192.168.1.50).
+    #[serde(default)]
+    pub led_url: Option<String>,
 }
 
 impl Default for DownloadsConfig {
@@ -124,6 +127,7 @@ impl Default for DownloadsConfig {
             extra_allowed_hosts: Vec::new(),
             inbox_watch: false,
             wallpaper: false,
+            led_url: None,
         }
     }
 }
@@ -370,12 +374,17 @@ impl Config {
         &mut self,
         inbox_watch: Option<bool>,
         wallpaper: Option<bool>,
+        led_url: Option<String>,
     ) -> Result<()> {
         if let Some(v) = inbox_watch {
             self.file.downloads.inbox_watch = v;
         }
         if let Some(v) = wallpaper {
             self.file.downloads.wallpaper = v;
+        }
+        if let Some(u) = led_url {
+            let u = u.trim().trim_end_matches('/').to_string();
+            self.file.downloads.led_url = if u.is_empty() { None } else { Some(u) };
         }
         self.save()
     }

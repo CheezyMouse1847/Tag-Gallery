@@ -703,6 +703,8 @@ pub struct SettingsResponse {
     pub inbox_watch: bool,
     #[serde(default)]
     pub wallpaper: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub led_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

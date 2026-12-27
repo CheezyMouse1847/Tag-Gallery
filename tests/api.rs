@@ -657,6 +657,63 @@ async fn inbox_watcher_imports_dropped_files() {
 }
 
 #[tokio::test]
+async fn library_bunkier_garden_and_breath() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = test_state(dir.path());
+    let downloads = dir.path().join("downloads");
+    std::fs::create_dir_all(&downloads).unwrap();
+    let content = vec![42u8; 2048];
+    std::fs::write(downloads.join("e621_1.jpg"), &content).unwrap();
+    std::fs::write(downloads.join("e621_2.jpg"), &content).unwrap();
+    let mut big = sample_library_item("e621:1", "e621_1.jpg", 2048);
+    big.width = 2000;
+    let mut small = sample_library_item("e621:2", "e621_2.jpg", 2048);
+    small.width = 100;
+    state.store.add_library_item(big).unwrap();
+    state.store.add_library_item(small).unwrap();
+
+    // Bunkier dry-run: one group, smaller copy is the duplicate.
+    let (status, _, body) = send_json(
+        &state,
+        json_req(Method::POST, "/api/library/bunkier", &json!({"apply": false})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["moved"], 0);
+    assert_eq!(body["groups"].as_array().unwrap().len(), 1);
+    assert_eq!(body["groups"][0]["keep"], "e621:1");
+    assert_eq!(body["groups"][0]["duplicates"][0], "e621:2");
+
+    // Garden dry-run: both items are from 2026-12-26 (sample), cutoff 365d
+    // before "now" in the test env may or may not include them; assert shape only.
+    let (status, _, body) = send_json(
+        &state,
+        json_req(Method::POST, "/api/library/garden", &json!({"apply": false, "days": 3650})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["moved"], 0);
+    assert!(body["candidates"].is_array());
+
+    // Breath: favorite with a tag absent from the library -> suggested.
+    let mut fav = sample_post("e621:9");
+    fav.tags = vec![Tag::general("xylophone_missing_tag")];
+    state.store.add_favorite(fav).unwrap();
+    let (status, _, body) = send_json(&state, get("/api/library/breath")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body["query"].as_str().unwrap().contains("xylophone_missing_tag"));
+
+    // LED without configured URL -> 400.
+    let (status, _, body) = send_json(
+        &state,
+        json_req(Method::POST, "/api/settings/led", &json!({"color": [255, 0, 0]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(body["error"].as_str().unwrap().contains("LED"));
+}
+
+#[tokio::test]
 async fn library_listing_and_delete() {
     let dir = tempfile::tempdir().unwrap();
     let state = test_state(dir.path());

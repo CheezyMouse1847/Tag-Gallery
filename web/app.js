@@ -279,6 +279,14 @@ const EXP_DEFS = [
   ['sonify', 'Sonifikacja sesji (MUZ1)', 'Każdy otwarty post gra krótki ton: tagi = wysokość, ocena = głośność.'],
   ['boss2', 'Ktoś idzie! (ABS6)', 'Ctrl+Shift+K: miniatury zamieniają się w wykresy słupkowe, tytuł jak arkusz budżetu.'],
   ['gestures', 'Gesty na podglądzie (STER3)', 'Na obrazku lightboxa: kółko = ulubione, Z = ukryj, strzałka w prawo = następny.'],
+  ['asmr', 'ASMR-kurator (MUZ2)', 'Syntezator szeptem czyta tagi otwartego posta.'],
+  ['led', 'Lampa LED wg oceny (MUZ5)', 'Wysyła kolor do WLED (adres w Ustawieniach) przy otwarciu posta.'],
+  ['gamepad', 'Gamepad (STER7/TEL2)', 'Pad: strzałki = nawigacja, A = ulubione, B = zamknij; sekwencja ↑↑↓↓ odkrywa ukryte pliki.'],
+  ['spacescan', 'Skanowanie Spacją (STER4)', 'W podglądzie co 1,2 s podświetla akcje; Spacja wykonuje podświetloną.'],
+  ['whistle', 'Gwizd do mikrofonu (STER6)', 'Wysokość gwizdu 300–1000 Hz przewija stronę; wymaga mikrofonu (Iriun działa jako kamera, nie mikrofon).'],
+  ['midi', 'Mikser MIDI (TEL6)', 'Pady MIDI losują tagi do wyszukania (Web MIDI, Chrome/Edge).'],
+  ['shake', 'Potrząśnij telefonem (TEL4)', 'Wstrząśnięcie telefonem z otwartą wersją web losuje nowe wyniki.'],
+  ['qr', 'Skan QR z kamery (TEL7)', 'Paleta komend: skanuje kod QR/matriks (kamera Iriuna) i traktuje tekst jako zapytanie.'],
   ['achievements', 'Odznaki (achievements)', 'Lokalne odznaki za wyszukiwania, pobrania i ulubione.'],
 ];
 const ACHIEVEMENTS = [
@@ -352,7 +360,10 @@ function openBingo() {
 
 function setupExp() {
   applyExp();
+  startGamepadPolling();
+  setupShake();
   $$('[data-bingo-close]').forEach((b) => b.addEventListener('click', () => { const l = $('#bingo-layer'); if (l) l.hidden = true; }));
+  ['#qr-close', '#qr-close-btn'].forEach((sel) => $(sel)?.addEventListener('click', () => { const l = $('#qr-layer'); if (l) l.hidden = true; }));
   document.addEventListener('keydown', (e) => {
     if (state.exp.boss && e.ctrlKey && e.shiftKey && e.code === 'KeyB') {
       e.preventDefault();
@@ -368,6 +379,10 @@ function setupExp() {
       toast(state.exp.boss2 ? 'Tryb „ktoś idzie” włączony.' : 'Tryb „ktoś idzie” wyłączony.', 'info');
     }
     if (e.key === 'Escape') { const bl = $('#bingo-layer'); if (bl) bl.hidden = true; }
+    if (state.exp.spacescan && e.code === 'Space' && !$('#lightbox')?.hidden && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) {
+      const el = $('.scan-focus');
+      if (el) { e.preventDefault(); el.click(); }
+    }
   });
   let last = Date.now();
   const wake = () => { last = Date.now(); document.body.classList.remove('exp-idle'); };
@@ -389,6 +404,188 @@ function setupExp() {
 }
 
 let sonifyCtx = null;
+let gamepadTimer = null, gamepadPrev = [], comboSeq = [];
+let whistleStream = null, whistleTimer = null;
+let scanTimer = null, scanIdx = 0, shakeLast = 0;
+const SCAN_SELECTORS = ['#lb-next', '#lb-fav', '#lb-download', '#lb-close'];
+
+function asmrRead(post) {
+  if (!state.exp.asmr || !post || !('speechSynthesis' in window)) return;
+  try {
+    speechSynthesis.cancel();
+    const names = (post.tags || []).slice(0, 8).map((t) => t.name);
+    if (!names.length) return;
+    const u = new SpeechSynthesisUtterance(names.join(', '));
+    u.rate = 0.65; u.pitch = 0.5; u.volume = 0.5;
+    speechSynthesis.speak(u);
+  } catch {}
+}
+
+function ledForPost(post) {
+  if (!state.exp.led || !post) return;
+  const color = post.rating === 'explicit' ? [255, 40, 80] : post.rating === 'questionable' ? [255, 170, 0] : [80, 200, 255];
+  apiJson('/api/settings/led', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ color }) }).catch(() => {});
+}
+
+function gamepadHaptics(post) {
+  if (!state.exp.gamepad || !post) return;
+  try {
+    const gp = (navigator.getGamepads?.() || []).find(Boolean);
+    const act = gp?.vibrationActuator;
+    if (!act?.playEffect) return;
+    const strong = post.rating === 'explicit';
+    act.playEffect('dual-rumble', {
+      duration: strong ? 420 : 180,
+      strongMagnitude: strong ? 0.9 : 0.35,
+      weakMagnitude: strong ? 0.6 : 0.15,
+    }).catch(() => {});
+  } catch {}
+}
+
+function stopSpacescan() {
+  if (scanTimer) { clearInterval(scanTimer); scanTimer = null; }
+  $$('.scan-focus').forEach((el) => el.classList.remove('scan-focus'));
+}
+function startSpacescan() {
+  stopSpacescan();
+  if (!state.exp.spacescan) return;
+  scanTimer = setInterval(() => {
+    const lb = $('#lightbox');
+    if (!lb || lb.hidden) return;
+    $$('.scan-focus').forEach((el) => el.classList.remove('scan-focus'));
+    const el = $(SCAN_SELECTORS[scanIdx % SCAN_SELECTORS.length]);
+    el?.classList.add('scan-focus');
+    scanIdx++;
+  }, 1200);
+}
+
+async function startWhistle() {
+  stopWhistle();
+  if (!state.exp.whistle) return;
+  try {
+    whistleStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch { toast('Brak dostępu do mikrofonu dla gwizdu.', 'error'); return; }
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const src = ctx.createMediaStreamSource(whistleStream);
+  const an = ctx.createAnalyser();
+  an.fftSize = 2048;
+  src.connect(an);
+  const buf = new Float32Array(an.fftSize);
+  const pitchOf = (data) => {
+    let rms = 0;
+    for (const v of data) rms += v * v;
+    rms = Math.sqrt(rms / data.length);
+    if (rms < 0.02) return 0;
+    let corr = 0, lastPos = -1, best = -1, bestCorr = 0;
+    for (let i = 0; i < data.length; i++) {
+      corr = 0;
+      const maxLag = Math.floor(data.length / 2);
+      for (let j = 0; j < maxLag; j++) corr += Math.abs(data[j] - data[j + i]);
+      corr = 1 - corr / maxLag;
+      if (corr > bestCorr && i > 20) { bestCorr = corr; best = i; }
+      if (i > 20 && corr > 0.9 && lastPos === -1) { /* fallthrough */ }
+    }
+    return bestCorr > 0.5 ? ctx.sampleRate / best : 0;
+  };
+  whistleTimer = setInterval(() => {
+    an.getFloatTimeDomainData(buf);
+    const f = pitchOf(buf);
+    if (f >= 300 && f <= 1000) {
+      const speed = ((f - 650) / 350) * 220;
+      window.scrollBy({ top: speed / 10, behavior: 'auto' });
+    }
+  }, 120);
+  toast('Nasłuchiwanie gwizdu włączone (300–1000 Hz steruje przewijaniem).', 'info');
+}
+function stopWhistle() {
+  if (whistleTimer) { clearInterval(whistleTimer); whistleTimer = null; }
+  whistleStream?.getTracks().forEach((t) => t.stop());
+  whistleStream = null;
+}
+
+function startGamepadPolling() {
+  if (gamepadTimer) return;
+  gamepadTimer = setInterval(() => {
+    if (!state.exp.gamepad) return;
+    let gp = null;
+    try { gp = (navigator.getGamepads?.() || []).find(Boolean); } catch {}
+    if (!gp) return;
+    const pressed = gp.buttons.map((b) => b.pressed);
+    const edge = (i) => pressed[i] && !gamepadPrev[i];
+    // combo ↑ ↑ ↓ ↓ (dpad 12,12,13,13) -> odkryj ukryte pliki
+    for (const [btn, sym] of [[12, 'u'], [13, 'd']]) {
+      if (edge(btn)) {
+        comboSeq.push(sym);
+        comboSeq = comboSeq.slice(-4);
+        if (comboSeq.join('') === 'uudd') {
+          state.showHiddenLib = true;
+          try { localStorage.setItem('tg_lib_show_hidden', '1'); } catch {}
+          toast('Sekwencja ↑↑↓↓: ukryte pliki odkryte.', 'success');
+          if (state.route === 'library') renderLibraryGrid();
+          comboSeq = [];
+        }
+      }
+    }
+    const lb = $('#lightbox');
+    const open = lb && !lb.hidden;
+    if (open) {
+      if (edge(15)) stepLightbox(1);
+      if (edge(14)) stepLightbox(-1);
+      if (edge(0)) { const p = currentLbItem(); if (p) toggleFavorite(p); }
+      if (edge(1)) closeLightbox();
+      if (edge(2)) { const p = state.posts[Math.floor(Math.random() * state.posts.length)]; if (p) { const i = state.posts.indexOf(p); state.lb.index = i; renderLightboxItem(); } }
+    } else {
+      if (edge(15)) window.scrollBy({ top: 320, behavior: 'smooth' });
+      if (edge(14)) window.scrollBy({ top: -320, behavior: 'smooth' });
+    }
+    gamepadPrev = pressed;
+  }, 180);
+}
+
+function setupShake() {
+  window.addEventListener('devicemotion', (e) => {
+    if (!state.exp.shake) return;
+    const a = e.accelerationIncludingGravity;
+    if (!a) return;
+    const mag = Math.abs(a.x || 0) + Math.abs(a.y || 0) + Math.abs(a.z || 0);
+    const now = Date.now();
+    if (mag > 55 && now - shakeLast > 900) {
+      shakeLast = now;
+      const tag = BINGO_POOL[Math.floor(Math.random() * BINGO_POOL.length)];
+      submitQuery(tag);
+      toast(`Potrząśnięcie: losowe zapytanie „${tag}”.`, 'info');
+    }
+  });
+}
+
+async function openQrScan() {
+  const layer = $('#qr-layer');
+  const video = $('#qr-video');
+  if (!layer || !video || !('BarcodeDetector' in window)) { toast('Ta przeglądarka nie obsługuje BarcodeDetector (spróbuj Chrome).', 'error'); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    video.srcObject = stream;
+    await video.play();
+    layer.hidden = false;
+    const det = new BarcodeDetector();
+    const tick = async () => {
+      if (layer.hidden) { stream.getTracks().forEach((t) => t.stop()); return; }
+      try {
+        const codes = await det.detect(video);
+        if (codes.length) {
+          const text = codes[0].rawValue || '';
+          layer.hidden = true;
+          stream.getTracks().forEach((t) => t.stop());
+          if (/^https?:\/\//.test(text)) window.open(text, '_blank', 'noopener');
+          else submitQuery(text);
+          return;
+        }
+      } catch {}
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  } catch (e) { toast(`Brak dostępu do kamery: ${e.message}`, 'error'); }
+}
 function sonifyPost(post) {
   if (!state.exp.sonify || !post) return;
   try {
@@ -1701,6 +1898,8 @@ function closeLightbox() {
   const lb = $('#lightbox');
   if (!lb || lb.hidden) return;
   if (state.lbSlideshow) { clearInterval(state.lbSlideshow); state.lbSlideshow = null; $('#lb-slideshow')?.setAttribute('aria-pressed', 'false'); }
+  stopSpacescan();
+  try { speechSynthesis.cancel(); } catch {}
   const media = $('#lb-media');
   media?.querySelectorAll('video').forEach((v) => { try { v.pause(); } catch {} });
   if (media) media.innerHTML = '';
@@ -1713,6 +1912,10 @@ function closeLightbox() {
 async function renderLightboxItem() {
   const p = currentLbItem();
   sonifyPost(p);
+  asmrRead(p);
+  ledForPost(p);
+  gamepadHaptics(p);
+  startSpacescan();
   const lb = $('#lightbox');
   const media = $('#lb-media');
   const info = $('#lb-info');
@@ -2173,6 +2376,22 @@ async function loadSettings() {
           <span class="set-row-main"><span class="set-row-title">Auto-tapeta pulpitu (PC)</span><span class="set-row-desc">Co godzinę ustawia losowy plik z biblioteki jako tapetę (gsettings, GNOME/Budgie).</span></span>
           <button type="button" class="switch" role="switch" aria-checked="${String(!!settings.wallpaper)}" id="feat-wallpaper" aria-label="Auto-tapeta pulpitu"></button>
         </div>
+        <div class="set-row">
+          <span class="set-row-main"><span class="set-row-title">Lampa WLED (MUZ5)</span><span class="set-row-desc">Adres lampy (np. http://192.168.1.50). Kolor wg oceny otwartego posta, gdy przełącznik LED jest włączony.</span></span>
+          <span style="display:flex;gap:6px;align-items:center"><input class="input input-sm" id="feat-led-url" placeholder="http://192.168.1.50" value="${esc(settings.led_url || '')}"><button type="button" class="btn btn-soft btn-sm" id="feat-led-url-save">Zapisz</button></span>
+        </div>
+        <div class="set-row">
+          <span class="set-row-main"><span class="set-row-title">Bunkier duplikatów (AUTO1)</span><span class="set-row-desc">Grupuje pliki po hashu treści; kopie poza najlepszą lądują w kwarantannie (najpierw podgląd).</span></span>
+          <button type="button" class="btn btn-soft btn-sm" id="feat-bunkier">Skanuj</button>
+        </div>
+        <div class="set-row">
+          <span class="set-row-main"><span class="set-row-title">Samoczyszczący ogród (AUTO4)</span><span class="set-row-desc">Pliki nieotwierane od roku i nieulubione — najpierw raport, potem kwarantanna.</span></span>
+          <button type="button" class="btn btn-soft btn-sm" id="feat-garden">Skanuj</button>
+        </div>
+        <div class="set-row">
+          <span class="set-row-main"><span class="set-row-title">Oddychająca kolekcja (AUTO7)</span><span class="set-row-desc">Proponuje zapytanie z tagów ulubionych brakujących w bibliotece.</span></span>
+          <button type="button" class="btn btn-soft btn-sm" id="feat-breath">Zaproponuj</button>
+        </div>
       </div>
     </div>
     <div>
@@ -2261,6 +2480,7 @@ async function loadSettings() {
     try { localStorage.setItem('tg_exp', JSON.stringify(state.exp)); } catch {}
     sw.setAttribute('aria-checked', String(state.exp[key]));
     applyExp();
+    if (key === 'whistle') { if (state.exp.whistle) startWhistle(); else stopWhistle(); }
     toast(`${(EXP_DEFS.find((d) => d[0] === key) || [])[1]}: ${state.exp[key] ? 'włączone' : 'wyłączone'}.`, state.exp[key] ? 'success' : 'info');
     loadSettings();
   }));
@@ -2280,6 +2500,47 @@ async function loadSettings() {
   wireFeature('#feat-inbox', 'inbox_watch', 'Watcher inboxu');
   wireFeature('#feat-wallpaper', 'wallpaper', 'Auto-tapeta');
   state.wallpaperOn = !!settings.wallpaper;
+  if (state.exp.whistle) startWhistle();
+  $('#feat-led-url-save')?.addEventListener('click', async () => {
+    const v = $('#feat-led-url')?.value || '';
+    try {
+      const data = await apiJson('/api/settings/features', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ led_url: v }) });
+      toast(data.led_url ? `Adres LED zapisany: ${data.led_url}` : 'Adres LED wyczyszczony.', 'success');
+    } catch (e) { toast(`Nie udało się zapisać adresu LED: ${e.message}`, 'error'); }
+  });
+  $('#feat-bunkier')?.addEventListener('click', async () => {
+    try {
+      const dry = await apiJson('/api/library/bunkier', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ apply: false }) });
+      const g = dry.groups || [];
+      if (!g.length) { toast('Bunkier: brak duplikatów treści.', 'info'); return; }
+      const total = g.reduce((n, x) => n + (x.duplicates?.length || 0), 0);
+      if (!(await confirmDialog(`Znaleziono ${g.length} grup duplikatów (${total} kopii do wyrzucenia do kwarantanny). Przenieść je teraz?`, 'Przenieś do kwarantanny'))) return;
+      const done = await apiJson('/api/library/bunkier', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ apply: true }) });
+      toast(`Bunkier: przeniesiono ${done.moved} plików do kwarantanny.`, 'success');
+      loadLibrary();
+    } catch (e) { toast(`Bunkier nie powiódł się: ${e.message}`, 'error'); }
+  });
+  $('#feat-garden')?.addEventListener('click', async () => {
+    try {
+      const dry = await apiJson('/api/library/garden', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ apply: false, days: 365 }) });
+      const c = dry.candidates || [];
+      if (!c.length) { toast('Ogród: nic do wyplewienia (≥365 dni i nieulubione).', 'info'); return; }
+      if (!(await confirmDialog(`Ogród: ${c.length} plików nieotwieranych od roku (poza ulubionymi). Przenieść do kwarantanny?`, 'Przenieś'))) return;
+      const done = await apiJson('/api/library/garden', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ apply: true, days: 365 }) });
+      toast(`Ogród: przeniesiono ${done.moved} plików.`, 'success');
+      loadLibrary();
+    } catch (e) { toast(`Ogród nie powiódł się: ${e.message}`, 'error'); }
+  });
+  $('#feat-breath')?.addEventListener('click', async () => {
+    try {
+      const b = await apiJson('/api/library/breath');
+      if (!b.query) { toast('Oddychająca kolekcja: brak brakujących tagów z ulubionych w bibliotece.', 'info'); return; }
+      if (await confirmDialog(`Sugerowane zapytanie do uzupełnienia kolekcji: „${b.query}”. Szukać teraz?`, 'Szukaj')) {
+        window.location.hash = '#/search';
+        submitQuery(b.query);
+      }
+    } catch (e) { toast(`Oddychająca kolekcja nie działa: ${e.message}`, 'error'); }
+  });
   $('#clear-seen')?.addEventListener('click', () => {
     state.seenIds.clear();
     localStorage.removeItem('tg_seen');
@@ -2500,6 +2761,7 @@ const PALETTE_COMMANDS = [
   { label: 'Pobierz stronę wyników', hint: 'pobieranie zbiorcze', run: () => $('#download-page-btn')?.click() },
   { label: 'Losowe wyniki', hint: 'sortowanie losowe dla bieżącego zapytania', run: () => { state.filters.sort = 'random'; updateFilterUI(); if (state.query || $('#search-input')?.value.trim()) submitQuery(state.query || $('#search-input').value); } },
   { label: 'Bingo tagowe', hint: 'karta 5x5 do odhaczania w sesji', run: () => openBingo() },
+  { label: 'Skanuj kod QR kamerą', hint: 'tekst z kodu = zapytanie (TEL7)', run: () => openQrScan() },
   { label: 'Wyczyść ostatnie wyszukiwania', hint: 'usuwa historię Szukaj', run: () => $('#clear-recents')?.click() },
   { label: 'Pokaż skróty i pomoc', hint: '?', run: () => { $('#help-layer').hidden = false; } },
   { label: 'Odśwież bibliotekę', hint: 'pobierz listę plików ponownie', run: () => loadLibrary() },

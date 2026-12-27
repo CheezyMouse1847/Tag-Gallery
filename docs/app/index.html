@@ -336,6 +336,16 @@
   </section>
 </div>
 
+<div id="qr-layer" class="modal-layer" hidden>
+  <div class="modal-backdrop" id="qr-close"></div>
+  <section class="modal" role="dialog" aria-modal="true" aria-labelledby="qr-title" style="width:min(440px,100%)">
+    <div class="modal-head"><h2 id="qr-title">Skanowanie kodu QR</h2>
+      <button type="button" class="icon-btn" id="qr-close-btn" aria-label="Zamknij">✕</button></div>
+    <video id="qr-video" playsinline muted style="width:100%;border-radius:12px;background:#000"></video>
+    <p class="hint">Skieruj kamerę (np. Iriun) na kod QR — tekst z kodu stanie się zapytaniem, link otworzy się w nowej karcie.</p>
+  </section>
+</div>
+
 <div id="boss-overlay" class="boss-overlay" hidden>
   <h2 style="font-family:sans-serif">Budżet Q3 — kopia robocza</h2>
   <table><tr><th>Kategoria</th><th>Plan</th><th>Wykonanie</th><th>Odchylenie</th></tr>
