@@ -49,6 +49,7 @@ struct AgeGateView: View {
     @State private var declined = false
 
     var body: some View {
+      ScrollView {
         VStack(spacing: 16) {
             Text("18+").font(.headline).padding(.horizontal, 10).padding(.vertical, 4)
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.red, lineWidth: 2))
@@ -56,28 +57,32 @@ struct AgeGateView: View {
             Text("Ta aplikacja wyszukuje i porządkuje treści z zewnętrznych serwisów. Wchodząc, potwierdzasz ukończone 18 lat.")
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
             Button("Mam ukończone 18 lat — wejdź") { onAccept() }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.borderedProminent).frame(minHeight: 44)
             Button("Nie mam 18 lat") { declined = true }
+                .buttonStyle(.bordered).frame(minHeight: 44)
             if declined {
                 Text("Ta aplikacja jest przeznaczona wyłącznie dla osób pełnoletnich.")
                     .foregroundStyle(.red).font(.footnote)
             }
         }
         .padding(28)
+      }
     }
 }
 
 struct MainTabsView: View {
     @StateObject private var favorites = FavoritesStore()
+    @State private var tab = 0
 
     var body: some View {
-        TabView {
+        TabView(selection: $tab) {
             SearchView(favorites: favorites)
-                .tabItem { Label("Szukaj", systemImage: "magnifyingglass") }
+                .tabItem { Label("Szukaj", systemImage: "magnifyingglass") }.tag(0)
             FavoritesView(favorites: favorites)
-                .tabItem { Label("Ulubione", systemImage: "heart") }
+                .tabItem { Label("Ulubione", systemImage: "heart") }.tag(1)
+                .onReceive(NotificationCenter.default.publisher(for: Notification.Name("TagGalleryOpenTag"))) { _ in tab = 0 }
             SettingsView()
-                .tabItem { Label("Ustawienia", systemImage: "gearshape") }
+                .tabItem { Label("Ustawienia", systemImage: "gearshape") }.tag(2)
         }
         .preferredColorScheme(.dark)
     }
@@ -92,6 +97,7 @@ struct SearchView: View {
     @State private var hasMore = false
     @State private var loading = false
     @State private var searchedOnce = false
+    @FocusState private var searchFocused: Bool
 
     private let columns = [GridItem(.adaptive(minimum: 170), spacing: 8)]
 
@@ -99,12 +105,12 @@ struct SearchView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 HStack(spacing: 8) {
-                    TextField("Tagi po polsku lub angielsku (puste = wszystko)", text: $query)
+                    TextField("Tagi PL/EN…", text: $query).frame(minHeight: 44).focused($searchFocused)
                         .textFieldStyle(.roundedBorder)
                         .submitLabel(.search)
                         .onSubmit { Task { await runSearch(reset: true) } }
                     Button("Szukaj") { Task { await runSearch(reset: true) } }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.borderedProminent).frame(minHeight: 44)
                 }
                 .padding(12)
 
@@ -138,12 +144,24 @@ struct SearchView: View {
                     }
                 }
             }
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Gotowe") { searchFocused = false }
+                }
+            }
             .navigationTitle("Tag Gallery")
             .navigationDestination(for: PostData.self) { post in
                 PostDetailView(post: post, favorites: favorites, onTagTap: { tag in
                     query = query.isEmpty ? tag : "\(query) \(tag)"
                     Task { await runSearch(reset: true) }
                 })
+            }
+            .onReceive(NotificationCenter.default.publisher(for: Notification.Name("TagGalleryOpenTag"))) { note in
+                if let tag = note.object as? String {
+                    query = tag
+                    Task { await runSearch(reset: true) }
+                }
             }
             .task { if !searchedOnce { await runSearch(reset: true) } }
         }
@@ -233,6 +251,7 @@ struct PostDetailView: View {
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 12))
 
+                ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) {
                     Button {
                         favorites.toggle(post)
@@ -252,9 +271,10 @@ struct PostDetailView: View {
                     }
                 }
 
+                }
                 if let tags = post.tags, !tags.isEmpty {
                     Text("Tagi").font(.headline)
-                    let cols = [GridItem(.adaptive(minimum: 110), spacing: 6)]
+                    let cols = [GridItem(.adaptive(minimum: 150), spacing: 6)]
                     LazyVGrid(columns: cols, alignment: .leading, spacing: 6) {
                         ForEach(tags, id: \.name) { tag in
                             Button(tag.name) {
@@ -262,7 +282,7 @@ struct PostDetailView: View {
                                 dismiss()
                             }
                             .buttonStyle(.bordered)
-                            .controlSize(.small)
+                            .frame(minHeight: 44)
                         }
                     }
                 }
@@ -302,7 +322,9 @@ struct FavoritesView: View {
             }
             .navigationTitle("Ulubione")
             .navigationDestination(for: PostData.self) { post in
-                PostDetailView(post: post, favorites: favorites, onTagTap: { _ in })
+                PostDetailView(post: post, favorites: favorites, onTagTap: { tag in
+                    NotificationCenter.default.post(name: Notification.Name("TagGalleryOpenTag"), object: tag)
+                })
             }
         }
     }
@@ -310,14 +332,15 @@ struct FavoritesView: View {
 
 struct SettingsView: View {
     @StateObject private var client = APIClient.shared
+    @FocusState private var fieldFocused: Bool
 
     var body: some View {
         NavigationStack {
             Form {
                 Section("Serwer Tag Gallery") {
-                    TextField("Adres, np. http://192.168.1.50:3037", text: $client.serverURL)
+                    TextField("Adres, np. http://192.168.1.50:3037", text: $client.serverURL).focused($fieldFocused)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    SecureField("Token (jeśli serwer go wymaga)", text: $client.token)
+                    SecureField("Token (jeśli serwer go wymaga)", text: $client.token).focused($fieldFocused)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                     Text("Pusty adres = tryb demo. Na telefonie serwer z komputera jest osiągalny po adresie LAN (uruchom: tag-gallery serve --host 0.0.0.0 --token …).")
                         .font(.footnote).foregroundStyle(.secondary)
@@ -333,6 +356,12 @@ struct SettingsView: View {
                 Section("O aplikacji") {
                     Text("Tag Gallery iOS — natywny klient tego samego API co wersja desktopowa i webowa. Pobieranie plików odbywa się przez Udostępnij/Pobierz na karcie posta.")
                         .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Gotowe") { fieldFocused = false }
                 }
             }
             .navigationTitle("Ustawienia")
