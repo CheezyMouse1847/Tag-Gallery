@@ -1666,9 +1666,55 @@ fn file_error(status: StatusCode, msg: &'static str) -> Response {
     (status, Json(ErrorResponse::new(msg))).into_response()
 }
 
+async fn serve_video_thumb(dir: &std::path::Path, filename: &str, src: &std::path::Path) -> Response {
+    let ext = src
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if !["mp4", "webm", "mov", "mkv", "m4v", "avi"].contains(&ext.as_str()) {
+        return file_error(StatusCode::NOT_FOUND, "Miniaturka niedostepna dla tego typu pliku.");
+    }
+    let cache_dir = dir.join(".thumbs");
+    let _ = tokio::fs::create_dir_all(&cache_dir).await;
+    let cache_path = cache_dir.join(format!("{filename}.jpg"));
+    let fresh = match (tokio::fs::metadata(&cache_path).await, tokio::fs::metadata(src).await) {
+        (Ok(c), Ok(s)) => c.modified().ok().zip(s.modified().ok()).map(|(cm, sm)| cm >= sm).unwrap_or(false),
+        _ => false,
+    };
+    if !fresh {
+        let tmp_path = cache_dir.join(format!(".{filename}.{}.tmp.jpg", std::process::id()));
+        let ffmpeg = tokio::process::Command::new("ffmpeg")
+            .args(["-y", "-ss", "1", "-i"])
+            .arg(src)
+            .args(["-frames:v", "1", "-q:v", "3"])
+            .arg(&tmp_path)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+        let ok = matches!(tokio::time::timeout(std::time::Duration::from_secs(20), ffmpeg).await, Ok(Ok(st)) if st.success());
+        if ok && tmp_path.is_file() {
+            let _ = tokio::fs::rename(&tmp_path, &cache_path).await;
+        } else {
+            let _ = tokio::fs::remove_file(&tmp_path).await;
+            return file_error(StatusCode::NOT_FOUND, "Nie udało się wygenerować miniaturki.");
+        }
+    }
+    match tokio::fs::read(&cache_path).await {
+        Ok(bytes) => {
+            let mut resp = Response::new(Body::from(bytes));
+            resp.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("image/jpeg"));
+            resp.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=86400"));
+            resp
+        }
+        Err(_) => file_error(StatusCode::NOT_FOUND, "Nie znaleziono miniaturki."),
+    }
+}
+
 async fn files_get(
     State(st): State<AppState>,
     Path(filename): Path<String>,
+    Query(q): Query<std::collections::HashMap<String, String>>,
     headers: HeaderMap,
 ) -> Response {
     if !is_plain_filename(&filename) {
@@ -1683,6 +1729,9 @@ async fn files_get(
     };
     if !meta.file_type().is_file() {
         return file_error(StatusCode::NOT_FOUND, "Nie znaleziono pliku.");
+    }
+    if q.get("thumb").map(|v| v == "1").unwrap_or(false) {
+        return serve_video_thumb(&dir, &filename, &path).await;
     }
     let total = meta.len();
 
@@ -1908,6 +1957,96 @@ pub fn app(state: AppState) -> Router {
 // Server bootstrap helper
 // ---------------------------------------------------------------------------
 
+/// Hostname for mDNS: `/proc/sys/kernel/hostname`, falling back to `$HOSTNAME`.
+fn mdns_local_hostname() -> String {
+    let from_file = std::fs::read_to_string("/proc/sys/kernel/hostname")
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    if !from_file.is_empty() {
+        return from_file;
+    }
+    std::env::var("HOSTNAME")
+        .unwrap_or_default()
+        .trim()
+        .to_string()
+}
+
+/// Normalize a hostname to the `.local.` form required by mdns-sd 0.23
+/// (`ServiceDaemon::register` rejects hostnames not ending with `.local.`).
+fn mdns_hostname(raw: &str) -> String {
+    let host = raw.trim().trim_end_matches('.').trim();
+    let host = if host.is_empty() { "tag-gallery" } else { host };
+    if let Some(stripped) = host.strip_suffix(".local") {
+        format!("{stripped}.local.")
+    } else {
+        format!("{host}.local.")
+    }
+}
+
+/// Announce `_taggallery._tcp` via mDNS/Bonjour so a native iOS app can find
+/// this server in the LAN. Disable with `TG_NO_MDNS=1`. Registration failures
+/// are logged and ignored — they must never take the HTTP server down. The
+/// returned daemon must be kept alive for as long as the service is announced.
+fn start_mdns_announcement(state: &AppState, port: u16) -> Option<mdns_sd::ServiceDaemon> {
+    if std::env::var("TG_NO_MDNS").as_deref() == Ok("1") {
+        return None;
+    }
+    let auth_required = lock_read(&state.config).auth_required();
+    let hostname = {
+        let raw = mdns_local_hostname();
+        let raw = raw.trim().trim_end_matches('.');
+        if raw.is_empty() { "tag-gallery".to_string() } else { raw.to_string() }
+    };
+    let mut instance = format!("Tag Gallery ({hostname})");
+    // Keep the instance label within the 63-byte DNS label limit.
+    if instance.len() > 63 {
+        let mut end = 63;
+        while !instance.is_char_boundary(end) {
+            end -= 1;
+        }
+        instance.truncate(end);
+    }
+    let properties: &[(&str, &str)] = &[
+        ("auth", if auth_required { "1" } else { "0" }),
+        ("ver", "1"),
+    ];
+    let daemon = match mdns_sd::ServiceDaemon::new() {
+        Ok(daemon) => daemon,
+        Err(e) => {
+            tracing::warn!("mDNS: nie udało się uruchomić demona, rozgłaszanie pominięte: {e}");
+            return None;
+        }
+    };
+    let service = match mdns_sd::ServiceInfo::new(
+        "_taggallery._tcp.local.",
+        &instance,
+        &mdns_hostname(&hostname),
+        "",
+        port,
+        properties,
+    ) {
+        Ok(info) => info.enable_addr_auto(),
+        Err(e) => {
+            tracing::warn!("mDNS: nie udało się utworzyć ServiceInfo, rozgłaszanie pominięte: {e}");
+            return None;
+        }
+    };
+    match daemon.register(service) {
+        Ok(()) => {
+            tracing::info!(
+                "mDNS: rozgłaszam _taggallery._tcp (instancja \"{instance}\", port {port}, auth={})",
+                if auth_required { 1 } else { 0 }
+            );
+            Some(daemon)
+        }
+        Err(e) => {
+            tracing::warn!("mDNS: rejestracja usługi nieudana, serwer działa dalej: {e}");
+            None
+        }
+    }
+}
+
 /// Bind and serve until Ctrl-C/SIGTERM. Returns the bound address via callback.
 pub async fn serve_http(
     state: AppState,
@@ -1930,6 +2069,12 @@ pub async fn serve_http(
             .unwrap_or_else(|_| std::net::SocketAddr::from(([127, 0, 0, 1], port)))
     });
     on_bound(bound);
+
+    // mDNS/Bonjour: ogłoś _taggallery._tcp, żeby natywna aplikacja iOS sama
+    // wykryła serwer w LAN (wyłączenie: TG_NO_MDNS=1). Błędy rejestracji tylko
+    // logujemy. Daemon trzymamy w tej zmiennej: żyje do końca serve_http,
+    // bez Box::leak i bez statycznego stanu globalnego.
+    let _mdns_daemon = start_mdns_announcement(&state, bound.port());
 
     let router = app(state);
     axum::serve(listener, router)

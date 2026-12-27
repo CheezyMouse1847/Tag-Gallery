@@ -479,12 +479,13 @@ async function apiJson(path, options = {}) {
   return data;
 }
 
-async function blobUrl(filename) {
-  if (state.blobCache.has(filename)) return state.blobCache.get(filename);
-  const res = await apiFetch(`/api/files/${encodeURIComponent(filename)}`);
+async function blobUrl(filename, thumb = false) {
+  const key = thumb ? `${filename}#thumb` : filename;
+  if (state.blobCache.has(key)) return state.blobCache.get(key);
+  const res = await apiFetch(`/api/files/${encodeURIComponent(filename)}${thumb ? '?thumb=1' : ''}`);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const url = URL.createObjectURL(await res.blob());
-  state.blobCache.set(filename, url);
+  state.blobCache.set(key, url);
   return url;
 }
 
@@ -5005,22 +5006,39 @@ function wireLibraryTiles(root) {
       const item = state.libraryView[idx];
       const label = $('.tile-source', tile);
       if (label) label.textContent = `${item.source_label || item.source} #${item.post_id || ''}`;
-      blobUrl(item.filename).then((url) => {
+      blobUrl(item.filename).then(async (url) => {
         if (!tile.isConnected) return;
         let media;
+        let mediaSrc = url;
+        let handledError = false;
         if (item.media_type === 'video') {
-          media = document.createElement('video');
-          media.muted = true; media.playsInline = true; media.preload = 'metadata';
+          // Poster z serwera (klatka z ffmpeg); przy bledzie podmieniamy na <video>.
+          media = document.createElement('img');
+          media.alt = '';
+          media.addEventListener('load', () => { media.classList.add('loaded'); tile.classList.add('is-ready'); });
+          media.addEventListener('error', () => {
+            if (!tile.isConnected) return;
+            const v = document.createElement('video');
+            v.muted = true; v.playsInline = true; v.preload = 'metadata';
+            v.className = 'tile-img loaded';
+            v.src = url;
+            tile.classList.add('is-ready');
+            media.replaceWith(v);
+          }, { once: true });
+          handledError = true;
+          mediaSrc = await blobUrl(item.filename, true).catch(() => url);
+          if (!tile.isConnected) return;
         } else {
           media = document.createElement('img');
           media.alt = '';
           media.addEventListener('load', () => { media.classList.add('loaded'); tile.classList.add('is-ready'); });
         }
         media.className = 'tile-img';
-        media.src = url;
-        media.addEventListener('error', () => { tile.classList.add('is-ready'); media.replaceWith(fallbackEl('library')); }, { once: true });
+        media.src = mediaSrc;
+        if (!handledError) {
+          media.addEventListener('error', () => { tile.classList.add('is-ready'); media.replaceWith(fallbackEl('library')); }, { once: true });
+        }
         tile.insertBefore(media, tile.firstChild.nextSibling);
-        if (item.media_type === 'video') { media.classList.add('loaded'); tile.classList.add('is-ready'); }
       }).catch(() => {
         if (tile.isConnected) { tile.classList.add('is-ready'); tile.insertBefore(fallbackEl('library'), tile.firstChild.nextSibling); }
       });
