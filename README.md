@@ -1,6 +1,49 @@
-# Tag Gallery
+<p align="center">
+  <img src="web/icon-512.png" width="150" alt="Tag Gallery">
+</p>
+
+<h1 align="center">Tag Gallery</h1>
+
+<p align="center"><b>Wszystkie źródła naraz. Cały explicit naraz. 🔥</b></p>
+
+<p align="center">
+  <a href="https://github.com/CheezyMouse1847/Tag-Gallery/releases/tag/v1.2.0"><img src="https://img.shields.io/badge/wydanie-v1.2.0-ff375f?style=for-the-badge" alt="wersja v1.2.0"></a>
+  <img src="https://img.shields.io/badge/platformy-Linux%20%C2%B7%20Android%20%C2%B7%20iOS%20%C2%B7%20Web-2ea44f?style=for-the-badge" alt="platformy">
+  <img src="https://img.shields.io/badge/licencja-MIT-blue?style=for-the-badge" alt="licencja MIT">
+  <img src="https://img.shields.io/badge/tylko%2018%2B-important-red?style=for-the-badge" alt="tylko dla dorosłych 18+">
+</p>
+
+<p align="center">
+  <a href="https://cheezymouse1847.github.io/Tag-Gallery/app/"><b>🌐 Otwórz wersję webową</b></a>
+  ·
+  <a href="https://github.com/CheezyMouse1847/Tag-Gallery/releases/tag/v1.2.0"><b>⬇ Pobierz v1.2.0</b></a>
+  ·
+  <a href="https://cheezymouse1847.github.io/Tag-Gallery/altstore-source.json"><b>🍎 Źródło AltStore (iOS)</b></a>
+</p>
 
 **Lokalna, wieloźródłowa galeria boorów w stylu iPhone Photos** — napisana w Rust (serwer + CLI + MCP) z wbudowanym interfejsem WWW (zero zależności frontendowych, wszystko skompilowane w jeden plik binarny).
+
+## ⚡ Pobierz w 10 sekund
+
+| Platforma | Plik | Instalacja |
+|---|---|---|
+| 🌐 **Web / PWA** (dowolny telefon i komputer) | [wersja webowa](https://cheezymouse1847.github.io/Tag-Gallery/app/) | otwórz link; na iPhonie: Safari → Udostępnij → „Dodaj do ekranu głównego” |
+| 🐧 **Linux** | [`.tar.gz`](https://github.com/CheezyMouse1847/Tag-Gallery/releases/download/v1.2.0/tag-gallery-linux-x86_64.tar.gz) · [`.rpm`](https://github.com/CheezyMouse1847/Tag-Gallery/releases/download/v1.2.0/tag-gallery-1.2.0-1.x86_64.rpm) · [`.AppImage`](https://github.com/CheezyMouse1847/Tag-Gallery/releases/download/v1.2.0/tag-gallery-x86_64.AppImage) | tar: `./install.sh` z paczki · rpm: `sudo dnf install ./tag-gallery-1.2.0-1.x86_64.rpm` · AppImage: `chmod +x` i uruchom |
+| 🤖 **Android** | [`.apk`](https://github.com/CheezyMouse1847/Tag-Gallery/releases/download/v1.2.0/tag-gallery.apk) | zainstaluj APK; w menu ustaw adres serwera PC z LAN |
+| 🍎 **iOS** | [`.ipa`](https://github.com/CheezyMouse1847/Tag-Gallery/releases/download/v1.2.0/tag-gallery.ipa) | iLoader / AltStore / SideStore; automatyczne wykrywanie serwera PC w LAN (Bonjour) |
+
+## ✨ Highlighty
+
+| Funkcja | Co robi |
+|---|---|
+| 🇵🇱➡️🔤 **Słownik ~145 tys. fraz PL→EN** | pisz po polsku z polską fleksją („zalana spermą”, „w kałuży spermy”); działa w webie, na desktopie i w iOS |
+| 💬 **Zuza (AI w przeglądarce)** | czat z modelem działającym lokalnie na urządzeniu (WebLLM/WebGPU) lub przez serwer PC (Ollama); pamięć, pamięć scen, segmenty haptyczne, głos TTS, tryby reżysera |
+| 📏 **Miara** | telefon jako linijka (pełny ekran, kalibracja kartą) + szacunek ze zdjęcia lokalnie w przeglądarce |
+| 🎲 **Kreator sceny + Story** | buduj zapytania z klocków kategorii, graj sekwencje scen Zuzy w trybie kart |
+| 🔥 **Licznik napalenia + profil fetyszy** | lokalna gamifikacja sesji, która waży losowania i podkręca ton Zuzy |
+| 🔒 **Sejf prywatności** | PIN (hash SHA-256), PIN-wabik otwierający niewinną galerię, ekran panic, autoblokada; na iOS Face ID + rozmycie w przełączniku aplikacji |
+| 🎮 **Haptyka** | wzorce Taptic/CoreHaptics na iPhonie, lustrzana haptyka DualSense, haptyka wideo i DualSense na desktopie (WebHID) |
+| 🧩 **8 źródeł naraz** | Rule34, Gelbooru, e621, Danbooru, Safebooru, Konachan, Yandere, Pornhub (przez serwer PC); iOS standalone przeszukuje je bezpośrednio z telefonu |
 
 Wpisujesz słowa kluczowe po polsku lub angielsku (np. `czerwone włosy anime girl -3d`), a Tag Gallery:
 
@@ -15,6 +58,8 @@ Wpisujesz słowa kluczowe po polsku lub angielsku (np. `czerwone włosy anime gi
 
 ## Spis treści
 
+- [Pobierz w 10 sekund](#-pobierz-w-10-sekund)
+- [Highlighty](#-highlighty)
 - [Wymagania](#wymagania)
 - [Szybki start](#szybki-start)
 - [Instalacja](#instalacja)
