@@ -471,6 +471,14 @@ impl DownloadManager {
             );
         }
 
+        // Pornhub posts carry no direct file URL at search time (lazy
+        // resolution); the downloader resolves it from the watch page.
+        if item.file_url.trim().is_empty() {
+            if item.source == "pornhub" && !item.post_url.trim().is_empty() {
+                return Ok(());
+            }
+            return Err("pusty adres URL pliku".to_string());
+        }
         let url = Url::parse(item.file_url.trim())
             .map_err(|e| format!("nieprawidłowy adres URL pliku: {e}"))?;
         url_policy(&url, &self.allowed_hosts, self.allow_loopback_http)?;
@@ -959,6 +967,26 @@ impl DownloadManager {
                     .clone()
                     .unwrap_or_else(|| "klient HTTP jest niedostępny".to_string()),
             );
+        };
+
+        // Pornhub: resolve the direct file URL lazily from the watch page.
+        let mut resolved_item;
+        let item = if item.file_url.trim().is_empty() && item.source == "pornhub" {
+            match crate::providers::pornhub::resolve_file_url(client, &item.post_url).await {
+                Some(u) => {
+                    resolved_item = item.clone();
+                    resolved_item.file_url = u;
+                    &resolved_item
+                }
+                None => {
+                    return Outcome::Failed(
+                        "Pornhub: nie udało się rozwiązać bezpośredniego pliku ze strony filmu"
+                            .to_string(),
+                    );
+                }
+            }
+        } else {
+            item
         };
 
         // Defensive re-validation of the URL with the same policy used at enqueue.

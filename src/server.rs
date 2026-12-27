@@ -1279,6 +1279,44 @@ async fn stats_get(State(st): State<AppState>) -> Json<Value> {
     }))
 }
 
+#[derive(Deserialize)]
+struct ResolveRequest {
+    source: String,
+    post_url: String,
+}
+
+/// Lazy direct-file resolution for Pornhub posts (search no longer resolves
+/// every watch page up front, which dominated search latency).
+async fn posts_resolve(
+    State(st): State<AppState>,
+    Json(req): Json<ResolveRequest>,
+) -> Result<Json<Value>, ApiError> {
+    if req.source != "pornhub" {
+        return Err(ApiError::bad(
+            "Rozwiązywanie bezpośredniego pliku jest obsługiwane tylko dla Pornhub.",
+        ));
+    }
+    let parsed = url::Url::parse(req.post_url.trim())
+        .map_err(|_| ApiError::bad("Nieprawidłowy adres strony filmu."))?;
+    let host_ok = parsed
+        .host_str()
+        .map(|h| h == "www.pornhub.com" || h == "pornhub.com")
+        .unwrap_or(false);
+    if parsed.scheme() != "https" || !host_ok {
+        return Err(ApiError::forbidden("Adres strony filmu spoza pornhub.com."));
+    }
+    let client = {
+        let cfg = lock_read(&st.config);
+        crate::providers::util::build_client(&cfg, crate::providers::pornhub::USER_AGENT)
+    };
+    match crate::providers::pornhub::resolve_file_url(&client, req.post_url.trim()).await {
+        Some(file_url) => Ok(Json(json!({ "file_url": file_url }))),
+        None => Err(ApiError::bad_gateway(
+            "Pornhub: nie udało się rozwiązać bezpośredniego pliku ze strony filmu.",
+        )),
+    }
+}
+
 /// Media proxy with the built-in content blocker: only booru CDN hosts
 /// (same allow-list as downloads) are proxied, known tracker/advertising
 /// hosts are refused, and every redirect hop is re-validated.
@@ -1316,7 +1354,17 @@ async fn proxy_media(
     // Follow redirects manually, re-validating the blocker + allow-list per hop.
     let mut response = None;
     for _ in 0..4 {
-        match client.get(target.clone()).send().await {
+        let mut request = client.get(target.clone());
+        if target
+            .host_str()
+            .map(|h| h.ends_with("phncdn.com"))
+            .unwrap_or(false)
+        {
+            // Pornhub CDN odrzuca (403) zapytania bez Referera z pornhub.com —
+            // bez tego miniaturki Pornhuba nie ładują się w ogóle.
+            request = request.header(header::REFERER, "https://www.pornhub.com/");
+        }
+        match request.send().await {
             Ok(resp) if resp.status().is_redirection() => {
                 let Some(loc) = resp.headers().get(header::LOCATION).and_then(|v| v.to_str().ok()) else {
                     return ApiError::bad_gateway("Serwer źródłowy zwrócił przekierowanie bez adresu docelowego.").into_response();
@@ -1555,6 +1603,37 @@ fn add_security_headers(headers: &mut HeaderMap, path: &str) {
     }
 }
 
+/// Token dostępu dla <img>/<video> (tagi nie wysyłają nagłówka Authorization).
+/// Akceptowany wyłącznie dla proxy mediów; pozostałe endpointy wymagają nagłówka.
+fn query_token_matches(query: Option<&str>, expected: &str) -> bool {
+    let Some(q) = query else { return false };
+    for pair in q.split('&') {
+        if let Some(v) = pair.strip_prefix("token=") {
+            return constant_time_eq(percent_decode(v).as_bytes(), expected.as_bytes());
+        }
+    }
+    false
+}
+
+fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or("");
+            if let Ok(b) = u8::from_str_radix(hex, 16) {
+                out.push(b);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(if bytes[i] == b'+' { b' ' } else { bytes[i] });
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 async fn gate(State(st): State<AppState>, req: Request, next: Next) -> Response {
     let path = req.uri().path().to_string();
     let method = req.method().clone();
@@ -1580,7 +1659,9 @@ async fn gate(State(st): State<AppState>, req: Request, next: Next) -> Response 
                     };
                     constant_time_eq(candidate.as_bytes(), expected.as_bytes())
                 })
-                .unwrap_or(false);
+                .unwrap_or(false)
+                || (path == "/api/proxy/media"
+                    && query_token_matches(req.uri().query(), &expected));
             if !ok {
                 let mut resp =
                     (StatusCode::UNAUTHORIZED, Json(ErrorResponse::new("unauthorized"))).into_response();
@@ -1643,6 +1724,7 @@ pub fn app(state: AppState) -> Router {
         .route("/api/library/breath", get(library_breath))
         .route("/api/stats", get(stats_get))
         .route("/api/proxy/media", get(proxy_media))
+        .route("/api/posts/resolve", post(posts_resolve))
         .route("/api/sources/{id}/credentials", put(put_credentials))
         .layer(middleware::from_fn_with_state(state.clone(), gate))
         .with_state(state)

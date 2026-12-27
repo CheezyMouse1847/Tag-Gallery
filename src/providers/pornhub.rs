@@ -11,14 +11,13 @@ use crate::model::{make_uid, MediaType, Post, Rating};
 use crate::providers::base::{ErrorKind, Provider, ProviderError, ProviderPage, ProviderQuery};
 use crate::providers::util;
 use async_trait::async_trait;
-use futures::stream::{self, StreamExt};
 use reqwest::Client;
 
 pub const ID: &str = "pornhub";
 pub const LABEL: &str = "Pornhub";
 pub const HOMEPAGE: &str = "https://www.pornhub.com";
 pub const NOTES: &str = "Nieoficjalne źródło wideo (scraping wyszukiwarki Pornhub). Może być wolniejsze i czasem blokowane przez serwis.";
-const USER_AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36 TagGallery/1.0";
+pub const USER_AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36 TagGallery/1.0";
 
 pub struct PornhubProvider {
     client: Client,
@@ -81,34 +80,35 @@ impl Provider for PornhubProvider {
         }
         let tiles = parse_search_page(&resp.body);
         let has_more = tiles.len() > limit;
-        let selected: Vec<Tile> = tiles.into_iter().take(limit).collect();
-
-        // Resolve the direct MP4 for each tile from its watch page
-        // (bounded concurrency; tiles without a resolvable file are dropped).
-        let client = self.client.clone();
-        let resolved: Vec<Option<Post>> = stream::iter(selected)
-            .map(|tile| {
-                let client = client.clone();
-                async move {
-                    let watch = client.get(&tile.watch_url).send().await.ok()?;
-                    if !watch.status().is_success() {
-                        return None;
-                    }
-                    let html = watch.text().await.ok()?;
-                    let file_url = extract_best_mp4(&html)?;
-                    Some(tile_to_post(&tile, file_url))
-                }
-            })
-            .buffer_unordered(4)
-            .collect()
-            .await;
-
-        let posts: Vec<Post> = resolved.into_iter().flatten().collect();
+        // Lazy direct-file resolution: search stays fast (one page request);
+        // the MP4/HLS URL is resolved on demand at download/playback time
+        // via `resolve_file_url` (downloader + /api/posts/resolve).
+        let posts: Vec<Post> = tiles
+            .into_iter()
+            .take(limit)
+            .map(|tile| tile_to_post(&tile, String::new()))
+            .collect();
         Ok(ProviderPage {
             has_more: has_more || !posts.is_empty(),
             posts,
         })
     }
+}
+
+/// Resolve the direct (HLS/MP4) file URL for a watch page on demand.
+pub async fn resolve_file_url(client: &Client, watch_url: &str) -> Option<String> {
+    let resp = client
+        .get(watch_url)
+        .header(reqwest::header::USER_AGENT, USER_AGENT)
+        .header(reqwest::header::ACCEPT_LANGUAGE, "en-US,en;q=0.9")
+        .send()
+        .await
+        .ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let html = resp.text().await.ok()?;
+    extract_best_mp4(&html)
 }
 
 fn tile_to_post(tile: &Tile, file_url: String) -> Post {

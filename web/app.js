@@ -446,9 +446,11 @@ async function blobUrl(filename) {
 function mediaUrl(url) {
   if (state.direct) return url || '';
   if (!url || typeof url !== 'string') return url || '';
-  if (!state.proxyOn || state.token) return url;
+  if (!state.proxyOn) return url;
   if (!/^https?:\/\//i.test(url)) return url;
-  return `/api/proxy/media?url=${encodeURIComponent(url)}`;
+  const proxy = `/api/proxy/media?url=${encodeURIComponent(url)}`;
+  // <img>/<video> nie wysylaja Authorization — proxy przyjmuje token w query.
+  return state.token ? `${proxy}&token=${encodeURIComponent(state.token)}` : proxy;
 }
 
 async function copyText(text) {
@@ -1989,6 +1991,25 @@ function wireErrors(root) {
 
 /* ================================ tiles ============================== */
 
+// Logo platformy w prawym gornym rogu miniaturki: favicon zrodla, w razie
+// awarii plakietka z inicjalami (img usuwa sie onerror).
+const SOURCE_LOGOS = {
+  rule34: ['https://rule34.xxx/favicon.ico', 'R34'],
+  gelbooru: ['https://gelbooru.com/favicon.ico', 'GB'],
+  e621: ['https://e621.net/favicon.ico', 'E6'],
+  danbooru: ['https://danbooru.donmai.us/favicon.ico', 'DB'],
+  safebooru: ['https://safebooru.org/favicon.ico', 'SB'],
+  konachan: ['https://konachan.com/favicon.ico', 'K'],
+  yandere: ['https://yande.re/favicon.ico', 'Y'],
+  pornhub: ['https://www.pornhub.com/favicon.ico', 'PH'],
+};
+function sourceLogoHtml(source, label) {
+  const meta = SOURCE_LOGOS[source || ''];
+  if (!meta) return '';
+  const [src, initials] = meta;
+  return `<span class="tile-source-logo" title="${esc(label || source)}" aria-hidden="true"><span class="tile-source-initial">${esc(initials)}</span><img src="${esc(src)}" alt="" loading="lazy" onerror="this.remove()"></span>`;
+}
+
 function tileHtml(p, idx, kind) {
   const fav = state.favorites.has(p.uid);
   const isVideo = p.media_type === 'video';
@@ -2005,6 +2026,7 @@ function tileHtml(p, idx, kind) {
     <img class="tile-img" src="${esc(mediaUrl(p.preview_url || p.file_url || ''))}" alt="" loading="lazy">
     <span class="tile-select">${icon('i-check')}</span>
     ${badge}
+    ${sourceLogoHtml(p.source, p.source_label)}
     <div class="tile-actions">
       <button type="button" class="tile-act tile-act-fav${fav ? ' is-fav' : ''}" data-act="fav" aria-label="Ulubione">${icon(fav ? 'i-heart-fill' : 'i-heart')}</button>
       <button type="button" class="tile-act tile-act-download${dlState === 'done' ? ' is-done' : dlState ? ' is-busy' : ''}" data-act="dl" aria-label="Pobierz">${icon(dlState === 'done' ? 'i-check' : 'i-download')}</button>
@@ -2404,7 +2426,7 @@ function libraryTileHtml(it, idx) {
   return `<div class="tile" tabindex="0" role="button" data-lib-tile="${idx}" data-filename="${esc(it.filename)}" data-uid="${esc(it.uid)}" data-rating="${esc(it.rating || '')}"
     aria-label="${esc(it.filename)}">
     <div class="tile-shimmer"></div>
-    <span class="tile-select">${icon('i-check')}</span>${badge}
+    <span class="tile-select">${icon('i-check')}</span>${badge}${sourceLogoHtml(it.source, it.source_label)}
     <div class="tile-actions">
       <button type="button" class="tile-act" data-act="hide" aria-label="${it.hidden ? 'Odkryj plik' : 'Ukryj plik'}">${icon('i-eye')}</button>
       <button type="button" class="tile-act tile-act-del" data-act="del" aria-label="Usuń z biblioteki">${icon('i-trash')}</button>
@@ -2666,6 +2688,16 @@ function pitchHz(data, sampleRate) {
   }
   return best > 0 ? sampleRate / best : 0;
 }
+const VH_BEAT_COLORS = [[255, 40, 120], [255, 120, 40], [170, 60, 255], [40, 180, 255]];
+function vhLightbarBeat() {
+  if (!dsHid.device) return;
+  vh.beatColorIdx = ((vh.beatColorIdx || 0) + 1) % VH_BEAT_COLORS.length;
+  dsHidApply({ lightbar: VH_BEAT_COLORS[vh.beatColorIdx] }, 0);
+}
+function vhLightbarVocal() {
+  if (!dsHid.device) return;
+  dsHidApply({ lightbar: [255, 230, 255] }, 0);
+}
 function attachVideoHaptics(video) {
   stopVideoHapticsLoop();
   if (!state.exp.videohaptics) return;
@@ -2705,14 +2737,14 @@ function attachVideoHaptics(video) {
         }
         vh.lastBeatAt = now;
         const ivs = vh.intervals;
-        if (ivs.length >= 3 && Math.max(...ivs) <= Math.min(...ivs) * 1.35) vibrateDevice([70, 45], 0.85);
+        if (ivs.length >= 3 && Math.max(...ivs) <= Math.min(...ivs) * 1.35) { vibrateDevice([70, 45], 0.85); vhLightbarBeat(); }
       } else if (vh.lastBeatAt > 0 && vh.intervals.length >= 3) {
         const period = vh.intervals.reduce((a, b) => a + b, 0) / vh.intervals.length;
-        if (now - vh.lastBeatAt >= period - 30) { vibrateDevice([70, 45], 0.85); vh.lastBeatAt = now; }
+        if (now - vh.lastBeatAt >= period - 30) { vibrateDevice([70, 45], 0.85); vh.lastBeatAt = now; vhLightbarBeat(); }
       }
       if (now - vh.lastVocalAt > 1400 && rms > 0.03) {
         const f = pitchHz(data, ctx.sampleRate);
-        if (f >= 80 && f <= 400) { vh.lastVocalAt = now; vibrateDevice([190, 60, 190], 0.65); }
+        if (f >= 80 && f <= 400) { vh.lastVocalAt = now; vibrateDevice([190, 60, 190], 0.65); vhLightbarVocal(); }
       }
     }, 100);
   } catch {}
@@ -2747,7 +2779,12 @@ async function renderLightboxItem() {
   updateLightboxDownload();
 
   try {
-    const src = isLib ? await blobUrl(p.filename) : p.file_url;
+    let src = isLib ? await blobUrl(p.filename) : p.file_url;
+    if (!src && !isLib && p.source === 'pornhub' && p.post_url) {
+      // Pornhub: plik bezposredni rozwiazywany leniwie (szybkie wyszukiwanie).
+      const resolved = await apiJson('/api/posts/resolve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ source: p.source, post_url: p.post_url }) });
+      if (resolved.file_url) { p.file_url = resolved.file_url; src = resolved.file_url; }
+    }
     if (!src) throw new Error('Brak adresu pliku.');
     if (currentLbItem() !== p) return; // navigated away meanwhile
     media.innerHTML = '';
