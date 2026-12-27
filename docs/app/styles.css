@@ -2334,6 +2334,19 @@ body[data-device="iphone13"] input[type="range"].measure-pitch { width: 100%; fl
 .fav-zuza-btn { position: absolute; right: 6px; bottom: 34px; font-size: 11px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--hairline-strong); background: var(--accent-soft); color: var(--c-pink); cursor: pointer; }
 .seq-step { padding: 4px 0; }
 .scene-journal-tags { word-break: break-word; }
+.whisper-overlay { position: fixed; inset: 0; z-index: 10005; background: #000; display: grid; place-items: center; padding: 28px; text-align: center; cursor: pointer; }
+.whisper-overlay[hidden] { display: none; }
+.whisper-text { color: #cfcfcf; font-size: clamp(20px, 5vw, 30px); line-height: 1.5; max-width: 640px; }
+.whisper-hint { color: rgba(255,255,255,.4); margin-top: 18px; }
+.zuza-avatar-row { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.zuza-avatar { width: 64px; height: 64px; border-radius: 50%; background: linear-gradient(135deg,#ff375f,#a4133c); display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 26px; overflow: hidden; border: 3px solid var(--hairline-strong); flex: none; }
+.zuza-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.zuza-avatar[data-mood="flirty"] { box-shadow: 0 0 0 3px rgba(255,55,95,.35); }
+.zuza-avatar[data-mood="hot"] { box-shadow: 0 0 18px 4px rgba(255,55,95,.65); }
+.zuza-avatar-name { font-weight: 800; font-size: 18px; }
+.chat-mini-avatar { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; vertical-align: -6px; margin-right: 6px; }
+.chat-mini-avatar-fallback { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 11px; font-weight: 800; margin-right: 6px; vertical-align: -6px; }
+.chat-speak-btn { margin-left: 8px; border: 0; background: transparent; cursor: pointer; font-size: 14px; }
 
 /* Pakiet: heat / profil / kreator / sejf / story */
 [data-heat-chip] { color: var(--c-pink); font-variant-numeric: tabular-nums; }

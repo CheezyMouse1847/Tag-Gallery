@@ -17,7 +17,7 @@
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="stylesheet" href="styles.css?v=4">
   <script defer src="dict.js?v=1"></script>
-  <script defer src="app.js?v=19"></script>
+  <script defer src="app.js?v=21"></script>
 </head>
 <body>
   <!-- SVG icon sprite (SF-Symbols-like, stroke icons) -->
@@ -144,6 +144,7 @@
               <div class="creator-actions">
                 <button type="button" class="btn btn-primary" id="creator-build">Szukaj takiej sceny</button>
                 <button type="button" class="btn btn-soft" id="creator-fill-random">Wylosuj wszystko</button>
+                <button type="button" class="btn btn-soft" id="creator-zuza-btn">✨ Zuza dopowie tagi</button>
                 <span class="hint" id="creator-preview"></span>
               </div>
             </div>
@@ -459,6 +460,16 @@
 
         <div class="card measure-card">
           <div class="measure-pad">
+            <div class="zuza-avatar-row">
+              <div class="zuza-avatar" id="zuza-avatar" data-mood="calm"><span>Z</span><img id="zuza-avatar-img" alt="" hidden></div>
+              <div>
+                <div class="zuza-avatar-name">Zuza</div>
+                <p class="hint" id="zuza-avatar-mood">gotowa na czat</p>
+              </div>
+              <span style="flex:1"></span>
+              <label class="btn btn-soft btn-sm" for="chat-avatar-input">📷 Awatar</label>
+              <input type="file" id="chat-avatar-input" accept="image/*" hidden>
+            </div>
             <p class="hint">Zuza działa lokalnie w Twojej przeglądarce: przy pierwszej wiadomości pobierze model (raz, do cache przeglądarki) i od tej pory odpowiada już na urządzeniu — rozmowa nigdzie nie wychodzi. Wymaga przeglądarki z WebGPU (Chrome/Android; na iPhonie najnowszy Safari/Chrome). Gdy WebGPU jest niedostępne, czat spróbuje serwera PC z Ollamą (jeśli aplikacja działa przez serwer).</p>
             <div class="form-grid">
               <div class="field">
@@ -494,11 +505,21 @@
               <label class="chat-opt"><input type="checkbox" id="chat-autocomment"> Auto-komentarz Zuzy po otwarciu posta</label>
               <label class="chat-opt"><input type="checkbox" id="chat-director"> 🎬 Tryb reżysera (komentuje Story i prowadzi sesję)</label>
               <label class="chat-opt"><input type="checkbox" id="chat-haptics" checked> Wibracje „dotyku” Zuzy</label>
+              <label class="chat-opt"><input type="checkbox" id="chat-whisper"> Szeptanka (głos + haptyka, czarny ekran)</label>
+              <label class="chat-opt">Opis postów:
+                <select id="chat-desc-style" class="select" style="width:auto">
+                  <option value="lagodny">łagodny</option>
+                  <option value="dosadny" selected>dosadny</option>
+                </select>
+              </label>
             </p>
             <details id="zuza-memory" class="zuza-memory">
               <summary>Pamięć Zuzy (edytowalna, tylko lokalnie)</summary>
               <p class="hint" id="zuza-memory-profile"></p>
               <div id="zuza-memory-list"></div>
+              <div class="creator-actions" style="margin:8px 0">
+                <button type="button" class="btn btn-soft btn-sm" id="zuza-learn-favs">📚 Naucz się moich ulubionych</button>
+              </div>
               <form id="zuza-memory-form" class="chat-form">
                 <input class="input" id="zuza-memory-input" maxlength="200" placeholder="Np. lubię sceny w lesie, nie lubię zdjęć z tekstem…" aria-label="Nowy wpis pamięci Zuzy">
                 <button type="submit" class="btn btn-soft btn-sm">Zapamiętaj</button>
@@ -654,6 +675,9 @@
       <div class="lb-zuza-bar" id="lb-zuza-bar">
         <button type="button" class="btn btn-soft btn-sm" id="lb-zuza-btn">💬 Komentarz Zuzy</button>
         <button type="button" class="btn btn-soft btn-sm" id="lb-scene-btn">🎬 Scena Zuzy</button>
+        <button type="button" class="btn btn-soft btn-sm" id="lb-explain-btn">🗣️ Wyjaśnij prosto</button>
+        <button type="button" class="btn btn-soft btn-sm" id="lb-cast-btn">🎭 Persona postaci</button>
+        <span class="hint" id="lb-explain-text"></span>
         <span class="hint" id="lb-zuza-text"></span>
       </div>
       <div class="lb-body">
@@ -708,6 +732,10 @@
       </form>
       <p class="hint" id="sejf-gate-status"></p>
     </section>
+  </div>
+  <div class="whisper-overlay" id="whisper-overlay" hidden>
+    <p class="whisper-text" id="whisper-text"></p>
+    <p class="hint whisper-hint">Szeptanka — dotknij ekranu, aby wyjść</p>
   </div>
   <div class="decoy-cover" id="decoy-cover" hidden>
     <div class="decoy-head"><h2>Zdjęcia</h2><span class="hint">Album: Rodzina</span></div>

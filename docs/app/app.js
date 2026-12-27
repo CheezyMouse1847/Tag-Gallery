@@ -2729,7 +2729,9 @@ function renderZuzaMessages(msgs) {
   const box = $('#chat-messages');
   if (!box) return;
   box.innerHTML = msgs.length
-    ? msgs.map((m) => `<div class="chat-bubble ${m.role === 'user' ? 'user' : 'assistant'}">${esc(m.content)}</div>`).join('')
+    ? msgs.map((m, i) => m.role === 'user'
+      ? `<div class="chat-bubble user">${esc(m.content)}</div>`
+      : `<div class="chat-bubble assistant">${zuzaAvatarBubbleHtml()}${esc(m.content)}<button type="button" class="chat-speak-btn" data-zuza-speak="${i}" aria-label="Odsłuchaj głosem Zuzy">🔊</button></div>`).join('')
     : '<p class="hint">Cześć. Jestem Zuza — napisz coś, a pogadamy.</p>';
   box.scrollTop = box.scrollHeight;
 }
@@ -2739,17 +2741,19 @@ async function zuzaWebLLMReply(messages) {
   if (!zuzaState.engine || zuzaState.engineModel !== modelId) {
     setZuzaStatus('Pobieranie modelu Zuzy (tylko pierwszy raz, do cache przeglądarki)… 0%');
     const webllm = await import(/* @vite-ignore */ ZUZA_WEBLLM_URL);
+    let progLast = -1;
     zuzaState.engine = await webllm.CreateMLCEngine(modelId, {
       initProgressCallback: (p) => {
         const pc = Math.round(((p && p.progress) || 0) * 100);
         setZuzaStatus(`Pobieranie modelu ${modelId}… ${pc}%`);
+        if (pc >= progLast + 10) { progLast = pc; zuzaTouchPulse(0.4 + (pc / 100) * 0.8); }
       },
     });
     zuzaState.engineModel = modelId;
   }
   setZuzaStatus('Zuza myśli…');
   const res = await zuzaState.engine.chat.completions.create({
-    messages: [{ role: 'system', content: ZUZA_SYSTEM_PROMPT + zuzaHeatSuffix() + zuzaMemorySuffix() + zuzaSpiceSuffix() }, ...messages],
+    messages: [{ role: 'system', content: ZUZA_SYSTEM_PROMPT + zuzaHeatSuffix() + zuzaMemorySuffix() + zuzaSpiceSuffix() + zuzaDescSuffix() }, ...messages],
     temperature: 0.85,
     max_tokens: 220,
   });
@@ -2762,7 +2766,7 @@ async function zuzaServerReply(messages) {
   const res = await apiFetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ messages, model: model || undefined, context_heat: Math.round(heatLevel()), context_memory: [profileSummaryForPrompt(), ...zuzaMemoryNotes(), ...sceneJournal().slice(0, 3).map((s) => `scena: ${s.tags}`)].join('; '), context_spice: zuzaSpiceLevel() }),
+    body: JSON.stringify({ messages, model: model || undefined, context_heat: Math.round(heatLevel()), context_memory: [profileSummaryForPrompt(), ...zuzaMemoryNotes(), ...sceneJournal().slice(0, 3).map((s) => `scena: ${s.tags}`)].join('; '), context_spice: zuzaSpiceLevel(), context_desc: document.querySelector('#chat-desc-style')?.value || localStorage.getItem('tg_zuza_desc') || 'dosadny' }),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data?.error?.message || data?.message || `Serwer czatu zwrócił HTTP ${res.status}`);
@@ -2770,6 +2774,16 @@ async function zuzaServerReply(messages) {
 }
 async function sendZuza(text, opts = {}) {
   if (zuzaState.busy) return;
+  const cmdReply = zuzaHapticsCommand(text);
+  if (cmdReply !== null) {
+    const msgs = zuzaHistory();
+    msgs.push({ role: 'user', content: text });
+    msgs.push({ role: 'assistant', content: cmdReply });
+    saveZuzaHistory(msgs);
+    renderZuzaMessages(msgs);
+    zuzaTouchPulse(1.1);
+    return;
+  }
   zuzaState.busy = true;
   const sendBtn = $('#chat-send');
   if (sendBtn) sendBtn.disabled = true;
@@ -2784,7 +2798,8 @@ async function sendZuza(text, opts = {}) {
     saveZuzaHistory(msgs);
     renderZuzaMessages(msgs);
     if (opts.parseTags) zuzaOfferSceneSearch(reply);
-    if (localStorage.getItem('tg_zuza_voice') === '1') speakZuza(reply);
+    if (whisperOn()) showWhisper(reply);
+    else if (localStorage.getItem('tg_zuza_voice') === '1') speakZuza(reply);
     zuzaTouchPulse(0.6 + 0.4 * heatLevel() / 100);
     setZuzaStatus('Zuza jest gotowa.');
   } catch (e) {
@@ -2799,6 +2814,7 @@ function setupZuza() {
   if (zuzaSetupDone) { renderZuzaMessages(msgs); renderZuzaMemory(); return; }
   zuzaSetupDone = true;
   renderZuzaMessages(msgs);
+  zuzaPulseNamed('powitanie', 0.8);
   const webModel = $('#chat-web-model');
   const savedWebModel = localStorage.getItem('tg_zuza_web_model');
   if (webModel && savedWebModel) webModel.value = savedWebModel;
@@ -2878,10 +2894,35 @@ function setupZuza() {
     hapBox.checked = localStorage.getItem('tg_zuza_haptics') !== '0';
     hapBox.addEventListener('change', () => { try { localStorage.setItem('tg_zuza_haptics', hapBox.checked ? '1' : '0'); } catch {} });
   }
+  $('#chat-messages')?.addEventListener('click', (e) => {
+    const btn = e.target.closest?.('[data-zuza-speak]');
+    if (!btn) return;
+    const m = zuzaHistory()[Number(btn.dataset.zuzaSpeak)];
+    if (m) { speakZuza(m.content); zuzaTouchPulse(0.7); }
+  });
+  const descSel = $('#chat-desc-style');
+  if (descSel) {
+    descSel.value = localStorage.getItem('tg_zuza_desc') || 'dosadny';
+    descSel.addEventListener('change', () => { try { localStorage.setItem('tg_zuza_desc', descSel.value); } catch {} });
+  }
+  $('#chat-summary-btn')?.addEventListener('click', () => zuzaSessionSummary());
+  $('#chat-avatar-input')?.addEventListener('change', (e) => {
+    const f = e.target.files?.[0];
+    if (f) handleZuzaAvatarUpload(f);
+    e.target.value = '';
+  });
+  renderZuzaAvatar();
   $('#chat-seq-btn')?.addEventListener('click', () => zuzaBuildSequence());
   $('#zuza-seq-play')?.addEventListener('click', () => startZuzaSequence());
   $('#zuza-seq-clear')?.addEventListener('click', () => { zuzaSeqSteps = []; zuzaSequence = null; renderZuzaSequence(); });
   renderZuzaSequence();
+  const whisperBox = $('#chat-whisper');
+  if (whisperBox) {
+    whisperBox.checked = whisperOn();
+    whisperBox.addEventListener('change', () => { try { localStorage.setItem('tg_zuza_whisper', whisperBox.checked ? '1' : '0'); } catch {} if (!whisperBox.checked) hideWhisper(); });
+  }
+  $('#whisper-overlay')?.addEventListener('click', hideWhisper);
+  $('#zuza-learn-favs')?.addEventListener('click', () => zuzaLearnFavorites());
   renderSceneJournal();
   $('#zuza-memory-form')?.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -2913,6 +2954,7 @@ function bumpHeat(n) {
 function renderHeatChip() {
   const pct = Math.round(heatLevel());
   document.querySelectorAll('[data-heat-chip]').forEach((el) => { el.textContent = `🔥 ${pct}%`; });
+  renderZuzaAvatar();
 }
 function setupHeat() {
   renderHeatChip();
@@ -3021,6 +3063,24 @@ function setupCreator() {
     if (el) el.textContent = buildSceneTags().join(' ');
   };
   box.querySelectorAll('select[data-creator-slot]').forEach((s) => s.addEventListener('change', preview));
+  $('#creator-zuza-btn')?.addEventListener('click', async () => {
+    const ctxTags = buildSceneTags().join(' ') || ($('#search-input')?.value || '').trim();
+    try {
+      const reply = await zuzaReplyForMessages([{ role: 'user', content: `Mam zapytanie do wyszukiwarki tagów booru: ${ctxTags || '(brak)'}. Dopowiedz maksymalnie 4 dodatkowe tagi booru po angielsku (z podkreśleniami), które pasują do reszty. Odpowiedz wyłącznie jedną linijką w formacie: TAGI: tag1 tag2.` }]);
+      const m = String(reply).match(/^\s*TAGI:\s*(.+)$/im);
+      const extra = m ? m[1].split(/[\s,]+/).filter((t) => /^[a-z0-9_().-]+$/i.test(t)).slice(0, 4) : [];
+      if (!extra.length) { toast('Zuza nie dopowiedziała tagów.', 'info'); return; }
+      const merged = [...ctxTags.split(/\s+/).filter(Boolean), ...extra.filter((t) => !ctxTags.split(/\s+/).includes(t))];
+      const inp = $('#search-input');
+      if (inp) inp.value = merged.join(' ');
+      const prev = $('#creator-preview');
+      if (prev) prev.textContent = `Zuza dopowiedziała: ${extra.join(' ')}`;
+      journalAdd('zuza', merged.join(' '));
+      bumpHeat(1);
+    } catch {
+      toast('Zuza nie może teraz dopowiedzieć tagów (brak WebGPU/serwera).', 'error');
+    }
+  });
   $('#creator-build')?.addEventListener('click', () => {
     const tags = buildSceneTags();
     if (!tags.length) { toast('Wybierz albo wylosuj elementy sceny.', 'info'); return; }
@@ -3179,6 +3239,7 @@ function renderStory() {
   if (!items.length) { closeStory(); return; }
   storyIndex = Math.max(0, Math.min(items.length - 1, storyIndex));
   const p = items[storyIndex];
+  if (p.uid !== storyLastUid) { storyLastUid = p.uid; recordSeen(p); pulseCategoryForPost(p); }
   if (img) img.src = p.file_url || p.preview_url || '';
   const c = $('#story-counter');
   if (c) c.textContent = `${storyIndex + 1} / ${items.length} · ${p.source_label || p.source || ''}`;
@@ -3223,6 +3284,7 @@ function stepStory(d) {
     }
     zuzaSequence = null;
     toast('Sekwencja Zuzy skończona.', 'success');
+    zuzaPulseNamed('koniec');
   }
   storyIndex = (storyIndex + d + items.length) % items.length;
   renderStory();
@@ -3254,31 +3316,46 @@ function setupStory() {
     else if (e.key === 'f' || e.key === 'F') { const p = storyItems()[storyIndex]; if (p) { toggleFavorite(p); try { navigator.vibrate?.([40, 60, 40, 60, 90]); } catch {} setTimeout(renderStory, 350); } }
   });
   let touchY = null;
+  let resistTicked = false;
   const ov = $('#story-overlay');
-  ov?.addEventListener('touchstart', (e) => { touchY = e.touches[0]?.clientY ?? null; }, { passive: true });
+  ov?.addEventListener('touchstart', (e) => { touchY = e.touches[0]?.clientY ?? null; resistTicked = false; }, { passive: true });
+  ov?.addEventListener('touchmove', (e) => {
+    if (touchY == null || resistTicked) return;
+    const y = e.touches[0]?.clientY ?? touchY;
+    if (Math.abs(y - touchY) > (50 + heatLevel() * 0.8) / 2) { resistTicked = true; try { navigator.vibrate?.(6); } catch {} }
+  }, { passive: true });
   ov?.addEventListener('touchend', (e) => {
     if (touchY == null) return;
     const y = e.changedTouches[0]?.clientY ?? touchY;
     const d = y - touchY;
     touchY = null;
-    if (d < -50) stepStory(1);
-    else if (d > 50) stepStory(-1);
+    const thr = 50 + heatLevel() * 0.8;
+    if (d < -thr) stepStory(1);
+    else if (d > thr) stepStory(-1);
+    else if (Math.abs(d) > 24) { try { navigator.vibrate?.(8); } catch {} }
   }, { passive: true });
 }
 function zuzaHeatSuffix() {
   const h = Math.round(heatLevel());
   return h > 0 ? `\nAktualny poziom napalenia użytkownika: ${h}/100 — dopasuj ton do tego poziomu.` : '';
 }
-function speakZuza(text) {
+function speakZuza(text, opts = {}) {
   try {
     if (!('speechSynthesis' in window)) return;
     speechSynthesis.cancel();
+    if (window._zuzaSpeakTimer) { clearInterval(window._zuzaSpeakTimer); window._zuzaSpeakTimer = null; }
     const u = new SpeechSynthesisUtterance(String(text).slice(0, 400));
     u.lang = 'pl-PL';
-    u.rate = 1.0;
-    u.pitch = 1.05;
+    u.rate = opts.rate ?? 1.0;
+    u.pitch = opts.pitch ?? 1.05;
     const v = speechSynthesis.getVoices().find((x) => x.lang?.toLowerCase().startsWith('pl'));
     if (v) u.voice = v;
+    if (localStorage.getItem('tg_zuza_haptics') !== '0') {
+      window._zuzaSpeakTimer = setInterval(() => { try { vibrateDevice([10], 0.25 + 0.4 * Math.min(1, heatLevel() / 100)); } catch {} }, 160);
+      const stop = () => { if (window._zuzaSpeakTimer) { clearInterval(window._zuzaSpeakTimer); window._zuzaSpeakTimer = null; } };
+      u.onend = stop;
+      u.onerror = stop;
+    }
     speechSynthesis.speak(u);
   } catch {}
 }
@@ -3290,9 +3367,15 @@ function zuzaOfferSceneSearch(reply) {
   if (!tags) { btn.hidden = true; return; }
   btn.dataset.tags = tags;
   btn.hidden = false;
+  zuzaPulseNamed('scena');
   btn.textContent = `🔎 Szukaj sceny Zuzy: ${tags}`;
 }
-function resetLbZuza() { const t = $('#lb-zuza-text'); if (t) t.textContent = ''; }
+function resetLbZuza() {
+  const t = $('#lb-zuza-text');
+  const p = currentLbItem();
+  const cast = p ? (zuzaCasting()[p.uid] || '') : '';
+  if (t) t.textContent = cast ? `🎭 ${cast}` : '';
+}
 async function zuzaCommentForCurrent() {
   const p = currentLbItem();
   const t = $('#lb-zuza-text');
@@ -3301,6 +3384,8 @@ async function zuzaCommentForCurrent() {
 }
 function setupLbZuza() {
   $('#lb-zuza-btn')?.addEventListener('click', zuzaCommentForCurrent);
+  $('#lb-explain-btn')?.addEventListener('click', zuzaExplainCurrent);
+  $('#lb-cast-btn')?.addEventListener('click', zuzaCastForCurrent);
   $('#lb-scene-btn')?.addEventListener('click', async () => {
     const p = currentLbItem();
     const ctx = p ? `aktualny post, tagi: ${(p.tags || []).map((t) => t.name).slice(0, 15).join(' ')}` : 'dowolna scena';
@@ -3323,6 +3408,8 @@ function zuzaMemorySuffix() {
   if (notes.length) parts.push(`notatki użytkownika: ${notes.join('; ')}`);
   const j = sceneJournal().slice(0, 3);
   if (j.length) parts.push(`ostatnie sceny: ${j.map((s) => s.tags).join(' | ')}`);
+  const seenEntries = Object.values(seenStore()).filter((e) => e && e.ts && Date.now() - e.ts < 86400000 && e.tags?.length).sort((a, b) => b.ts - a.ts).slice(0, 1);
+  if (seenEntries.length) parts.push(`ostatnio oglądałeś: ${seenEntries[0].tags.slice(0, 8).join(' ')}`);
   return parts.length ? `\nPamiętasz o użytkowniku: ${parts.join('; ')}.` : '';
 }
 function renderZuzaMemory() {
@@ -3345,13 +3432,15 @@ function zuzaDirectorOn() { return localStorage.getItem('tg_zuza_director') === 
 let storyTimer = null;
 function directorDelayMs() { return Math.max(5000, 12000 - Math.round(heatLevel()) * 70); }
 async function zuzaReplyForMessages(msgs) {
+  startZuzaBreath();
   try { return await zuzaWebLLMReply(msgs); }
   catch (e1) { if (state.direct) throw e1; return await zuzaServerReply(msgs); }
+  finally { stopZuzaBreath(); }
 }
 async function zuzaCommentForPost(post, el) {
   if (!post || !el) return;
   const tags = (post.tags || []).map((x) => x.name).slice(0, 25).join(' ');
-  const ctx = `Oceń ten post z Tag Gallery: źródło ${post.source_label || post.source || ''}, ocena ${post.rating || ''}, tagi: ${tags}. Napisz jedną zadziorną linijkę komentarza po polsku (bez dosadnych opisów aktów).`;
+  const ctx = `Oceń ten post z Tag Gallery: ${post.filename ? `plik ${post.filename}, ` : ''}źródło ${post.source_label || post.source || ''}, ocena ${post.rating || ''}, tagi: ${tags}.${seenSuffixFor(post)} Napisz jedną zadziorną linijkę komentarza po polsku (bez dosadnych opisów aktów).`;
   el.textContent = 'Zuza myśli…';
   try {
     const reply = await zuzaReplyForMessages([{ role: 'user', content: ctx }]);
@@ -3402,10 +3491,12 @@ function zuzaSpiceSuffix() {
 }
 const ZUZA_TOUCH_PATTERNS = { czuly: [15, 45, 15, 45, 20], zadziorny: [20, 30, 20, 30, 35], dominujacy: [25, 25, 25, 25, 40] };
 function zuzaTouchMood() { const h = heatLevel(); return h >= 66 ? 'dominujacy' : h >= 33 ? 'zadziorny' : 'czuly'; }
-function zuzaTouchPulse(scale = 1) {
+function zuzaTouchPulse(scale = 1, pattern = null) {
   if (localStorage.getItem('tg_zuza_haptics') === '0') return;
-  const pat = ZUZA_TOUCH_PATTERNS[zuzaTouchMood()].map((v) => Math.max(5, Math.round(v * scale)));
-  try { vibrateDevice(pat, 0.45 + 0.55 * Math.min(1, heatLevel() / 100)); } catch {}
+  const base = pattern || ZUZA_TOUCH_PATTERNS[zuzaTouchMood()];
+  const s = scale * hapticsScale();
+  const pat = base.map((v) => Math.max(5, Math.round(v * s)));
+  routeHaptic(pat, Math.min(1.6, (0.45 + 0.55 * Math.min(1, heatLevel() / 100)) * hapticsScale()));
 }
 function sceneJournal() {
   try { const j = JSON.parse(localStorage.getItem('tg_scene_journal') || '[]'); return Array.isArray(j) ? j.filter((x) => x && typeof x.tags === 'string') : []; } catch { return []; }
@@ -3461,6 +3552,7 @@ async function zuzaBuildSequence() {
     zuzaSeqSteps = steps;
     renderZuzaSequence();
     setZuzaStatus('Sekwencja gotowa — Start gra ją w Story.');
+    zuzaPulseNamed('scena');
   } catch (e) {
     setZuzaStatus(`Zuza nie ułożyła sekwencji: ${e?.message || e}.`);
   }
@@ -3527,6 +3619,244 @@ function bindFavZuzaTitles(box) {
     saveFavTitle(uid, nw.trim());
     renderFavorites();
   }));
+}
+
+/* ====================== Pakiet4: seen / kategorie / zrodla / komendy / szeptanka ====================== */
+function seenStore() {
+  try { const s = JSON.parse(localStorage.getItem('tg_seen_posts') || '{}'); return (s && typeof s === 'object') ? s : {}; } catch { return {}; }
+}
+function recordSeen(post) {
+  if (!post?.uid) return;
+  const s = seenStore();
+  const e = s[post.uid] || { n: 0, ts: 0 };
+  e.n = (e.n || 0) + 1;
+  e.ts = Date.now();
+  e.tags = (post.tags || []).slice(0, 12).map((t) => t.name);
+  e.source = post.source_label || post.source || '';
+  s[post.uid] = e;
+  const keys = Object.keys(s);
+  if (keys.length > 300) keys.map((k) => [k, s[k].ts || 0]).sort((a, b) => a[1] - b[1]).slice(0, keys.length - 300).forEach(([k]) => delete s[k]);
+  try { localStorage.setItem('tg_seen_posts', JSON.stringify(s)); } catch {}
+}
+function seenInfo(post) { const e = seenStore()[post?.uid]; return e ? { n: e.n || 0, ts: e.ts || 0 } : null; }
+function seenSuffixFor(post) {
+  const info = seenInfo(post);
+  if (!info || !info.n) return '';
+  const d = new Date(info.ts);
+  const when = Number.isFinite(d.getTime()) ? d.toLocaleString('pl-PL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  return ` Użytkownik widział ten post już ${info.n} raz(y)${when ? `, ostatnio ${when}` : ''}.`;
+}
+const CATEGORY_HAPTIC_PATTERNS = {
+  futa: [18, 40, 18, 40, 18, 40, 30], cum: [30, 60, 30], anal: [12, 30, 12, 30, 12, 30],
+  bdsm: [45, 45, 45], body: [25, 35], clothes: [10, 25, 10, 25], feet: [14, 44, 14],
+  group: [18, 30, 18, 30, 18, 30, 40], monster: [8, 28, 8, 28, 8, 28, 8], sweat: [22, 48, 10],
+};
+function categoryForPost(post) {
+  const names = new Set((post?.tags || []).map((t) => t.name));
+  let best = null, bestScore = 0;
+  for (const c of FETISH_CATEGORIES) {
+    const score = c.tags.filter((t) => names.has(t)).length;
+    if (score > bestScore) { bestScore = score; best = c.id; }
+  }
+  return bestScore > 0 ? best : null;
+}
+function pulseCategoryForPost(post) {
+  const cat = categoryForPost(post);
+  if (!cat || localStorage.getItem('tg_zuza_haptics') === '0') return;
+  const pat = CATEGORY_HAPTIC_PATTERNS[cat];
+  if (!pat) return;
+  routeHaptic(pat.map((v) => Math.max(5, Math.round(v * hapticsScale()))), 0.4 + 0.2 * fetishWeight(cat));
+}
+const SOURCE_HAPTIC_PATTERNS = { danbooru: [10], e621: [10, 30, 10], gelbooru: [20], rule34: [20, 20], safebooru: [8], konachan: [12, 24], yandere: [24] };
+function pulseSourceHaptic() {
+  if (localStorage.getItem('tg_zuza_haptics') === '0') return;
+  const pat = SOURCE_HAPTIC_PATTERNS[state.posts?.[0]?.source];
+  if (!pat) return;
+  routeHaptic(pat, 0.35);
+}
+function hapticsScale() {
+  const v = Number(localStorage.getItem('tg_haptics_scale') || '1');
+  return Number.isFinite(v) ? Math.max(0.3, Math.min(2, v)) : 1;
+}
+function pulsePadOnly(pat, strength) {
+  try {
+    if (typeof dsHid !== 'undefined' && dsHid.device) {
+      const total = pat.reduce((a, b) => a + b, 0);
+      dsHidApply({ lm: Math.round(strength * 170), rm: Math.round(strength * 170) }, Math.min(400, Math.max(60, total)));
+      return true;
+    }
+    if (typeof pickGamepad === 'function' && typeof rumblePad === 'function') {
+      const gp = pickGamepad();
+      if (gp) { rumblePad({ duration: Math.min(400, pat.reduce((a, b) => a + b, 0)), strong: strength * 0.6, left: strength, right: strength }); return true; }
+    }
+  } catch {}
+  return false;
+}
+function routeHaptic(pat, strength) {
+  const mode = localStorage.getItem('tg_haptics_mode') || 'auto';
+  try {
+    if (mode === 'phone') { navigator.vibrate?.(pat); return; }
+    if (mode === 'pad') { if (!pulsePadOnly(pat, strength)) navigator.vibrate?.(pat); return; }
+    vibrateDevice(pat, strength);
+  } catch {}
+}
+const ZUZA_NOTIFY_PATTERNS = { powitanie: [18, 50, 26], scena: [28, 40, 28, 40, 55], koniec: [45, 70, 22] };
+function zuzaPulseNamed(name, scale = 1) {
+  const pat = ZUZA_NOTIFY_PATTERNS[name];
+  if (!pat) return;
+  if (localStorage.getItem('tg_zuza_haptics') === '0') return;
+  routeHaptic(pat.map((v) => Math.max(5, Math.round(v * scale * hapticsScale()))), 0.5 + 0.5 * Math.min(1, heatLevel() / 100));
+}
+function zuzaHapticsCommand(text) {
+  const t = String(text || '').trim().toLowerCase();
+  const setScale = (v) => { try { localStorage.setItem('tg_haptics_scale', String(Math.max(0.3, Math.min(2, v)))); } catch {} };
+  if (/^mocniej/.test(t)) { const s = Math.min(2, hapticsScale() * 1.5); setScale(s); return `Jasne, mocniej. Haptyka x${s.toFixed(1)}.`; }
+  if (/^słabiej|^slabiej/.test(t)) { const s = Math.max(0.3, hapticsScale() / 1.5); setScale(s); return `Dobrze, słabiej. Haptyka x${s.toFixed(1)}.`; }
+  if (/tylko telefon/.test(t)) { try { localStorage.setItem('tg_haptics_mode', 'phone'); } catch {} return 'Jasne — od teraz wibruje tylko telefon.'; }
+  if (/tylko pad/.test(t)) { try { localStorage.setItem('tg_haptics_mode', 'pad'); } catch {} return 'Jasne — od teraz gra tylko pad (jak jest podłączony).'; }
+  if (/auto.*(haptyk|wibracj)|wibracje.*auto/.test(t)) { try { localStorage.setItem('tg_haptics_mode', 'auto'); } catch {} return 'Jasne — tryb haptyki auto.'; }
+  if (/wyłącz.*(wibracj|haptyk)|bez wibracji/.test(t)) { try { localStorage.setItem('tg_zuza_haptics', '0'); } catch {} const b = $('#chat-haptics'); if (b) b.checked = false; return 'Wyłączyłam haptykę.'; }
+  if (/włącz.*(wibracje|haptyk)/.test(t)) { try { localStorage.setItem('tg_zuza_haptics', '1'); } catch {} const b = $('#chat-haptics'); if (b) b.checked = true; return 'Włączyłam haptykę.'; }
+  return null;
+}
+function whisperOn() { return localStorage.getItem('tg_zuza_whisper') === '1'; }
+function showWhisper(text) {
+  const ov = $('#whisper-overlay');
+  const tx = $('#whisper-text');
+  if (tx) tx.textContent = text;
+  if (ov) ov.hidden = false;
+  speakZuza(text, { rate: 0.85, pitch: 0.7 });
+  zuzaTouchPulse(1.2);
+}
+function hideWhisper() {
+  const ov = $('#whisper-overlay');
+  if (ov) ov.hidden = true;
+  try { speechSynthesis.cancel(); } catch {}
+}
+async function zuzaLearnFavorites() {
+  const st = $('#chat-status');
+  try { await loadFavorites(true); } catch {}
+  const list = state.favoritesList || [];
+  if (!list.length) { if (st) st.textContent = 'Brak ulubionych do nauki.'; return; }
+  const counts = new Map();
+  for (const p of list) for (const t of (p.tags || [])) counts.set(t.name, (counts.get(t.name) || 0) + 1);
+  const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 15).map(([n, c]) => `${n}×${c}`).join(', ');
+  const notes = zuzaMemoryNotes().filter((n) => !n.startsWith('Ulubione tagi:'));
+  notes.unshift(`Ulubione tagi: ${top}`);
+  saveZuzaMemory(notes);
+  renderZuzaMemory();
+  if (st) st.textContent = 'Zuza nauczyła się Twoich ulubionych — top tagi są w jej pamięci.';
+  zuzaTouchPulse(0.8);
+}
+async function zuzaExplainCurrent() {
+  const p = currentLbItem();
+  const t = $('#lb-explain-text');
+  if (!p || !t) return;
+  const tags = (p.tags || []).map((x) => x.name).slice(0, 25).join(' ');
+  t.textContent = 'Zuza tłumaczy…';
+  try {
+    const reply = await zuzaReplyForMessages([{ role: 'user', content: `Wyjaśnij prostymi słowami (1-2 zdania, bez slangu) co dzieje się w poście z Tag Gallery: ${p.filename ? `plik ${p.filename}, ` : ''}źródło ${p.source_label || p.source || ''}, ocena ${p.rating || ''}, tagi: ${tags}.` }]);
+    t.textContent = reply;
+    if (localStorage.getItem('tg_zuza_voice') === '1') speakZuza(reply);
+  } catch {
+    t.textContent = 'Zuza nie może teraz wyjaśnić (brak WebGPU/serwera).';
+  }
+}
+let storyLastUid = '';
+
+/* ====================== Pakiet5: avatar / casting / oddech / podsumowanie ====================== */
+function zuzaDescSuffix() {
+  const d = document.querySelector('#chat-desc-style')?.value || localStorage.getItem('tg_zuza_desc') || 'dosadny';
+  return d === 'lagodny'
+    ? '\nOpisuj posty łagodnie i bez dosadnych szczegółów.'
+    : '\nOpisuj posty dosadnie i wprost, bez owijania.';
+}
+let _zuzaBreathTimer = null;
+function startZuzaBreath() {
+  if (_zuzaBreathTimer || localStorage.getItem('tg_zuza_haptics') === '0') return;
+  try { routeHaptic([150], 0.28); } catch {}
+  _zuzaBreathTimer = setInterval(() => { try { routeHaptic([150], 0.28); } catch {} }, 2600);
+}
+function stopZuzaBreath() {
+  if (_zuzaBreathTimer) { clearInterval(_zuzaBreathTimer); _zuzaBreathTimer = null; }
+}
+function zuzaCasting() {
+  try { const c = JSON.parse(localStorage.getItem('tg_zuza_casting') || '{}'); return (c && typeof c === 'object') ? c : {}; } catch { return {}; }
+}
+function saveZuzaCasting(uid, text) {
+  const c = zuzaCasting();
+  if (text) c[uid] = text; else delete c[uid];
+  try { localStorage.setItem('tg_zuza_casting', JSON.stringify(c)); } catch {}
+}
+async function zuzaCastForCurrent() {
+  const p = currentLbItem();
+  const t = $('#lb-zuza-text');
+  if (!p || !t) return;
+  const tags = (p.tags || []).map((x) => x.name).slice(0, 20).join(' ');
+  t.textContent = 'Zuza myśli…';
+  try {
+    const reply = await zuzaReplyForMessages([{ role: 'user', content: `Wymyśl imię i krótką personę (jedna linijka: Imię — opis) dla głównej postaci z posta Tag Gallery (źródło ${p.source_label || p.source || ''}, tagi: ${tags}). Zwróć tylko tę linijkę.` }]);
+    const text = String(reply || '').trim().split('\n')[0].slice(0, 120);
+    if (text) { saveZuzaCasting(p.uid, text); t.textContent = `🎭 ${text}`; bumpHeat(1); zuzaTouchPulse(0.7); }
+  } catch {
+    t.textContent = 'Zuza nie może teraz wymyślić postaci (brak WebGPU/serwera).';
+  }
+}
+function renderZuzaAvatar() {
+  const img = $('#zuza-avatar-img');
+  const box = $('#zuza-avatar');
+  const mood = $('#zuza-avatar-mood');
+  const stored = localStorage.getItem('tg_zuza_avatar') || '';
+  if (img) {
+    if (stored) { img.src = stored; img.hidden = false; box?.classList.add('has-photo'); }
+    else { img.hidden = true; img.removeAttribute('src'); box?.classList.remove('has-photo'); }
+  }
+  const h = heatLevel();
+  if (mood) mood.textContent = h >= 66 ? 'Zuza jest dziś bardzo napalona 🔥' : h >= 33 ? 'Zuza jest w nastroju 😏' : 'gotowa na czat';
+  if (box) box.dataset.mood = h >= 66 ? 'hot' : h >= 33 ? 'flirty' : 'calm';
+}
+function zuzaAvatarBubbleHtml() {
+  const stored = localStorage.getItem('tg_zuza_avatar') || '';
+  return stored
+    ? `<img class="chat-mini-avatar" src="${esc(stored)}" alt="">`
+    : '<span class="chat-mini-avatar-fallback">Z</span>';
+}
+async function handleZuzaAvatarUpload(file) {
+  if (!file || !file.type.startsWith('image/')) return;
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
+    const size = 256;
+    const c = document.createElement('canvas');
+    c.width = size; c.height = size;
+    const ctx = c.getContext('2d');
+    const side = Math.min(img.naturalWidth, img.naturalHeight);
+    ctx.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, size, size);
+    const data = c.toDataURL('image/jpeg', 0.82);
+    try { localStorage.setItem('tg_zuza_avatar', data); } catch { toast('Zdjęcie za duże na pamięć przeglądarki.', 'error'); return; }
+    renderZuzaAvatar();
+    toast('Ustawiono awatar Zuzy.', 'success');
+  } catch {
+    toast('Nie udało się wczytać zdjęcia awatara.', 'error');
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+async function zuzaSessionSummary() {
+  try { await loadFavorites(true); } catch {}
+  const dayAgo = Date.now() - 86400000;
+  const seen = Object.values(seenStore()).filter((e) => e && e.ts > dayAgo);
+  const tagCounts = new Map();
+  for (const e of seen) for (const t of (e.tags || [])) tagCounts.set(t, (tagCounts.get(t) || 0) + 1);
+  const topTags = [...tagCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([n, c]) => `${n}×${c}`);
+  const text = `Podsumowanie sesji: obejrzanych postów (24 h): ${seen.length}. Top tagi: ${topTags.join(', ') || 'brak'}. Ulubionych: ${(state.favoritesList || []).length}. Zapisanych scen: ${sceneJournal().length}. Poziom napalenia: ${Math.round(heatLevel())}/100.`;
+  const msgs = zuzaHistory();
+  msgs.push({ role: 'assistant', content: text });
+  saveZuzaHistory(msgs);
+  renderZuzaMessages(msgs);
+  if (localStorage.getItem('tg_zuza_voice') === '1') speakZuza(text);
+  zuzaTouchPulse(0.9);
 }
 
 /* =============================== init ================================ */
@@ -3957,7 +4287,7 @@ async function performSearch(append) {
     }
     if (state.incognito) items = items.filter(incognitoVisible);
     state.posts = append ? [...state.posts, ...items.filter((p) => !state.posts.some((x) => x.uid === p.uid))] : items;
-    if (!append) bumpHeat(3);
+    if (!append) { bumpHeat(3); pulseSourceHaptic(); }
     bumpStat('searches');
     state.hasMore = !!data.has_more;
     state.lastQuery = data.query || null;
@@ -4797,6 +5127,8 @@ function openLightboxFor(list, idx, kind) {
   renderLightboxItem();
   bumpHeat(5);
   resetLbZuza();
+  recordSeen(currentLbItem());
+  pulseCategoryForPost(currentLbItem());
   if (localStorage.getItem('tg_zuza_autocomment') === '1' || zuzaDirectorOn()) zuzaCommentForCurrent();
 }
 function currentLbItem() { return state.lb.items[state.lb.index] || null; }
