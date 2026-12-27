@@ -232,4 +232,26 @@ final class DualSenseBridge: ObservableObject {
             HapticSpec(time: 0, intensity: intensity, sharpness: sharpness, duration: duration),
         ], fallbackKind: nil)
     }
+
+    /// Sygnatura kategorii posta (58): rozpoznawalny impuls per dominująca cecha.
+    func pulseForPost(_ post: PostData) {
+        let tags = Set((post.tags ?? []).map(\.name))
+        if tags.contains("futanari") { pulse(kind: .favorite); return }
+        if tags.contains("cum") || tags.contains("cum_puddle") { playCustom(intensity: 0.7, sharpness: 0.4, duration: 0.25); return }
+        if tags.contains("bondage") || tags.contains("bdsm") { pulse(kind: .heavy); return }
+        if tags.contains("feet") || tags.contains("barefoot") { playCustom(intensity: 0.4, sharpness: 0.7, duration: 0.18); return }
+        pulse(kind: .selection)
+    }
+
+    /// Puls źródła (69): krótki, rozpoznawalny impuls per provider wyników.
+    func pulseForSource(_ source: String) {
+        switch source {
+        case "danbooru": playCustom(intensity: 0.35, sharpness: 0.6, duration: 0.06)
+        case "e621": playCustom(intensity: 0.4, sharpness: 0.5, duration: 0.1)
+        case "gelbooru", "rule34": playCustom(intensity: 0.45, sharpness: 0.4, duration: 0.12)
+        case "konachan": playCustom(intensity: 0.4, sharpness: 0.6, duration: 0.09)
+        case "yandere": playCustom(intensity: 0.5, sharpness: 0.5, duration: 0.14)
+        default: pulse(kind: .selection)
+        }
+    }
 }

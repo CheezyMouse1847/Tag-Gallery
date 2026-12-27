@@ -267,6 +267,7 @@ struct SearchView: View {
             }
             hasMore = resp.hasMore ?? false
             searchNotes = resp.notes ?? []
+            if let first = resp.items.first { DualSenseBridge.shared.pulseForSource(first.source) }
             searchedOnce = true
         } catch {
             searchedOnce = true
@@ -429,6 +430,7 @@ struct PostDetailView: View {
         }
         .navigationTitle(post.sourceLabel ?? post.source)
         .navigationBarTitleDisplayMode(.inline)
+        .task { DualSenseBridge.shared.pulseForPost(post) }
         .sensoryFeedback(.impact(weight: .medium), trigger: favoriteToggleCounter)
         .alert("Zdjęcia", isPresented: Binding(get: { photoMsg != nil }, set: { if !$0 { photoMsg = nil } })) {
             Button("OK", role: .cancel) { photoMsg = nil }
