@@ -2317,6 +2317,18 @@ body[data-device="iphone13"] input[type="range"].measure-pitch { width: 100%; fl
 .chat-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .chat-form .input { flex: 1 1 220px; }
 
+/* Pakiet2: pamiec Zuzy / decoy */
+.zuza-memory { margin-top: 10px; border-top: 1px solid var(--hairline); padding-top: 8px; }
+.zuza-memory summary { cursor: pointer; font-weight: 700; }
+.zuza-memory-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; margin: 6px 0; border: 1px solid var(--hairline); border-radius: 12px; background: var(--fill); }
+.decoy-cover { position: fixed; inset: 0; z-index: 10004; background: #f6f6f4; color: #222; overflow-y: auto; cursor: pointer; }
+.decoy-cover[hidden] { display: none; }
+.decoy-head { display: flex; justify-content: space-between; align-items: baseline; padding: 18px 16px 10px; }
+.decoy-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 0 3px; }
+.decoy-tile { aspect-ratio: 1; }
+.decoy-hint { text-align: center; padding: 12px; }
+.story-bottom { flex-wrap: wrap; }
+
 /* Pakiet: heat / profil / kreator / sejf / story */
 [data-heat-chip] { color: var(--c-pink); font-variant-numeric: tabular-nums; }
 .creator-card summary { cursor: pointer; font-weight: 700; padding: 6px 2px; }

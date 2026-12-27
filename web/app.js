@@ -2749,7 +2749,7 @@ async function zuzaWebLLMReply(messages) {
   }
   setZuzaStatus('Zuza myśli…');
   const res = await zuzaState.engine.chat.completions.create({
-    messages: [{ role: 'system', content: ZUZA_SYSTEM_PROMPT + zuzaHeatSuffix() }, ...messages],
+    messages: [{ role: 'system', content: ZUZA_SYSTEM_PROMPT + zuzaHeatSuffix() + zuzaMemorySuffix() }, ...messages],
     temperature: 0.85,
     max_tokens: 220,
   });
@@ -2762,7 +2762,7 @@ async function zuzaServerReply(messages) {
   const res = await apiFetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ messages, model: model || undefined, context_heat: Math.round(heatLevel()) }),
+    body: JSON.stringify({ messages, model: model || undefined, context_heat: Math.round(heatLevel()), context_memory: [profileSummaryForPrompt(), ...zuzaMemoryNotes()].join('; ') }),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data?.error?.message || data?.message || `Serwer czatu zwrócił HTTP ${res.status}`);
@@ -2779,13 +2779,7 @@ async function sendZuza(text, opts = {}) {
   renderZuzaMessages(msgs);
   bumpHeat(2);
   try {
-    let reply;
-    try {
-      reply = await zuzaWebLLMReply(msgs);
-    } catch (e1) {
-      if (state.direct) throw e1;
-      reply = await zuzaServerReply(msgs);
-    }
+    const reply = await zuzaReplyForMessages(msgs);
     msgs.push({ role: 'assistant', content: reply });
     saveZuzaHistory(msgs);
     renderZuzaMessages(msgs);
@@ -2801,7 +2795,7 @@ async function sendZuza(text, opts = {}) {
 }
 function setupZuza() {
   const msgs = zuzaHistory();
-  if (zuzaSetupDone) { renderZuzaMessages(msgs); return; }
+  if (zuzaSetupDone) { renderZuzaMessages(msgs); renderZuzaMemory(); return; }
   zuzaSetupDone = true;
   renderZuzaMessages(msgs);
   const webModel = $('#chat-web-model');
@@ -2854,6 +2848,26 @@ function setupZuza() {
     const tags = e.currentTarget.dataset.tags || '';
     if (tags) runSearchWithTags(tags);
   });
+  const dirBox = $('#chat-director');
+  if (dirBox) {
+    dirBox.checked = zuzaDirectorOn();
+    dirBox.addEventListener('change', () => {
+      try { localStorage.setItem('tg_zuza_director', dirBox.checked ? '1' : '0'); } catch {}
+      if (!dirBox.checked && storyTimer) { clearTimeout(storyTimer); storyTimer = null; }
+    });
+  }
+  $('#zuza-memory-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const inp = $('#zuza-memory-input');
+    const v = inp?.value?.trim();
+    if (!v) return;
+    const n = zuzaMemoryNotes();
+    n.push(v.slice(0, 200));
+    saveZuzaMemory(n);
+    inp.value = '';
+    renderZuzaMemory();
+  });
+  renderZuzaMemory();
 }
 
 /* ====================== Pakiet: heat / profil / kreator ====================== */
@@ -3001,6 +3015,13 @@ function sejfPinHashStored() { return localStorage.getItem('tg_sejf_pin_hash') |
 function sejfIsUnlocked() { return sessionStorage.getItem('tg_sejf_unlocked') === '1'; }
 function applySejfGate() {
   const gate = $('#sejf-gate');
+  const decoy = $('#decoy-cover');
+  if (sejfIsDecoy() && sejfDecoyHashStored() && !sejfIsUnlocked()) {
+    if (gate) gate.hidden = true;
+    if (decoy) { decoy.hidden = false; renderDecoyGrid(); }
+    return;
+  }
+  if (decoy) decoy.hidden = true;
   if (gate) gate.hidden = !(!sejfPinHashStored() || sejfIsUnlocked());
 }
 function showPanicCover() { const c = $('#panic-cover'); if (c) c.hidden = false; }
@@ -3016,6 +3037,9 @@ async function setupSejf() {
       try { sessionStorage.setItem('tg_sejf_unlocked', '1'); } catch {}
       applySejfGate();
       if (st) st.textContent = '';
+    } else if (hash && sejfDecoyHashStored() && hash === sejfDecoyHashStored()) {
+      try { sessionStorage.setItem('tg_sejf_decoy', '1'); } catch {}
+      applySejfGate();
     } else if (st) st.textContent = 'Zły PIN.';
   });
   const setStatus = (t) => { const el = $('#sejf-status'); if (el) el.textContent = t; };
@@ -3040,6 +3064,47 @@ async function setupSejf() {
     setStatus('PIN usunięty.');
     applySejfGate();
   });
+  $('#sejf-decoy-set')?.addEventListener('click', async () => {
+    const cur = $('#sejf-current')?.value || '';
+    const nw = $('#sejf-decoy-new')?.value || '';
+    const mainHash = sejfPinHashStored();
+    if (!mainHash) { setStatus('Najpierw ustaw główny PIN.'); return; }
+    if ((await sha256Hex(cur)) !== mainHash) { setStatus('Główny PIN nieprawidłowy.'); return; }
+    if (!/^\d{4,6}$/.test(nw)) { setStatus('PIN-wabik: 4–6 cyfr.'); return; }
+    const h = await sha256Hex(nw);
+    if (!h || h === mainHash) { setStatus('PIN-wabik musi być inny niż główny.'); return; }
+    try { localStorage.setItem('tg_sejf_decoy_hash', h); } catch {}
+    setStatus('PIN-wabik ustawiony (otwiera niewinną galerię).');
+  });
+  $('#sejf-decoy-remove')?.addEventListener('click', async () => {
+    const cur = $('#sejf-current')?.value || '';
+    if (!sejfDecoyHashStored()) { setStatus('Brak PIN-u wabika.'); return; }
+    if ((await sha256Hex(cur)) !== sejfPinHashStored()) { setStatus('Główny PIN nieprawidłowy.'); return; }
+    try { localStorage.removeItem('tg_sejf_decoy_hash'); sessionStorage.removeItem('tg_sejf_decoy'); } catch {}
+    setStatus('PIN-wabik usunięty.');
+    applySejfGate();
+  });
+  $('#decoy-cover')?.addEventListener('click', () => {
+    try { sessionStorage.removeItem('tg_sejf_decoy'); } catch {}
+    applySejfGate();
+  });
+  const autolockSel = $('#sejf-autolock');
+  if (autolockSel) {
+    autolockSel.value = localStorage.getItem('tg_sejf_autolock') || '5';
+    autolockSel.addEventListener('change', () => { try { localStorage.setItem('tg_sejf_autolock', autolockSel.value); } catch {} });
+  }
+  let lastActivity = Date.now();
+  const touchActivity = () => { lastActivity = Date.now(); };
+  ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, touchActivity, { passive: true }));
+  setInterval(() => {
+    const mins = Number(localStorage.getItem('tg_sejf_autolock') || '5') || 0;
+    if (mins > 0 && sejfPinHashStored() && sejfIsUnlocked() && Date.now() - lastActivity > mins * 60000) {
+      try { sessionStorage.removeItem('tg_sejf_unlocked'); } catch {}
+      closeStory();
+      closeLightbox();
+      applySejfGate();
+    }
+  }, 20000);
   $('#panic-btn')?.addEventListener('click', showPanicCover);
   $('#panic-cover')?.addEventListener('click', hidePanicCover);
   document.addEventListener('keydown', (e) => {
@@ -3062,6 +3127,13 @@ function renderStory() {
   if (tg) tg.textContent = (p.tags || []).slice(0, 8).map((t) => t.name).join(' ');
   const fav = $('#story-fav');
   if (fav) fav.textContent = storyIsFav(p) ? '❤️ W ulubionych' : '🤍 Ulubione';
+  const zt = $('#story-zuza-text');
+  if (zt) zt.textContent = '';
+  if (storyTimer) { clearTimeout(storyTimer); storyTimer = null; }
+  if (zuzaDirectorOn()) {
+    if (zt) zuzaCommentForPost(p, zt);
+    storyTimer = setTimeout(() => stepStory(1), directorDelayMs());
+  }
 }
 function openStory() {
   if (!storyItems().length) { toast('Najpierw wyszukaj coś, a potem włącz Story.', 'info'); return; }
@@ -3073,6 +3145,7 @@ function openStory() {
   bumpHeat(2);
 }
 function closeStory() {
+  if (storyTimer) { clearTimeout(storyTimer); storyTimer = null; }
   const ov = $('#story-overlay');
   if (ov) ov.hidden = true;
   if ($('#lightbox')?.hidden) document.body.style.overflow = '';
@@ -3085,15 +3158,23 @@ function stepStory(d) {
   storyIndex = (storyIndex + d + items.length) % items.length;
   renderStory();
   bumpHeat(1);
+  try { navigator.vibrate?.(heatLevel() > 66 ? [30, 40, 30, 40, 60] : heatLevel() > 33 ? [25, 50] : 15); } catch {}
 }
 function setupStory() {
   $('#story-open')?.addEventListener('click', openStory);
+  $('#story-scene-btn')?.addEventListener('click', async () => {
+    const p = storyItems()[storyIndex];
+    const ctx = p ? `aktualny post w Story, tagi: ${(p.tags || []).map((t) => t.name).slice(0, 15).join(' ')}` : 'dowolna scena';
+    const tags = await zuzaSuggestSceneTags(ctx).catch(() => '');
+    if (tags) { closeStory(); runSearchWithTags(tags); }
+    else toast('Zuza nie wymyśliła sceny — spróbuj ponownie.', 'info');
+  });
   $('#story-close')?.addEventListener('click', closeStory);
   $('#story-next')?.addEventListener('click', () => stepStory(1));
   $('#story-prev')?.addEventListener('click', () => stepStory(-1));
   $('#story-fav')?.addEventListener('click', () => {
     const p = storyItems()[storyIndex];
-    if (p) { toggleFavorite(p); setTimeout(renderStory, 350); }
+    if (p) { toggleFavorite(p); try { navigator.vibrate?.([40, 60, 40, 60, 90]); } catch {} setTimeout(renderStory, 350); }
   });
   document.addEventListener('keydown', (e) => {
     const ov = $('#story-overlay');
@@ -3101,7 +3182,7 @@ function setupStory() {
     if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); stepStory(1); }
     else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); stepStory(-1); }
     else if (e.key === 'Escape') closeStory();
-    else if (e.key === 'f' || e.key === 'F') { const p = storyItems()[storyIndex]; if (p) { toggleFavorite(p); setTimeout(renderStory, 350); } }
+    else if (e.key === 'f' || e.key === 'F') { const p = storyItems()[storyIndex]; if (p) { toggleFavorite(p); try { navigator.vibrate?.([40, 60, 40, 60, 90]); } catch {} setTimeout(renderStory, 350); } }
   });
   let touchY = null;
   const ov = $('#story-overlay');
@@ -3147,22 +3228,90 @@ async function zuzaCommentForCurrent() {
   const p = currentLbItem();
   const t = $('#lb-zuza-text');
   if (!p || !t) return;
-  const tags = (p.tags || []).map((x) => x.name).slice(0, 25).join(' ');
-  const ctx = `Oceń ten post z Tag Gallery: źródło ${p.source_label || p.source || ''}, ocena ${p.rating || ''}, tagi: ${tags}. Napisz jedną zadziorną linijkę komentarza po polsku (bez dosadnych opisów aktów).`;
-  t.textContent = 'Zuza myśli…';
-  try {
-    let reply;
-    try { reply = await zuzaWebLLMReply([{ role: 'user', content: ctx }]); }
-    catch (e1) { if (state.direct) throw e1; reply = await zuzaServerReply([{ role: 'user', content: ctx }]); }
-    t.textContent = reply;
-    bumpHeat(2);
-    if (localStorage.getItem('tg_zuza_voice') === '1') speakZuza(reply);
-  } catch {
-    t.textContent = 'Zuza nie może teraz odpowiedzieć (brak WebGPU/serwera).';
-  }
+  await zuzaCommentForPost(p, t);
 }
 function setupLbZuza() {
   $('#lb-zuza-btn')?.addEventListener('click', zuzaCommentForCurrent);
+  $('#lb-scene-btn')?.addEventListener('click', async () => {
+    const p = currentLbItem();
+    const ctx = p ? `aktualny post, tagi: ${(p.tags || []).map((t) => t.name).slice(0, 15).join(' ')}` : 'dowolna scena';
+    const tags = await zuzaSuggestSceneTags(ctx).catch(() => '');
+    if (tags) { closeLightbox(); runSearchWithTags(tags); }
+    else { const t = $('#lb-zuza-text'); if (t) t.textContent = 'Zuza nie wymyśliła sceny — spróbuj ponownie.'; }
+  });
+}
+
+/* ====================== Pakiet2: pamiec Zuzy / rezyser / decoy ====================== */
+function zuzaMemoryNotes() {
+  try { const n = JSON.parse(localStorage.getItem('tg_zuza_memory') || '[]'); return Array.isArray(n) ? n.filter((x) => typeof x === 'string').slice(0, 20) : []; } catch { return []; }
+}
+function saveZuzaMemory(n) { try { localStorage.setItem('tg_zuza_memory', JSON.stringify(n.slice(0, 20))); } catch {} }
+function zuzaMemorySuffix() {
+  const notes = zuzaMemoryNotes();
+  const parts = [];
+  const prof = profileSummaryForPrompt();
+  if (prof !== 'brak wyraźnych preferencji') parts.push(`profil fetyszy: ${prof}`);
+  if (notes.length) parts.push(`notatki użytkownika: ${notes.join('; ')}`);
+  return parts.length ? `\nPamiętasz o użytkowniku: ${parts.join('; ')}.` : '';
+}
+function renderZuzaMemory() {
+  const list = $('#zuza-memory-list');
+  const prof = $('#zuza-memory-profile');
+  if (prof) prof.textContent = `Profil fetyszy (auto): ${profileSummaryForPrompt()}. Poziom napalenia: ${Math.round(heatLevel())}/100.`;
+  if (!list) return;
+  const notes = zuzaMemoryNotes();
+  list.innerHTML = notes.length
+    ? notes.map((n, i) => `<div class="zuza-memory-item"><span>${esc(n)}</span><button type="button" class="icon-btn" data-zuza-mem-del="${i}" aria-label="Usuń wpis pamięci">×</button></div>`).join('')
+    : '<p class="hint">Brak wpisów. Dodaj poniżej, co Zuza ma pamiętać.</p>';
+  list.querySelectorAll('[data-zuza-mem-del]').forEach((b) => b.addEventListener('click', () => {
+    const n = zuzaMemoryNotes();
+    n.splice(Number(b.dataset.zuzaMemDel), 1);
+    saveZuzaMemory(n);
+    renderZuzaMemory();
+  }));
+}
+function zuzaDirectorOn() { return localStorage.getItem('tg_zuza_director') === '1'; }
+let storyTimer = null;
+function directorDelayMs() { return Math.max(5000, 12000 - Math.round(heatLevel()) * 70); }
+async function zuzaReplyForMessages(msgs) {
+  try { return await zuzaWebLLMReply(msgs); }
+  catch (e1) { if (state.direct) throw e1; return await zuzaServerReply(msgs); }
+}
+async function zuzaCommentForPost(post, el) {
+  if (!post || !el) return;
+  const tags = (post.tags || []).map((x) => x.name).slice(0, 25).join(' ');
+  const ctx = `Oceń ten post z Tag Gallery: źródło ${post.source_label || post.source || ''}, ocena ${post.rating || ''}, tagi: ${tags}. Napisz jedną zadziorną linijkę komentarza po polsku (bez dosadnych opisów aktów).`;
+  el.textContent = 'Zuza myśli…';
+  try {
+    const reply = await zuzaReplyForMessages([{ role: 'user', content: ctx }]);
+    el.textContent = reply;
+    bumpHeat(2);
+    if (localStorage.getItem('tg_zuza_voice') === '1') speakZuza(reply);
+  } catch {
+    el.textContent = 'Zuza nie może teraz odpowiedzieć (brak WebGPU/serwera).';
+  }
+}
+async function zuzaSuggestSceneTags(contextText) {
+  const prompt = `Wymyśl mi scenę na dziś wieczór. Kontekst: ${contextText}. Mój profil fetyszy: ${profileSummaryForPrompt()}. Poziom napalenia: ${Math.round(heatLevel())}/100. Odpowiedz krótkim wstępem (1-2 zdania), a potem jedną linijką dokładnie w formacie: TAGI: tag1 tag2 tag3 (same tagi booru po angielsku z podkreśleniami, maksymalnie 6 tagów, bez dodatkowych słów w tej linijce).`;
+  const reply = await zuzaReplyForMessages([{ role: 'user', content: prompt }]);
+  const m = String(reply).match(/^\s*TAGI:\s*(.+)$/im);
+  if (!m) return '';
+  return m[1].split(/[\s,]+/).filter((t) => /^[a-z0-9_().-]+$/i.test(t)).slice(0, 6).join(' ');
+}
+function sejfDecoyHashStored() { return localStorage.getItem('tg_sejf_decoy_hash') || ''; }
+function sejfIsDecoy() { return sessionStorage.getItem('tg_sejf_decoy') === '1'; }
+function renderDecoyGrid() {
+  const g = $('#decoy-grid');
+  if (!g || g.childElementCount) return;
+  const grads = [
+    'linear-gradient(135deg,#7fb069,#588157)', 'linear-gradient(135deg,#bc6c25,#dda15e)',
+    'linear-gradient(135deg,#386641,#6a994e)', 'linear-gradient(135deg,#577590,#90be6d)',
+    'linear-gradient(135deg,#f9c74f,#f3722c)', 'linear-gradient(135deg,#43aa8b,#90be6d)',
+    'linear-gradient(135deg,#277da1,#43aa8b)', 'linear-gradient(135deg,#f8961e,#f9c74f)',
+    'linear-gradient(135deg,#6a994e,#283618)', 'linear-gradient(135deg,#bc4749,#386641)',
+    'linear-gradient(135deg,#7209b7,#f72585)', 'linear-gradient(135deg,#4cc9f0,#4361ee)',
+  ];
+  g.innerHTML = grads.map((s) => `<div class="decoy-tile" style="background:${s}"></div>`).join('');
 }
 
 /* =============================== init ================================ */
@@ -4430,7 +4579,7 @@ function openLightboxFor(list, idx, kind) {
   renderLightboxItem();
   bumpHeat(5);
   resetLbZuza();
-  if (localStorage.getItem('tg_zuza_autocomment') === '1') zuzaCommentForCurrent();
+  if (localStorage.getItem('tg_zuza_autocomment') === '1' || zuzaDirectorOn()) zuzaCommentForCurrent();
 }
 function currentLbItem() { return state.lb.items[state.lb.index] || null; }
 function stepLightbox(d) {

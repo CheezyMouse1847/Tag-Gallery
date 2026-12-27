@@ -796,14 +796,21 @@ struct ChatBody {
     messages: Vec<ChatMessageBody>,
     model: Option<String>,
     context_heat: Option<i32>,
+    context_memory: Option<String>,
 }
 
-fn build_ollama_payload(model: &str, messages: &[ChatMessageBody], heat: Option<i32>) -> Value {
+fn build_ollama_payload(model: &str, messages: &[ChatMessageBody], heat: Option<i32>, memory: Option<&str>) -> Value {
     let mut system = ZUZA_SYSTEM_PROMPT.to_string();
     if let Some(h) = heat.filter(|h| *h > 0) {
         system.push_str(&format!(
             "\nAktualny poziom napalenia użytkownika: {}/100 — dopasuj ton do tego poziomu.",
             h.min(100)
+        ));
+    }
+    if let Some(mem) = memory.map(str::trim).filter(|m| !m.is_empty()) {
+        system.push_str(&format!(
+            "\nPamiętasz o użytkowniku: {}.",
+            mem.chars().take(2000).collect::<String>()
         ));
     }
     let mut out: Vec<Value> = vec![json!({ "role": "system", "content": system })];
@@ -841,7 +848,7 @@ async fn chat_post(
     let url = format!("{}/api/chat", ollama_base());
     let resp = client
         .post(&url)
-        .json(&build_ollama_payload(&model, &body.messages, body.context_heat))
+        .json(&build_ollama_payload(&model, &body.messages, body.context_heat, body.context_memory.as_deref()))
         .send()
         .await
         .map_err(|_| ApiError::bad_gateway(ollama_unavailable_hint()))?;
@@ -1943,7 +1950,7 @@ mod chat_tests {
             ChatMessageBody { role: "assistant".to_string(), content: "hejka".to_string() },
             ChatMessageBody { role: "tool".to_string(), content: "wynik".to_string() },
         ];
-        let v = build_ollama_payload("model-x", &msgs, None);
+        let v = build_ollama_payload("model-x", &msgs, None, None);
         let arr = v["messages"].as_array().expect("messages array");
         assert_eq!(arr.len(), 3);
         assert_eq!(arr[0]["role"], "system");
@@ -1952,7 +1959,9 @@ mod chat_tests {
         assert_eq!(arr[2]["role"], "assistant");
         assert_eq!(v["model"], "model-x");
         assert_eq!(v["stream"], false);
-        let v2 = build_ollama_payload("model-x", &msgs, Some(73));
+        let v2 = build_ollama_payload("model-x", &msgs, Some(73), None);
         assert!(v2["messages"][0]["content"].as_str().expect("system content").contains("73/100"));
+        let v3 = build_ollama_payload("model-x", &msgs, None, Some("lubi sceny w lesie"));
+        assert!(v3["messages"][0]["content"].as_str().expect("system content").contains("lubi sceny w lesie"));
     }
 }

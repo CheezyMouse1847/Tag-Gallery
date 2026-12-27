@@ -17,7 +17,7 @@
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="stylesheet" href="styles.css?v=4">
   <script defer src="dict.js?v=1"></script>
-  <script defer src="app.js?v=18"></script>
+  <script defer src="app.js?v=19"></script>
 </head>
 <body>
   <!-- SVG icon sprite (SF-Symbols-like, stroke icons) -->
@@ -487,7 +487,17 @@
             <p class="hint">
               <label class="chat-opt"><input type="checkbox" id="chat-voice"> Czytaj odpowiedzi Zuzy (głos)</label>
               <label class="chat-opt"><input type="checkbox" id="chat-autocomment"> Auto-komentarz Zuzy po otwarciu posta</label>
+              <label class="chat-opt"><input type="checkbox" id="chat-director"> 🎬 Tryb reżysera (komentuje Story i prowadzi sesję)</label>
             </p>
+            <details id="zuza-memory" class="zuza-memory">
+              <summary>Pamięć Zuzy (edytowalna, tylko lokalnie)</summary>
+              <p class="hint" id="zuza-memory-profile"></p>
+              <div id="zuza-memory-list"></div>
+              <form id="zuza-memory-form" class="chat-form">
+                <input class="input" id="zuza-memory-input" maxlength="200" placeholder="Np. lubię sceny w lesie, nie lubię zdjęć z tekstem…" aria-label="Nowy wpis pamięci Zuzy">
+                <button type="submit" class="btn btn-soft btn-sm">Zapamiętaj</button>
+              </form>
+            </details>
           </div>
         </div>
       </section>
@@ -523,10 +533,28 @@
                 <input class="input" id="sejf-new" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="4–6 cyfr">
               </div>
             </div>
+            <div class="form-grid">
+              <div class="field">
+                <label class="field-label" for="sejf-decoy-new">PIN-wabik (decoy)</label>
+                <input class="input" id="sejf-decoy-new" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="4–6 cyfr">
+                <p class="hint">Otwiera niewinną galerię zdjęć zamiast aplikacji.</p>
+              </div>
+              <div class="field">
+                <label class="field-label" for="sejf-autolock">Autoblokada po bezczynności</label>
+                <select class="select" id="sejf-autolock">
+                  <option value="0">wyłączona</option>
+                  <option value="1">1 min</option>
+                  <option value="5" selected>5 min</option>
+                  <option value="15">15 min</option>
+                </select>
+              </div>
+            </div>
             <div class="creator-actions">
               <button type="button" class="btn btn-primary btn-sm" id="sejf-set">Ustaw / zmień PIN</button>
               <button type="button" class="btn btn-soft btn-sm" id="sejf-remove">Usuń PIN</button>
               <button type="button" class="btn btn-soft btn-sm" id="panic-btn">🚨 Ekran panic</button>
+              <button type="button" class="btn btn-soft btn-sm" id="sejf-decoy-set">Ustaw PIN-wabik</button>
+              <button type="button" class="btn btn-soft btn-sm" id="sejf-decoy-remove">Usuń PIN-wabik</button>
               <span class="hint" id="sejf-status"></span>
             </div>
           </div>
@@ -605,6 +633,7 @@
       </header>
       <div class="lb-zuza-bar" id="lb-zuza-bar">
         <button type="button" class="btn btn-soft btn-sm" id="lb-zuza-btn">💬 Komentarz Zuzy</button>
+        <button type="button" class="btn btn-soft btn-sm" id="lb-scene-btn">🎬 Scena Zuzy</button>
         <span class="hint" id="lb-zuza-text"></span>
       </div>
       <div class="lb-body">
@@ -630,6 +659,8 @@
     <div class="story-bottom">
       <button type="button" class="btn btn-soft" id="story-fav">🤍 Ulubione</button>
       <span class="hint" id="story-tags"></span>
+      <button type="button" class="btn btn-soft btn-sm" id="story-scene-btn">🎬 Scena Zuzy</button>
+      <span class="hint" id="story-zuza-text"></span>
     </div>
   </div>
 
@@ -644,6 +675,11 @@
       </form>
       <p class="hint" id="sejf-gate-status"></p>
     </section>
+  </div>
+  <div class="decoy-cover" id="decoy-cover" hidden>
+    <div class="decoy-head"><h2>Zdjęcia</h2><span class="hint">Album: Rodzina</span></div>
+    <div class="decoy-grid" id="decoy-grid"></div>
+    <p class="hint decoy-hint">Kliknij, aby wrócić.</p>
   </div>
   <div class="panic-cover" id="panic-cover" hidden role="button" aria-label="Ekran panic — kliknij, aby wrócić">
     <div class="panic-inner">
