@@ -43,15 +43,18 @@ struct RootView: View {
     @State private var unlocked: Bool = !UserDefaults.standard.bool(forKey: "faceIDLock")
 
     var body: some View {
-        if ageAccepted {
-            if faceIDLock && !unlocked {
-                LockView { unlocked = true }
+        Group {
+            if ageAccepted {
+                if faceIDLock && !unlocked {
+                    LockView { unlocked = true }
+                } else {
+                    MainTabsView()
+                }
             } else {
-                MainTabsView()
+                AgeGateView { ageAccepted = true }
             }
-        } else {
-            AgeGateView { ageAccepted = true }
         }
+        .task { DualSenseBridge.shared.start() }
     }
 }
 
@@ -345,6 +348,7 @@ struct PostDetailView: View {
                     Button {
                         favorites.toggle(post)
                         favoriteToggleCounter += 1
+                        DualSenseBridge.shared.pulseFavorite()
                     } label: {
                         Label(favorites.contains(post) ? "W ulubionych" : "Dodaj do ulubionych",
                               systemImage: favorites.contains(post) ? "heart.fill" : "heart")
@@ -480,6 +484,7 @@ struct FavoritesView: View {
 
 struct SettingsView: View {
     @StateObject private var client = APIClient.shared
+    @StateObject private var bridge = DualSenseBridge.shared
     @FocusState private var fieldFocused: Bool
     @AppStorage("faceIDLock") private var faceLock = false
 
@@ -505,6 +510,13 @@ struct SettingsView: View {
                 Section("Prywatność") {
                     Toggle("Blokada Face ID / kod blokady", isOn: $faceLock)
                     Text("Blokada aktywuje się od następnego uruchomienia aplikacji.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                Section("DualSense") {
+                    Toggle("Haptyka DualSense + telefon", isOn: $bridge.enabled)
+                    Text(bridge.connectedName.map { "Podłączony: \($0)" } ?? "Brak pada — połącz DualSense przez Bluetooth w Ustawieniach iOS, po czym pojawi się tu automatycznie.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    Text("Przyciski pada (Cross/Kwadrat/R1 itd.) odpalają haptykę telefonu i kontrolera.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 Section("O aplikacji") {
