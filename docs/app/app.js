@@ -1,0 +1,2320 @@
+// Tag Gallery Web UI (ES module, no build step; CSP-safe: no inline scripts).
+'use strict';
+
+/* ============================== helpers ============================== */
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+const esc = (s) =>
+  String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const icon = (id, cls = 'icon') => `<svg class="${cls}" aria-hidden="true"><use href="#${id}"></use></svg>`;
+const fmtBytes = (n) => {
+  if (n == null || !Number.isFinite(n)) return '—';
+  if (n < 1024) return `${n} B`;
+  const u = ['KB', 'MB', 'GB'];
+  let v = n / 1024;
+  let i = 0;
+  while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+  return `${v >= 100 ? Math.round(v) : v.toFixed(1)} ${u[i]}`;
+};
+function loadSeenIds() {
+  try { return new Set(JSON.parse(localStorage.getItem('tg_seen') || '[]').filter((x) => typeof x === 'string')); }
+  catch { return new Set(); }
+}
+const fmtDuration = (ms) => {
+  if (ms == null || !Number.isFinite(ms) || ms <= 0) return null;
+  const s = Math.round(ms / 1000);
+  const m = Math.floor(s / 60);
+  return m > 0 ? `${m}:${String(s % 60).padStart(2, '0')}` : `${s}s`;
+};
+const fmtDate = (iso) => {
+  if (!iso) return null;
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' });
+};
+const dateKey = (iso) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
+};
+
+/* ============================== state ================================ */
+
+const DEFAULT_FILTERS = () => ({
+  media: 'all',
+  ratings: ['safe', 'questionable', 'explicit'],
+  sort: 'relevance',
+  minWidth: 0, minHeight: 0, maxWidth: 0, maxHeight: 0,
+  minDuration: 0, maxDuration: 0, minScore: 0,
+  sources: [],
+  smart: true,
+  hideDupes: false,
+  ai: 'all',
+});
+
+const state = {
+  route: 'search',
+  query: '',
+  browseAll: false,
+  page: 1,
+  limit: 40,
+  posts: [],
+  hasMore: false,
+  filters: DEFAULT_FILTERS(),
+  sourcesInfo: [],
+  favorites: new Map(),
+  favoritesList: [],
+  library: [],
+  jobs: [],
+  token: localStorage.getItem('tg_token') || '',
+  ageGate: true,
+  authRequired: false,
+  selecting: false,
+  selected: new Set(),
+  lb: { items: [], index: 0, kind: 'post' },
+  blobCache: new Map(),
+  jobsTimer: null,
+  seenJobs: new Map(),
+  suggestAbort: null,
+  suggestItems: [],
+  suggestIndex: -1,
+  tokenBusy: false,
+  density: localStorage.getItem('tg_density') || 'md',
+  copyFmt: localStorage.getItem('tg_copyfmt') || 'url',
+  // Tryb demo: GitHub Pages (statyczny hosting bez serwera Rust) — całe API
+  // jest wtedy obsługiwane lokalnie przez demoResponse() danymi picsum.photos.
+  demo: location.hostname.endsWith('github.io') || new URLSearchParams(location.search).has('demo'),
+  demoDb: { favorites: [], jobs: [], seq: 0 },
+  viewMode: localStorage.getItem('tg_view') || 'grid',
+  seenIds: loadSeenIds(),
+  hideDupesNoteShown: false,
+  incognito: localStorage.getItem('tg_incognito') === '1',
+  ratingsBackup: null,
+  proxyOn: localStorage.getItem('tg_proxy') !== '0',
+  lbSlideshow: null,
+  favoritesView: null,
+  libraryView: null,
+  libQuery: '',
+  libSort: 'newest',
+  favQuery: '',
+  palIndex: 0,
+};
+let resolveTimer = null;
+let resolveAbort = null;
+let libSearchTimer = null;
+
+const MEDIA_LABELS = { all: 'Wszystkie', image: 'Obrazy', gif: 'GIF', video: 'Wideo', animated: 'Animowane' };
+const SORT_LABELS = { relevance: 'Trafność', newest: 'Najnowsze', score: 'Najwyższa ocena', random: 'Losowo' };
+const RATING_LABELS = { safe: 'Bezpieczne', questionable: 'Dyskusyjne', explicit: 'Explicit' };
+const AI_LABELS = { all: 'Wszystkie', noai: 'Bez AI', onlyai: 'Tylko AI' };
+// Zgodne z allowlistą tagów AI po stronie serwera (src/model.rs: AI_GENERATED_TAGS).
+const AI_GENERATED_TAGS = new Set(['ai_generated', 'ai_generated_art', 'ai_generated_artwork', 'ai_generated_image', 'ai_generated_content', 'ai_art', 'ai_created', 'generated_by_ai', 'midjourney', 'stable_diffusion', 'stablediffusion', 'novelai', 'novel_ai', 'dalle', 'dalle_2', 'dalle_3']);
+
+/* ============================ API layer ============================== */
+
+function authHeaders(extra = {}) {
+  const h = { ...extra };
+  if (state.token) h.Authorization = `Bearer ${state.token}`;
+  return h;
+}
+
+const DEMO_SOURCES = [
+  ['rule34', 'Rule34', 'user_id'], ['gelbooru', 'Gelbooru', 'user_id'], ['e621', 'e621', 'login'],
+  ['danbooru', 'Danbooru', 'login'], ['safebooru', 'Safebooru (SFW)', ''], ['konachan', 'Konachan', ''],
+  ['yandere', 'Yandere', ''], ['reddit', 'Reddit', 'client_id'], ['pornhub', 'Pornhub', ''],
+].map(([id, label, auth_kind]) => ({
+  id, label, enabled: true, configured: true, requires_auth: auth_kind === 'user_id',
+  auth_kind, safe_only: id === 'safebooru', supports_video: id !== 'safebooru',
+  homepage: 'https://example.com', notes: 'Tryb demo — dane demonstracyjne.', user_id_hint: null, has_api_key: false,
+}));
+
+function demoHash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return Math.abs(h); }
+
+function demoSearch(path) {
+  const u = new URL(path, location.origin);
+  const q = u.searchParams.get('q') || '';
+  const limit = Math.min(100, Math.max(1, parseInt(u.searchParams.get('limit') || '40', 10) || 40));
+  const page = Math.max(1, parseInt(u.searchParams.get('page') || '1', 10) || 1);
+  const wanted = (u.searchParams.get('sources') || '').split(',').map((x) => x.trim()).filter(Boolean);
+  const srcs = DEMO_SOURCES.filter((x) => !wanted.length || wanted.includes(x.id));
+  const ratings = (u.searchParams.get('rating') || '').split(',').map((x) => x.trim()).filter(Boolean);
+  const words = q.split(/\s+/).filter(Boolean);
+  const items = [], counts = {};
+  for (let i = 0; i < limit; i++) {
+    const src = srcs[i % srcs.length];
+    const seed = `${q}|${page}|${i}`;
+    const picId = demoHash(seed) % 1000;
+    const rating = i % 10 <= 5 || i % 10 === 9 ? 'safe' : i % 10 <= 7 ? 'questionable' : 'explicit';
+    if (ratings.length && !ratings.includes(rating)) continue;
+    if (u.searchParams.get('media') === 'video') continue;
+    const tags = [...words.slice(0, 2).map((w) => ({ name: w, kind: 'general' })),
+      { name: ['landscape', 'nature', 'photo', 'unsplash'][demoHash(seed + 't') % 4], kind: 'general' }];
+    if (i % 7 === 3) tags.push({ name: 'ai_generated', kind: 'meta' });
+    if (i % 5 === 2) tags.push({ name: 'demo_artist', kind: 'artist' });
+    if ((u.searchParams.get('ai') || 'all') === 'noai' && tags.some((t) => t.name === 'ai_generated')) continue;
+    if ((u.searchParams.get('ai') || 'all') === 'onlyai' && !tags.some((t) => t.name === 'ai_generated')) continue;
+    counts[src.id] = (counts[src.id] || 0) + 1;
+    items.push({
+      uid: `${src.id}:${100000 + (demoHash(seed) % 899999)}`, source: src.id, source_label: src.label,
+      id: String(100000 + (demoHash(seed) % 899999)), post_url: `https://picsum.photos/id/${picId}/1200/900`,
+      file_url: `https://picsum.photos/id/${picId}/1200/900`, preview_url: `https://picsum.photos/id/${picId}/400/300`,
+      sample_url: null, media_type: 'image', file_ext: 'jpg', width: 1200, height: 900,
+      duration_ms: null, file_size: null, rating, score: demoHash(seed + 's') % 5000,
+      favorites_count: null, tags, created_at: new Date(Date.now() - demoHash(seed + 'd') % (86400000 * 60)).toISOString(),
+      source_url: null, md5: null,
+    });
+  }
+  return {
+    query: { raw: q, tags: words, exclude_tags: [], per_source: {}, notes: ['Tryb demo (GitHub Pages) — zdjęcia demonstracyjne z picsum.photos, nie prawdziwe booru.'], chunks: [] },
+    items, errors: [], page, limit, has_more: page < 3, took_ms: 42, counts,
+  };
+}
+
+function demoResponse(path, options = {}) {
+  const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json' } });
+  const pathname = path.split('?')[0];
+  const body = (() => { try { return options.body ? JSON.parse(options.body) : {}; } catch { return {}; } })();
+  if (pathname.startsWith('/api/files/')) return new Response('demo', { status: 404 });
+  if (pathname === '/api/health') return json({ status: 'ok', version: '1.0.0-demo', name: 'Tag Gallery (demo)', auth_required: false, age_gate: true, downloads_dir: '(demo)', sources_configured: DEMO_SOURCES.map((x) => x.id) });
+  if (pathname === '/api/sources') return json({ sources: DEMO_SOURCES });
+  if (pathname === '/api/settings') return json({ sources: DEMO_SOURCES, downloads_dir: '(demo — GitHub Pages)', max_file_mb: 500, default_limit: 40, version: '1.0.0-demo', auth_required: false });
+  if (pathname === '/api/stats') return json({ favorites: state.demoDb.favorites.length, library_items: 0, library_bytes: 0, jobs_done: state.demoDb.jobs.filter((j) => j.status === 'done').length, jobs_failed: 0, jobs_canceled: 0, blocklist_size: 0 });
+  if (pathname === '/api/search') return json(demoSearch(path.startsWith('http') ? path : location.origin + path));
+  if (pathname === '/api/tags/suggest') {
+    const q = new URL(path, location.origin).searchParams.get('q') || '';
+    return json({ suggestions: ['landscape', 'nature', 'photo', 'sunset', 'mountains', 'ocean', 'forest'].filter((t) => t.startsWith(q.toLowerCase())).map((t) => ({ name: t, post_count: 1000, kind: 'general', source: 'e621' })) });
+  }
+  if (pathname === '/api/tags/resolve') return json({ query: { raw: body.q || '', tags: String(body.q || '').split(/\s+/).filter(Boolean), exclude_tags: [], notes: [], chunks: [] } });
+  if (pathname === '/api/favorites') {
+    if (options.method === 'PUT') { state.demoDb.favorites = [body, ...state.demoDb.favorites.filter((x) => x.uid !== body.uid)]; return json({ ok: true }); }
+    return json({ items: state.demoDb.favorites });
+  }
+  if (pathname.startsWith('/api/favorites/')) {
+    const uid = decodeURIComponent(pathname.slice('/api/favorites/'.length));
+    state.demoDb.favorites = state.demoDb.favorites.filter((x) => x.uid !== uid);
+    return json({ ok: true });
+  }
+  if (pathname === '/api/library') return json({ items: [], total_bytes: 0 });
+  if (pathname.startsWith('/api/library/')) return json({ ok: true });
+  if (pathname === '/api/jobs') return json({ jobs: state.demoDb.jobs });
+  if (pathname.endsWith('/cancel')) return json({ ok: true });
+  if (pathname === '/api/download' || pathname === '/api/download/batch') {
+    const mk = (post) => ({ id: `demo-${++state.demoDb.seq}`, uid: post.uid, status: 'done', progress: 1, downloaded_bytes: 0, total_bytes: null, error: null });
+    const jobs = pathname.endsWith('batch') ? (body.items || []).map(mk) : [mk(body)];
+    state.demoDb.jobs.push(...jobs);
+    return json(pathname.endsWith('batch') ? { jobs } : { job: jobs[0] }, 202);
+  }
+  return json({ items: [], jobs: [], sources: DEMO_SOURCES, suggestions: [] });
+}
+
+async function apiFetch(path, options = {}) {
+  if (state.demo) return demoResponse(path, options);
+  const res = await fetch(path, { ...options, headers: authHeaders(options.headers || {}) });
+  if (res.status === 401) showTokenModal('Sesja wymaga tokenu — podaj go ponownie.');
+  return res;
+}
+
+async function apiJson(path, options = {}) {
+  const res = await apiFetch(path, options);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+async function blobUrl(filename) {
+  if (state.blobCache.has(filename)) return state.blobCache.get(filename);
+  const res = await apiFetch(`/api/files/${encodeURIComponent(filename)}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const url = URL.createObjectURL(await res.blob());
+  state.blobCache.set(filename, url);
+  return url;
+}
+
+function mediaUrl(url) {
+  if (state.demo) return url || '';
+  if (!url || typeof url !== 'string') return url || '';
+  if (!state.proxyOn || state.token) return url;
+  if (!/^https?:\/\//i.test(url)) return url;
+  return `/api/proxy/media?url=${encodeURIComponent(url)}`;
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('Skopiowano do schowka.', 'success');
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); toast('Skopiowano do schowka.', 'success'); }
+    catch { toast('Nie udało się skopiować (brak uprawnień).', 'error'); }
+    ta.remove();
+  }
+}
+
+const COPY_FMTS = [['url', 'URL'], ['md', 'Markdown'], ['html', 'HTML'], ['bbcode', 'BBCode']];
+function formatCopyLink(url, item) {
+  const label = (item && (item.uid || item.filename)) || url;
+  switch (state.copyFmt) {
+    case 'md': return `[${label}](${url})`;
+    case 'html': return `<a href="${String(url).replace(/"/g, '&quot;')}">${esc(label)}</a>`;
+    case 'bbcode': return `[url]${url}[/url]`;
+    default: return url;
+  }
+}
+
+function exportJson(filename, data) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+function markSeen(uid) {
+  if (!uid || state.incognito || state.seenIds.has(uid)) return;
+  state.seenIds.add(uid);
+  if (state.seenIds.size > 3000) state.seenIds.delete(state.seenIds.values().next().value);
+  try { localStorage.setItem('tg_seen', JSON.stringify([...state.seenIds])); } catch {}
+}
+
+function revokeBlobs() {
+  for (const u of state.blobCache.values()) URL.revokeObjectURL(u);
+  state.blobCache.clear();
+}
+
+/* ============================== toasts =============================== */
+
+function toast(message, type = 'info') {
+  const box = $('#toasts');
+  if (!box) return;
+  const el = document.createElement('div');
+  el.className = `toast toast-${type}`;
+  el.innerHTML = `${icon(type === 'success' ? 'i-check' : type === 'error' ? 'i-alert' : 'i-info')}<span></span>`;
+  el.querySelector('span').textContent = message;
+  box.appendChild(el);
+  setTimeout(() => { el.classList.add('toast-out'); setTimeout(() => el.remove(), 250); }, 3800);
+}
+
+/* ========================= confirm dialog ============================ */
+
+let confirmResolve = null;
+function confirmDialog(message, okLabel = 'OK') {
+  return new Promise((resolve) => {
+    confirmResolve = resolve;
+    $('#confirm-message').textContent = message;
+    $('#confirm-ok').textContent = okLabel;
+    $('#confirm-layer').hidden = false;
+  });
+}
+function closeConfirm(answer) {
+  $('#confirm-layer').hidden = true;
+  if (confirmResolve) { confirmResolve(answer); confirmResolve = null; }
+}
+
+/* =============================== init ================================ */
+
+document.addEventListener('DOMContentLoaded', init);
+
+async function init() {
+  applyTheme(localStorage.getItem('tg_theme') || 'auto');
+  if (state.demo) {
+    document.title = 'Tag Gallery — DEMO (GitHub Pages)';
+    const banner = document.createElement('div');
+    banner.className = 'demo-banner';
+    banner.textContent = 'Tryb DEMO na GitHub Pages — dane demonstracyjne (picsum.photos), bez serwera i bez prawdziwych źródeł booru. Pełna wersja: aplikacja na Linuksa.';
+    document.body.prepend(banner);
+  }
+  setupAgeGate();
+  setupRouter();
+  setupSearch();
+  setupFiltersShell();
+  setupTokenModal();
+  setupConfirm();
+  setupLightboxShell();
+  setupLibraryRefresh();
+  setupToolbar();
+  setupShortcuts();
+  setupFavoritesTools();
+  setupLibraryTools();
+  loadPersistedFilters();
+  if (state.incognito) applyIncognito(true, false);
+
+  let health = null;
+  try {
+    const res = await fetch('/api/health');
+    if (res.ok) health = await res.json();
+  } catch { /* server may be a static preview; fall back to local defaults */ }
+  state.ageGate = health ? health.age_gate !== false : true;
+  state.authRequired = !!(health && health.auth_required);
+
+  const accepted = localStorage.getItem('tg_age_ok') === '1' || localStorage.getItem('tg_age_accepted') === 'true';
+  if (!state.ageGate || accepted) {
+    enterApp(health);
+  } else {
+    $('#age-gate').hidden = false;
+    $('#app').hidden = true;
+  }
+}
+
+function enterApp(health) {
+  $('#age-gate').hidden = true;
+  $('#app').hidden = false;
+  if (health && health.auth_required) { state.authRequired = true; }
+  $('#side-status').textContent = state.token ? 'Połączono (token)' : 'Połączono lokalnie';
+  loadSources();
+  loadFavorites(true).catch(() => {});
+  renderRecents();
+  handleRoute();
+}
+
+/* ============================= age gate ============================== */
+
+function setupAgeGate() {
+  $('#age-accept')?.addEventListener('click', () => {
+    localStorage.setItem('tg_age_ok', '1');
+    localStorage.setItem('tg_age_accepted', 'true');
+    enterApp(null);
+  });
+  $('#age-decline')?.addEventListener('click', () => {
+    toast('Ta aplikacja jest przeznaczona wyłącznie dla osób pełnoletnich.', 'error');
+  });
+}
+
+/* =============================== router ============================== */
+
+function setupRouter() {
+  window.addEventListener('hashchange', handleRoute);
+}
+
+async function handleRoute() {
+  if ($('#app').hidden) return;
+  const route = (window.location.hash || '#/search').slice(2).split('/')[0] || 'search';
+  state.route = ['search', 'library', 'favorites', 'settings'].includes(route) ? route : 'search';
+  $$('.view').forEach((v) => { v.hidden = v.dataset.view !== state.route; });
+  $$('.side-link, .tab').forEach((l) => l.classList.toggle('active', l.dataset.route === state.route));
+  const titles = { search: 'Galeria', library: 'Biblioteka', favorites: 'Ulubione', settings: 'Ustawienia' };
+  const mt = $('#mobile-title');
+  if (mt) mt.textContent = titles[state.route];
+
+  const hashParams = new URLSearchParams((window.location.hash.split('?')[1] || ''));
+  const hashQ = hashParams.get('q');
+  if (state.route === 'search' && hashQ && hashQ !== state.query) {
+    state.query = hashQ;
+    const inp = $('#search-input');
+    if (inp) { inp.value = hashQ; const c = $('#search-clear'); if (c) c.hidden = false; }
+  }
+  closeLightbox();
+  if (state.route === 'library') await loadLibrary();
+  else if (state.route === 'favorites') await loadFavorites();
+  else if (state.route === 'settings') await loadSettings();
+  else if (state.posts.length === 0 && (state.query || state.browseAll)) await performSearch(false);
+  else if (state.posts.length === 0) renderEmptySearch(true);
+  updateBadges();
+}
+
+/* ============================== sources ============================== */
+
+async function loadSources() {
+  try {
+    const data = await apiJson('/api/sources');
+    state.sourcesInfo = data.sources || [];
+  } catch {
+    try {
+      const s = await apiJson('/api/settings');
+      state.sourcesInfo = s.sources || [];
+    } catch { state.sourcesInfo = []; }
+  }
+  renderSidebarSources();
+  updateFilterUI();
+}
+
+function sourceDot(s) {
+  if (!s.enabled) return 'dot dot-off';
+  return s.configured ? 'dot dot-ok' : 'dot dot-warn';
+}
+
+function renderSidebarSources() {
+  const box = $('#side-sources');
+  if (!box) return;
+  box.innerHTML = state.sourcesInfo.length
+    ? state.sourcesInfo.map((s) => {
+        const active = state.filters.sources.length === 0 || state.filters.sources.includes(s.id);
+        const hint = !s.enabled ? 'wyłączone' : !s.configured && s.requires_auth ? 'wymaga klucza' : s.label;
+        return `<button type="button" class="side-source" data-source-toggle="${esc(s.id)}" style="opacity:${active ? 1 : 0.45}" title="${esc(s.enabled ? (s.configured ? 'Aktywne — kliknij, aby zawęzić wybór' : 'Wymaga klucza API') : 'Wyłączone w ustawieniach')}">
+          <span class="${sourceDot(s)}"></span><span>${esc(hint)}</span></button>`;
+      }).join('')
+    : '<div class="side-empty">Brak informacji o źródłach</div>';
+  $$('[data-source-toggle]', box).forEach((b) =>
+    b.addEventListener('click', () => {
+      const id = b.dataset.sourceToggle;
+      const sel = new Set(state.filters.sources);
+      if (sel.has(id) && sel.size === 1) sel.clear();
+      else if (sel.has(id)) sel.delete(id);
+      else sel.add(id);
+      state.filters.sources = [...sel];
+      updateFilterUI();
+      renderSidebarSources();
+      if (state.query || state.browseAll) { state.page = 1; performSearch(false); }
+    }));
+}
+
+function sourceLabel(id) {
+  const s = state.sourcesInfo.find((x) => x.id === id);
+  return s ? s.label : id;
+}
+
+/* =============================== badges ============================== */
+
+// W trybie incognito widoczne są wyłącznie treści `safe` — także w już
+// załadowanych wynikach, Bibliotece i Ulubionych (nie tylko w nowych
+// wyszukiwaniach, które dodatkowo wymuszają rating=safe po stronie serwera).
+function incognitoVisible(item) {
+  return !state.incognito || !item || item.rating === 'safe';
+}
+
+// Filtr AI po stronie klienta dla Biblioteki/Ulubionych (wyszukiwanie
+// filtruje serwer przez parametr `ai`).
+function aiVisible(item) {
+  const f = state.filters.ai;
+  if (!f || f === 'all' || !item) return true;
+  const gen = (item.tags || []).some((t) => AI_GENERATED_TAGS.has(String(t.name || '').trim().toLowerCase().replace(/[ -]/g, '_')));
+  return f === 'onlyai' ? gen : !gen;
+}
+
+function updateBadges() {
+  const set = (id, n) => { const el = document.getElementById(id); if (el) { el.hidden = !n; el.textContent = n; } };
+  const lib = state.incognito ? state.library.filter(incognitoVisible).length : state.library.length;
+  const fav = state.incognito ? [...state.favorites.values()].filter(incognitoVisible).length : state.favorites.size;
+  set('side-library-count', lib);
+  set('tab-library-count', lib);
+  set('side-favorites-count', fav);
+  set('tab-favorites-count', fav);
+}
+
+/* =============================== recents ============================= */
+
+function getRecents() {
+  try { return JSON.parse(localStorage.getItem('tg_recent') || '[]').filter((x) => typeof x === 'string'); }
+  catch { return []; }
+}
+function pushRecent(q) {
+  if (state.incognito) return;
+  const list = [q, ...getRecents().filter((x) => x !== q)].slice(0, 8);
+  localStorage.setItem('tg_recent', JSON.stringify(list));
+  renderRecents();
+}
+function renderRecents() {
+  const side = $('#side-recent');
+  const row = $('#recent-row');
+  const list = getRecents();
+  if (side) {
+    side.innerHTML = list.length
+      ? list.map((q) => `<button type="button" class="side-recent-item" data-recent="${esc(q)}">${icon('i-refresh')}<span></span></button>`).join('')
+      : '<div class="side-empty">Brak ostatnich wyszukiwań</div>';
+    $$('[data-recent]', side).forEach((b) => {
+      b.querySelector('span').textContent = b.dataset.recent;
+      b.addEventListener('click', () => submitQuery(b.dataset.recent));
+    });
+  }
+  if (row) {
+    row.innerHTML = list.length
+      ? `<span class="quick-label">${icon('i-refresh')}Ostatnie</span>` + list.slice(0, 5)
+          .map((q) => `<button type="button" class="chip" data-recent-chip="${esc(q)}"><span></span></button>`).join('')
+      : '';
+    $$('[data-recent-chip]', row).forEach((b) => {
+      b.querySelector('span').textContent = b.dataset.recentChip;
+      b.addEventListener('click', () => submitQuery(b.dataset.recentChip));
+    });
+  }
+}
+
+/* =============================== search ============================== */
+
+function setupSearch() {
+  const form = $('#search-form');
+  const input = $('#search-input');
+  const clearBtn = $('#search-clear');
+  const suggest = $('#suggest');
+
+  form?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (state.suggestIndex >= 0 && state.suggestItems[state.suggestIndex]) {
+      applySuggestion(state.suggestItems[state.suggestIndex].name);
+    }
+    hideSuggest();
+    submitQuery(input.value);
+  });
+
+  input?.addEventListener('input', () => {
+    if (clearBtn) clearBtn.hidden = !input.value;
+    const q = input.value.trim();
+    if (q.length < 2) { hideSuggest(); return; }
+    fetchSuggestions(q);
+  });
+  input?.addEventListener('keydown', (e) => {
+    if (!suggest || suggest.hidden) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const d = e.key === 'ArrowDown' ? 1 : -1;
+      state.suggestIndex = Math.max(-1, Math.min(state.suggestItems.length - 1, state.suggestIndex + d));
+      paintSuggestActive();
+    } else if (e.key === 'Escape') {
+      hideSuggest();
+    }
+  });
+  document.addEventListener('click', (e) => {
+    if (suggest && !suggest.hidden && !e.target.closest('#search-form')) hideSuggest();
+  });
+  clearBtn?.addEventListener('click', () => {
+    input.value = '';
+    clearBtn.hidden = true;
+    hideSuggest();
+    state.query = '';
+    state.browseAll = false;
+    state.posts = [];
+    renderEmptySearch(true);
+    input.focus();
+  });
+}
+
+function submitQuery(q) {
+  const query = (q || '').trim();
+  const input = $('#search-input');
+  if (input) { input.value = query; const c = $('#search-clear'); if (c) c.hidden = !query; }
+  state.query = query;
+  state.browseAll = !query;
+  state.page = 1;
+  state.selecting = false;
+  state.selected.clear();
+  if (query) pushRecent(query);
+  const targetHash = `#/search?q=${encodeURIComponent(query)}`;
+  if (window.location.hash.split('?')[0] !== '#/search') window.location.hash = targetHash;
+  else { history.replaceState(null, '', targetHash); performSearch(false); }
+}
+
+async function fetchSuggestions(q) {
+  state.suggestAbort?.abort();
+  const ctrl = new AbortController();
+  state.suggestAbort = ctrl;
+  const lastWord = q.split(/\s+/).pop() || q;
+  if (lastWord.length < 2) { hideSuggest(); return; }
+  scheduleResolvePreview(q);
+  try {
+    const res = await apiFetch(`/api/tags/suggest?q=${encodeURIComponent(lastWord)}&limit=10`, { signal: ctrl.signal });
+    if (!res.ok) return;
+    const data = await res.json();
+    state.suggestItems = data.suggestions || [];
+    state.suggestIndex = -1;
+    paintSuggestions(lastWord);
+  } catch { /* aborted or offline */ }
+}
+
+function paintSuggestions(needle) {
+  const suggest = $('#suggest');
+  if (!suggest) return;
+  if (!state.suggestItems.length) { hideSuggest(); return; }
+  suggest.innerHTML = `<div class="suggest-head">Tagi pasujące do „${esc(needle)}”</div>` +
+    state.suggestItems.map((t, i) =>
+      `<button type="button" class="suggest-item" role="option" data-suggest="${i}">${icon('i-search')}<span class="suggest-name"></span>${t.post_count != null ? `<span class="suggest-count">${Number(t.post_count).toLocaleString('pl-PL')}</span>` : ''}</button>`).join('');
+  state.suggestItems.forEach((t, i) => {
+    const el = $(`[data-suggest="${i}"]`, suggest);
+    if (el) el.querySelector('.suggest-name').textContent = t.name;
+    el?.addEventListener('mousedown', (e) => { e.preventDefault(); applySuggestion(t.name); hideSuggest(); submitQuery($('#search-input').value); });
+  });
+  suggest.hidden = false;
+}
+function paintSuggestActive() {
+  $$('.suggest-item', $('#suggest')).forEach((el, i) => el.classList.toggle('active', i === state.suggestIndex));
+}
+function hideSuggest() {
+  const s = $('#suggest');
+  if (s) s.hidden = true;
+  state.suggestIndex = -1;
+}
+function applySuggestion(name) {
+  const input = $('#search-input');
+  if (!input) return;
+  const v = input.value;
+  const cut = v.lastIndexOf(' ');
+  input.value = (cut >= 0 ? v.slice(0, cut + 1) : '') + name + ' ';
+  input.focus();
+}
+
+function scheduleResolvePreview(q) {
+  clearTimeout(resolveTimer);
+  const box = $('#resolve-preview');
+  if (!box) return;
+  if (!q) { box.hidden = true; box.innerHTML = ''; return; }
+  resolveTimer = setTimeout(async () => {
+    resolveAbort?.abort();
+    const ctrl = new AbortController();
+    resolveAbort = ctrl;
+    try {
+      const res = await apiFetch('/api/tags/resolve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ q, smart: state.filters.smart }),
+        signal: ctrl.signal,
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      const view = data.query || {};
+      const chunks = (view.chunks || []).filter((c) => c.input && c.resolved && c.input !== c.resolved);
+      const line = view.resolved && view.resolved !== q ? view.resolved : '';
+      if (!chunks.length && !line) { box.hidden = true; return; }
+      box.innerHTML = `<div class="resolved-chips">${chunks.map((c) => `<span class="chip-resolved"><span class="from"></span>${icon('i-chev-right')}<code class="to"></code></span>`).join('')}${line && !chunks.length ? `<span class="chip-resolved"><code class="to"></code></span>` : ''}</div>`;
+      $$('.chip-resolved .from', box).forEach((el, i) => { el.textContent = chunks[i].input; });
+      $$('.chip-resolved .to', box).forEach((el, i) => { el.textContent = chunks[i] ? chunks[i].resolved : line; });
+      box.hidden = false;
+    } catch { /* aborted/offline: leave previous preview */ }
+  }, 300);
+}
+
+function searchParams() {
+  const f = state.filters;
+  const p = new URLSearchParams();
+  p.set('q', state.query);
+  if (f.sources.length) p.set('sources', f.sources.join(','));
+  if (f.ratings.length && f.ratings.length < 3) p.set('rating', f.ratings.join(','));
+  if (state.incognito) p.set('rating', 'safe');
+  if (f.ai && f.ai !== 'all') p.set('ai', f.ai);
+  if (f.media !== 'all') p.set('media', f.media);
+  if (f.minWidth > 0) p.set('min_width', f.minWidth);
+  if (f.minHeight > 0) p.set('min_height', f.minHeight);
+  if (f.maxWidth > 0) p.set('max_width', f.maxWidth);
+  if (f.maxHeight > 0) p.set('max_height', f.maxHeight);
+  if (f.minDuration > 0) p.set('min_duration', f.minDuration);
+  if (f.maxDuration > 0) p.set('max_duration', f.maxDuration);
+  if (f.minScore !== 0) p.set('min_score', f.minScore);
+  if (f.sort !== 'relevance') p.set('sort', f.sort);
+  p.set('page', state.page);
+  p.set('limit', state.limit);
+  if (!f.smart) p.set('smart', '0');
+  return p;
+}
+
+async function performSearch(append) {
+  const box = $('#search-results');
+  if (!box) return;
+  if (!append) box.innerHTML = `<div class="results-loading" style="margin-top:22px">${'<span class="spinner"></span>'} ${state.query ? `Szukanie „${esc(state.query)}”…` : 'Wczytywanie najnowszych ze wszystkich źródeł…'}</div>`;
+  try {
+    const data = await apiJson(`/api/search?${searchParams()}`);
+    let items = data.items || [];
+    if (state.filters.hideDupes) {
+      const seenKeys = new Set((append ? state.posts : []).map((p) => p.md5 || p.uid).filter(Boolean));
+      items = items.filter((p) => {
+        const k = p.md5 || p.uid;
+        if (seenKeys.has(k)) return false;
+        seenKeys.add(k);
+        return true;
+      });
+    }
+    if (state.incognito) items = items.filter(incognitoVisible);
+    state.posts = append ? [...state.posts, ...items.filter((p) => !state.posts.some((x) => x.uid === p.uid))] : items;
+    state.hasMore = !!data.has_more;
+    state.lastQuery = data.query || null;
+    state.lastErrors = data.errors || [];
+    state.lastCounts = data.counts || {};
+    state.lastTook = data.took_ms;
+    renderSearchResults();
+  } catch (e) {
+    if (!append) {
+      box.innerHTML = stateBox('i-alert', 'Nie udało się wyszukać', e.message, [{ label: 'Spróbuj ponownie', primary: true, onclick: 'retry-search' }]);
+      wireStateActions(box);
+    } else toast(`Błąd ładowania kolejnych wyników: ${e.message}`, 'error');
+  }
+}
+
+function stateBox(iconId, title, text, actions = []) {
+  return `<div class="state"><div class="state-icon">${icon(iconId)}</div>
+    <div class="state-title">${esc(title)}</div><div class="state-text">${esc(text)}</div>
+    ${actions.length ? `<div class="state-actions">${actions.map((a) => `<button type="button" class="btn ${a.primary ? 'btn-primary' : 'btn-soft'}" data-action="${esc(a.onclick)}">${esc(a.label)}</button>`).join('')}</div>` : ''}</div>`;
+}
+function wireStateActions(root) {
+  $$('[data-action="retry-search"]', root).forEach((b) => b.addEventListener('click', () => performSearch(false)));
+}
+
+function renderEmptySearch(withHero) {
+  const box = $('#search-results');
+  if (!box) return;
+  box.innerHTML = withHero
+    ? `<div class="hero">
+        <div class="hero-collage">
+          <div class="hero-tile">${icon('i-grid')}</div><div class="hero-tile">${icon('i-image')}</div>
+          <div class="hero-tile">${icon('i-film')}</div><div class="hero-tile">${icon('i-sparkles')}</div>
+        </div>
+        <div class="hero-title">Jedno wyszukiwanie — wszystkie źródła</div>
+        <p class="hero-text">Wpisz słowa po polsku lub angielsku, a Tag Gallery przetłumaczy je na tagi booru i przeszuka Rule34, Gelbooru, e621, Danbooru, Safebooru, Konachan, Yande.re, Reddit i Pornhub jednocześnie (tylko NSFW).</p>
+        <div class="hero-examples">
+          ${['czerwone włosy 1girl', 'zachód słońca landscape', 'kot anime', 'wysoka rozdzielczość mountains'].map((q) => `<button type="button" class="chip" data-hero-q="${esc(q)}"><span></span></button>`).join('')}
+        </div>
+        <div class="hero-foot">${icon('i-shield')}18+ · filtry bezpieczeństwa zawsze aktywne</div>
+      </div>`
+    : stateBox('i-search', 'Wpisz zapytanie, aby wyszukać', 'Możesz też wykluczyć tagi, np. „-3d”, oraz zawęzić wyniki filtrami.');
+  $$('[data-hero-q]', box).forEach((b) => {
+    b.querySelector('span').textContent = b.dataset.heroQ;
+    b.addEventListener('click', () => submitQuery(b.dataset.heroQ));
+  });
+}
+
+// A1: fasety bieżących wyników (najczęstsze tagi/artysti/źródła w załadowanej stronie).
+function facetsHtml(posts) {
+  if (!posts || posts.length < 3) return '';
+  const tags = new Map(), artists = new Map(), sources = new Map();
+  for (const post of posts) {
+    sources.set(post.source, (sources.get(post.source) || 0) + 1);
+    for (const t of post.tags || []) {
+      if (t.kind === 'artist') artists.set(t.name, (artists.get(t.name) || 0) + 1);
+      else if (!t.kind || t.kind === 'general') tags.set(t.name, (tags.get(t.name) || 0) + 1);
+    }
+  }
+  const top = (m, n) => [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, n);
+  const chip = (label, val, kind) => `<button type="button" class="chip facet-chip" data-facet-${kind}="${esc(val)}">${esc(label)}</button>`;
+  const parts = [];
+  const at = top(artists, 4); if (at.length) parts.push(`<span class="facet-label">Artyści:</span> ${at.map(([t, n]) => chip(`${t} · ${n}`, t, 'tag')).join('')}`);
+  const tg = top(tags, 10); if (tg.length) parts.push(`<span class="facet-label">Tagi:</span> ${tg.map(([t, n]) => chip(`${t} · ${n}`, t, 'tag')).join('')}`);
+  const sc = top(sources, 9); if (sc.length > 1) parts.push(`<span class="facet-label">Źródła:</span> ${sc.map(([id, n]) => chip(`${sourceLabel(id)} · ${n}`, id, 'source')).join('')}`);
+  return parts.length ? `<div class="facets">${parts.join('')}</div>` : '';
+}
+
+function renderSearchResults() {
+  const box = $('#search-results');
+  if (!box) return;
+  const q = state.lastQuery || {};
+  const total = state.posts.length;
+  const countsHtml = Object.entries(state.lastCounts || {})
+    .filter(([, n]) => n > 0)
+    .map(([id, n]) => `${esc(sourceLabel(id))}: <strong>${n}</strong>`).join('<span class="sep">·</span> ');
+  const chunks = (q.chunks || []).filter((c) => c.input && c.resolved && c.input !== c.resolved);
+  const chunksHtml = chunks.length
+    ? `<div class="resolved-chips">${chunks.map((c) => `<span class="chip-resolved"><span class="from"></span>${icon('i-chev-right')}<code class="to"></code></span>`).join('')}</div>`
+    : '';
+  const notes = (q.notes || []).filter(Boolean);
+  const notesHtml = notes.length
+    ? `<ul class="query-notes">${notes.map((n) => `<li>${icon('i-info')}<span></span></li>`).join('')}</ul>`
+    : '';
+  const tagsLine = [...(q.tags || []).map((t) => ({ t, ex: false })), ...(q.exclude_tags || []).map((t) => ({ t, ex: true }))];
+  const tagsHtml = tagsLine.length
+    ? `<div class="query-tags-line"><span class="label">Zapytanie:</span>${tagsLine.map((x) => `<button type="button" class="query-tag${x.ex ? ' exclude' : ''}" data-qtag="${esc(x.t)}" data-ex="${x.ex ? 1 : 0}"></button>`).join('')}</div>`
+    : '';
+  const errorsHtml = (state.lastErrors || []).length
+    ? `<div id="search-errors" class="errors">${state.lastErrors.map((e, i) => errorCard(e, i)).join('')}</div>`
+    : '<div id="search-errors" class="errors" hidden></div>';
+
+  let body;
+  if (total === 0) {
+    body = (state.lastErrors || []).length && !(q.tags || []).length
+      ? stateBox('i-alert', 'Żadne źródło nie odpowiedziało', 'Sprawdź klucze API w ustawieniach albo spróbuj ponownie za chwilę.', [{ label: 'Otwórz ustawienia', primary: true, onclick: 'goto-settings' }])
+      : stateBox('i-search', 'Brak wyników', state.query ? `Nic nie pasuje do zapytania „${state.query}”. Spróbuj innych słów albo poluzuj filtry.` : 'Żadne źródło nie zwróciło najnowszych postów. Poluzuj filtry albo spróbuj ponownie.', [{ label: 'Wyczyść filtry', onclick: 'clear-filters' }]);
+  } else {
+    body = `<div class="grid-wrap">${renderGroups(state.posts, (p, idx) => tileHtml(p, idx, 'search'))}</div>
+      ${state.hasMore ? `<div style="text-align:center;margin:20px 0 6px"><button type="button" class="btn btn-soft" id="load-more">${icon('i-refresh')} Pokaż więcej wyników</button></div>` : ''}`;
+  }
+
+  box.innerHTML = `
+    <div class="results-head">
+      <div class="results-summary-row">
+        <div class="results-summary"><strong>${total}</strong> wyników <span class="sep">·</span> strona ${state.page}${state.lastTook != null ? ` <span class="sep">·</span> ${state.lastTook} ms` : ''}${countsHtml ? ` <span class="sep">·</span> ${countsHtml}` : ''}</div>
+        <div class="results-tools"><button type="button" class="btn btn-soft btn-sm" id="results-select-toggle">${state.selecting ? 'Anuluj wybór' : 'Wybierz'}</button></div>
+      </div>
+      ${chunksHtml}${tagsHtml}${notesHtml}${total ? facetsHtml(state.posts) : ''}
+    </div>
+    <div id="select-bar-slot">${state.selecting ? selectBarHtml() : ''}</div>
+    ${errorsHtml}
+    ${body}`;
+
+  // Fill text safely (chunks/notes may contain arbitrary words).
+  $$('.chip-resolved', box).forEach((el, i) => {
+    el.querySelector('.from').textContent = chunks[i].input;
+    el.querySelector('.to').textContent = chunks[i].resolved;
+  });
+  $$('.query-notes li span', box).forEach((el, i) => { el.textContent = notes[i]; });
+  $$('[data-qtag]', box).forEach((b) => {
+    b.textContent = b.dataset.qtag;
+    b.addEventListener('click', () => {
+      const tag = b.dataset.qtag;
+      submitQuery(b.dataset.ex === '1' ? `${state.query} -${tag}`.trim() : tag === state.query ? state.query : `${state.query} ${tag}`.trim());
+    });
+  });
+  $$('[data-facet-tag]', box).forEach((b) => b.addEventListener('click', () => {
+    const tag = b.dataset.facetTag;
+    submitQuery(state.query ? `${state.query} ${tag}`.trim() : tag);
+  }));
+  $$('[data-facet-source]', box).forEach((b) => b.addEventListener('click', () => {
+    state.filters.sources = [b.dataset.facetSource];
+    try { localStorage.setItem('tg_filters', JSON.stringify(state.filters)); } catch {}
+    updateFilterUI(); renderSidebarSources();
+    state.page = 1; performSearch(false);
+  }));
+  wireTiles(box, 'search');
+  wireErrors(box);
+  $('#load-more')?.addEventListener('click', () => { state.page++; performSearch(true); });
+  const lm = $('#load-more');
+  if (lm) {
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) { io.disconnect(); state.page++; performSearch(true); }
+    }, { rootMargin: '600px' });
+    io.observe(lm);
+  }
+  $$('[data-action="goto-settings"]', box).forEach((b) => b.addEventListener('click', () => { window.location.hash = '#/settings'; }));
+  $$('[data-action="clear-filters"]', box).forEach((b) => b.addEventListener('click', () => { state.filters = DEFAULT_FILTERS(); updateFilterUI(); renderSidebarSources(); state.page = 1; performSearch(false); }));
+  $('#results-select-toggle')?.addEventListener('click', toggleSelecting);
+  wireSelectBar(box);
+}
+
+function errorCard(e, i) {
+  const kind = e.kind || 'upstream';
+  const configured = state.sourcesInfo.find((s) => s.id === e.source);
+  const action = kind === 'auth' && configured && configured.requires_auth
+    ? `<div class="error-actions"><button type="button" class="error-action" data-error-settings="${esc(e.source)}">Dodaj klucz API</button></div>` : '';
+  return `<div class="error-card kind-${esc(kind)}" data-error-card="${i}">
+    <!-- retry inserted below -->
+    <span class="error-ico">${icon('i-alert')}</span>
+    <div class="error-body"><div class="error-row"><span class="error-source">${esc(sourceLabel(e.source))}</span><span class="error-msg"></span></div>
+    <div class="error-detail"></div>${action}<div class="error-actions"><button type="button" class="error-action" data-error-retry>Ponów wyszukiwanie</button></div></div>
+    <button type="button" class="icon-btn error-dismiss" data-error-dismiss="${i}" aria-label="Odrzuć">${icon('i-x')}</button></div>`;
+}
+function wireErrors(root) {
+  (state.lastErrors || []).forEach((e, i) => {
+    const card = $(`[data-error-card="${i}"]`, root);
+    if (!card) return;
+    card.querySelector('.error-msg').textContent = e.message || 'Błąd źródła';
+    card.querySelector('.error-detail').textContent = e.kind ? `typ: ${e.kind}` : '';
+  });
+  $$('[data-error-dismiss]', root).forEach((b) => b.addEventListener('click', () => b.closest('.error-card')?.remove()));
+  $$('[data-error-settings]', root).forEach((b) => b.addEventListener('click', () => { window.location.hash = '#/settings'; }));
+  $$('[data-error-retry]', root).forEach((b) => b.addEventListener('click', () => { state.page = 1; performSearch(false); }));
+}
+
+/* ================================ tiles ============================== */
+
+function tileHtml(p, idx, kind) {
+  const fav = state.favorites.has(p.uid);
+  const isVideo = p.media_type === 'video';
+  const isGif = p.media_type === 'gif';
+  const dur = fmtDuration(p.duration_ms);
+  const badge = isVideo
+    ? `<span class="tile-badge badge-video">${icon('i-film')}${dur ? esc(dur) : ''}</span>`
+    : isGif ? `<span class="tile-badge badge-video">${icon('i-film')}GIF</span>` : '';
+  const dlState = jobStateFor(p.uid);
+  return `<div class="tile${fav ? ' is-fav' : ''}${state.seenIds.has(p.uid) ? ' is-seen' : ''}${state.selected.has(p.uid) ? ' is-selected' : ''}" tabindex="0" role="button"
+      data-tile="${idx}" data-kind="${kind}" data-uid="${esc(p.uid)}"
+      aria-label="${esc(`${p.source_label || p.source} ${p.id}`)}">
+    <div class="tile-shimmer"></div>
+    <img class="tile-img" src="${esc(mediaUrl(p.preview_url || p.file_url || ''))}" alt="" loading="lazy">
+    <span class="tile-select">${icon('i-check')}</span>
+    ${badge}
+    <div class="tile-actions">
+      <button type="button" class="tile-act tile-act-fav${fav ? ' is-fav' : ''}" data-act="fav" aria-label="Ulubione">${icon(fav ? 'i-heart-fill' : 'i-heart')}</button>
+      <button type="button" class="tile-act tile-act-download${dlState === 'done' ? ' is-done' : dlState ? ' is-busy' : ''}" data-act="dl" aria-label="Pobierz">${icon(dlState === 'done' ? 'i-check' : 'i-download')}</button>
+      <button type="button" class="tile-act tile-act-copy" data-act="copy" aria-label="Kopiuj adres pliku">${icon('i-copy')}</button>
+    </div>
+    <div class="tile-overlay"><span class="tile-source">${esc(p.source_label || p.source)}</span><span class="tile-dims">${p.width || ''}${p.width && p.height ? '×' : ''}${p.height || ''}</span></div>
+  </div>`;
+}
+
+function masonryStyle() {
+  const w = { sm: 140, md: 200, lg: 260 }[state.density] || 200;
+  return `column-width:${w}px;`;
+}
+function gridClass() { return `grid${state.selecting ? ' is-selecting' : ''}${state.viewMode === 'list' ? ' list-mode' : ''}${state.viewMode === 'masonry' ? ' masonry-mode' : ''}`; }
+function gridStyle() { return state.viewMode === 'masonry' ? masonryStyle() : `grid-template-columns:${densityCols()}`; }
+
+function densityCols() {
+  if (state.viewMode === 'list') return '1fr';
+  return { sm: 'repeat(auto-fill,minmax(124px,1fr))', lg: 'repeat(auto-fill,minmax(224px,1fr))' }[state.density] || 'repeat(auto-fill,minmax(164px,1fr))';
+}
+const DENSITY_LABELS = { sm: 'Siatka: mała', md: 'Siatka: średnia', lg: 'Siatka: duża' };
+
+function renderGroups(posts, tileFn) {
+  const groups = new Map();
+  for (let i = 0; i < posts.length; i++) {
+    const k = dateKey(posts[i].created_at) || 'bez-daty';
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(i);
+  }
+  return `<div class="date-groups">${[...groups.entries()].map(([k, idxs]) => `
+    <div class="group-head"><span class="group-title">${k === 'bez-daty' ? 'Bez daty' : esc(fmtDate(k) || k)}</span><span class="group-count">${idxs.length}</span></div>
+    <div class="${gridClass()}" style="${gridStyle()}">${idxs.map((i) => tileFn(posts[i], i)).join('')}</div>`).join('')}</div>`;
+}
+
+function wireTiles(root, kind) {
+  $$('.tile-img', root).forEach((img) => {
+    img.addEventListener('load', () => { img.classList.add('loaded'); img.closest('.tile')?.classList.add('is-ready'); });
+    img.addEventListener('error', () => {
+      const tile = img.closest('.tile');
+      if (tile) { tile.classList.add('is-ready'); img.replaceWith(fallbackEl(kind)); }
+    });
+  });
+  $$('.tile', root).forEach((tile) => {
+    const idx = Number(tile.dataset.tile);
+    const list = kind === 'favorites' ? (state.favoritesView || state.favoritesList) : kind === 'library' ? (state.libraryView || state.library) : state.posts;
+    const item = list[idx];
+    tile.addEventListener('click', () => {
+      if (state.selecting && kind === 'search') { toggleSelected(item.uid); return; }
+      if (item) markSeen(item.uid);
+      openLightboxFor(list, idx, kind);
+    });
+    tile.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tile.click(); }
+    });
+    // C1: podgląd wideo na miniaturze (hover gra cicho, ruch myszy przewija klatki).
+    if (item && item.media_type === 'video' && item.file_url && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      let hv = null;
+      tile.addEventListener('mouseenter', () => {
+        if (hv) return;
+        hv = document.createElement('video');
+        hv.className = 'tile-img tile-video-preview';
+        hv.muted = true; hv.loop = true; hv.playsInline = true; hv.preload = 'metadata';
+        hv.src = mediaUrl(item.file_url);
+        tile.appendChild(hv);
+        hv.play().catch(() => { hv.remove(); hv = null; });
+      });
+      tile.addEventListener('mousemove', (e) => {
+        if (!hv || !Number.isFinite(hv.duration) || hv.duration <= 0) return;
+        const r = tile.getBoundingClientRect();
+        const frac = Math.min(1, Math.max(0, (e.clientX - r.left) / Math.max(1, r.width)));
+        try { hv.currentTime = frac * hv.duration; } catch {}
+      });
+      tile.addEventListener('mouseleave', () => {
+        if (hv) { try { hv.pause(); } catch {} hv.remove(); hv = null; }
+      });
+    }
+    // Long-press enters selection mode (search only).
+    let pressTimer = null;
+    tile.addEventListener('pointerdown', () => {
+      if (kind !== 'search' || state.selecting) return;
+      pressTimer = setTimeout(() => { setSelecting(true); toggleSelected(item.uid, true); }, 450);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => tile.addEventListener(ev, () => clearTimeout(pressTimer)));
+    $('[data-act="fav"]', tile)?.addEventListener('click', (e) => { e.stopPropagation(); toggleFavorite(item, tile); });
+    $('[data-act="dl"]', tile)?.addEventListener('click', (e) => { e.stopPropagation(); downloadPost(item, $('[data-act="dl"]', tile)); });
+    $('[data-act="copy"]', tile)?.addEventListener('click', (e) => { e.stopPropagation(); copyText(formatCopyLink(item.file_url || item.post_url || '', item)); });
+    $('[data-act="del"]', tile)?.addEventListener('click', (e) => { e.stopPropagation(); deleteLibraryItem(item); });
+  });
+}
+
+function fallbackEl(kind) {
+  const d = document.createElement('div');
+  d.className = 'tile-fallback';
+  d.innerHTML = `${icon(kind === 'library' ? 'i-folder' : 'i-image')}<span>Brak podglądu</span>`;
+  return d;
+}
+
+/* ============================ selection ============================== */
+
+function toggleSelecting() { setSelecting(!state.selecting); }
+function setSelecting(on) {
+  state.selecting = on;
+  if (!on) state.selected.clear();
+  renderSearchResults();
+}
+function toggleSelected(uid, forceAdd = false) {
+  if (forceAdd || !state.selected.has(uid)) state.selected.add(uid);
+  else state.selected.delete(uid);
+  $$(`.tile[data-uid="${CSS.escape(uid)}"]`).forEach((t) => t.classList.toggle('is-selected', state.selected.has(uid)));
+  const slot = $('#select-bar-slot');
+  if (slot) slot.innerHTML = state.selecting ? selectBarHtml() : '';
+  wireSelectBar(slot);
+}
+function selectBarHtml() {
+  const n = state.selected.size;
+  return `<div class="select-bar" style="margin-top:14px">
+    <span class="select-count">Wybrano <span>${n}</span></span>
+    <button type="button" class="btn btn-primary" id="sel-download" ${n ? '' : 'disabled'}>${icon('i-download')} Pobierz</button>
+    <button type="button" class="btn btn-soft" id="sel-all">${icon('i-select')} Zaznacz stronę</button>
+    <button type="button" class="btn btn-soft" id="sel-fav" ${n ? '' : 'disabled'}>${icon('i-heart')} Dodaj do ulubionych</button>
+    <button type="button" class="btn btn-ghost" id="sel-clear">Anuluj</button>
+    <span class="select-hint">Klikaj miniaturki, aby zaznaczać</span></div>`;
+}
+function wireSelectBar(root) {
+  if (!root) return;
+  $('#sel-clear', root)?.addEventListener('click', () => setSelecting(false));
+  $('#sel-all', root)?.addEventListener('click', () => { state.posts.forEach((p) => state.selected.add(p.uid)); renderSearchResults(); });
+  $('#sel-download', root)?.addEventListener('click', async () => {
+    const items = state.posts.filter((p) => state.selected.has(p.uid));
+    if (items.length) await downloadBatch(items);
+    setSelecting(false);
+  });
+  $('#sel-fav', root)?.addEventListener('click', async () => {
+    const items = state.posts.filter((p) => state.selected.has(p.uid));
+    for (const p of items) {
+      try { await apiJson(`/api/favorites/${encodeURIComponent(p.uid)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) }); state.favorites.set(p.uid, p); }
+      catch { /* reported below */ }
+    }
+    updateBadges();
+    toast(`Dodano do ulubionych: ${items.length}`, 'success');
+    setSelecting(false);
+  });
+}
+
+/* ============================= downloads ============================= */
+
+function jobStateFor(uid) {
+  const j = state.jobs.find((x) => x.uid === uid);
+  if (!j) return null;
+  if (j.status === 'done') return 'done';
+  if (j.status === 'queued' || j.status === 'running') return 'active';
+  return null;
+}
+
+async function downloadPost(post, btn) {
+  const b = btn || document.activeElement;
+  b?.classList.add('is-busy');
+  try {
+    const data = await apiJson('/api/download', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(post) });
+    const job = data.job;
+    if (job) state.seenJobs.set(job.id, job.status);
+    toast(job && job.status === 'done' ? 'Ten plik jest już w bibliotece.' : 'Dodano do pobierania — śledź postęp w Bibliotece.', job && job.status === 'done' ? 'success' : 'info');
+    startJobsPolling(true);
+  } catch (e) {
+    toast(`Nie udało się pobrać: ${e.message}`, 'error');
+  } finally {
+    b?.classList.remove('is-busy');
+    if (state.route === 'search') refreshTileDownloadStates();
+  }
+}
+
+async function downloadBatch(items) {
+  const slice = items.slice(0, 100);
+  try {
+    const data = await apiJson('/api/download/batch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: slice }) });
+    (data.jobs || []).forEach((j) => state.seenJobs.set(j.id, j.status));
+    toast(`Zlecono pobranie ${slice.length} plików.`, 'success');
+    startJobsPolling(true);
+  } catch (e) {
+    toast(`Błąd pobierania zbiorczego: ${e.message}`, 'error');
+  }
+}
+
+function refreshTileDownloadStates() {
+  $$('.tile').forEach((tile) => {
+    const st = jobStateFor(tile.dataset.uid);
+    const btn = $('[data-act="dl"]', tile);
+    if (!btn) return;
+    btn.classList.toggle('is-done', st === 'done');
+    btn.classList.toggle('is-busy', st === 'active');
+    btn.innerHTML = icon(st === 'done' ? 'i-check' : 'i-download');
+  });
+  updateLightboxDownload();
+}
+
+async function fetchJobs() {
+  try {
+    const data = await apiJson('/api/jobs');
+    const prev = new Map(state.jobs.map((j) => [j.id, j.status]));
+    state.jobs = data.jobs || [];
+    let libraryDirty = false;
+    for (const job of state.jobs) {
+      const was = state.seenJobs.get(job.id) || prev.get(job.id);
+      if (was && (was === 'queued' || was === 'running') && was !== job.status) {
+        if (job.status === 'done') { toast('Pobieranie zakończone — plik jest w Bibliotece.', 'success'); libraryDirty = true; }
+        else if (job.status === 'failed') { toast(`Pobieranie nie powiodło się${job.error ? `: ${job.error}` : '.'}`, 'error'); libraryDirty = true; }
+        else if (job.status === 'canceled') { toast('Pobieranie anulowane.', 'info'); libraryDirty = true; }
+      }
+      state.seenJobs.set(job.id, job.status);
+    }
+    renderJobs();
+    refreshTileDownloadStates();
+    if (libraryDirty && state.route === 'library') loadLibrary();
+    const stEl = $('#side-status');
+    if (stEl) {
+      const actN = state.jobs.filter((j) => j.status === 'queued' || j.status === 'running').length;
+      stEl.textContent = actN ? `Pobieranie: ${actN} aktywne` : (state.token ? 'Połączono (token)' : 'Połączono lokalnie');
+    }
+    const active = state.jobs.some((j) => j.status === 'queued' || j.status === 'running');
+    if (!active) stopJobsPolling();
+    return active;
+  } catch {
+    return false;
+  }
+}
+
+function startJobsPolling(immediate = false) {
+  if (immediate) fetchJobs();
+  if (state.jobsTimer) return;
+  state.jobsTimer = setInterval(() => { fetchJobs(); }, 700);
+}
+function stopJobsPolling() {
+  if (state.jobsTimer) { clearInterval(state.jobsTimer); state.jobsTimer = null; }
+}
+
+async function cancelJob(id) {
+  try {
+    await apiJson(`/api/jobs/${encodeURIComponent(id)}/cancel`, { method: 'POST' });
+    fetchJobs();
+  } catch (e) {
+    toast(`Nie udało się anulować: ${e.message}`, 'error');
+  }
+}
+
+/* ============================== favorites ============================ */
+
+async function loadFavorites(silent = false) {
+  try {
+    const data = await apiJson('/api/favorites');
+    state.favoritesList = data.items || [];
+    state.favorites = new Map(state.favoritesList.map((p) => [p.uid, p]));
+    updateBadges();
+    if (state.route === 'favorites' && !$('#app').hidden) renderFavorites();
+    if (state.route === 'search' && state.posts.length) refreshTileFavStates();
+  } catch (e) {
+    if (!silent) toast(`Błąd ładowania ulubionych: ${e.message}`, 'error');
+  }
+}
+
+function refreshTileFavStates() {
+  $$('.tile').forEach((tile) => {
+    const fav = state.favorites.has(tile.dataset.uid);
+    tile.classList.toggle('is-fav', fav);
+    const btn = $('[data-act="fav"]', tile);
+    if (btn) { btn.classList.toggle('is-fav', fav); btn.innerHTML = icon(fav ? 'i-heart-fill' : 'i-heart'); }
+  });
+}
+
+async function toggleFavorite(post, tileEl) {
+  const uid = post.uid;
+  const isFav = state.favorites.has(uid);
+  try {
+    if (isFav) {
+      await apiJson(`/api/favorites/${encodeURIComponent(uid)}`, { method: 'DELETE' });
+      state.favorites.delete(uid);
+      state.favoritesList = state.favoritesList.filter((p) => p.uid !== uid);
+      toast('Usunięto z ulubionych.', 'info');
+    } else {
+      await apiJson(`/api/favorites/${encodeURIComponent(uid)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(post) });
+      state.favorites.set(uid, post);
+      state.favoritesList = [post, ...state.favoritesList.filter((p) => p.uid !== uid)];
+      toast('Dodano do ulubionych.', 'success');
+    }
+    updateBadges();
+    refreshTileFavStates();
+    updateLightboxFav();
+    if (state.route === 'favorites') renderFavorites();
+  } catch (e) {
+    toast(`Błąd ulubionych: ${e.message}`, 'error');
+  }
+  if (tileEl) tileEl.classList.remove('is-busy');
+}
+
+function renderFavorites() {
+  const box = $('#favorites-content');
+  if (!box) return;
+  const fq = (state.favQuery || '').toLowerCase();
+  state.favoritesView = (fq
+    ? state.favoritesList.filter((p) =>
+        p.uid.toLowerCase().includes(fq) ||
+        (p.source_label || p.source || '').toLowerCase().includes(fq) ||
+        (p.tags || []).some((t) => t.name.toLowerCase().includes(fq)))
+    : [...state.favoritesList]).filter(incognitoVisible).filter(aiVisible);
+  const sum = $('#favorites-summary');
+  if (sum) sum.textContent = state.favoritesList.length
+    ? `${state.favoritesView.length} / ${state.favoritesList.length} ulubionych postów`
+    : 'Twoje ulubione posty z wszystkich źródeł';
+  box.innerHTML = state.favoritesView.length
+    ? `<div class="grid-wrap">${renderGroups(state.favoritesView, (p, i) => tileHtml(p, i, 'favorites'))}</div>`
+    : (state.incognito && state.favoritesList.length)
+      ? stateBox('i-eye-off', 'Ukryto treści 18+', 'Tryb incognito pokazuje tylko bezpieczne (safe) ulubione. Wyłącz incognito, aby zobaczyć pozostałe.', [])
+      : stateBox('i-heart', 'Brak ulubionych', 'Kliknij serce na dowolnej miniaturce, aby zapisać ją tutaj.', [{ label: 'Przejdź do wyszukiwania', primary: true, onclick: 'goto-search' }]);
+  wireTiles(box, 'favorites');
+  $$('[data-action="goto-search"]', box).forEach((b) => b.addEventListener('click', () => { window.location.hash = '#/search'; }));
+}
+
+/* =============================== library ============================= */
+
+function setupLibraryRefresh() {
+  $('#library-refresh')?.addEventListener('click', () => loadLibrary());
+}
+
+function normalizeLibrary(list, idx) {
+  return list;
+}
+
+function libraryViewItems() {
+  const ql = (state.libQuery || '').toLowerCase();
+  let items = state.library.filter((it) => incognitoVisible(it) && aiVisible(it) && (
+    !ql ||
+    (it.filename || '').toLowerCase().includes(ql) ||
+    (it.source_label || it.source || '').toLowerCase().includes(ql) ||
+    (it.tags || []).some((t) => t.name.toLowerCase().includes(ql))));
+  const byDate = (a, b) => String(b.downloaded_at || '').localeCompare(String(a.downloaded_at || ''));
+  if (state.libSort === 'name') items = [...items].sort((a, b) => String(a.filename).localeCompare(String(b.filename)));
+  else if (state.libSort === 'size-desc') items = [...items].sort((a, b) => (b.bytes || 0) - (a.bytes || 0));
+  else if (state.libSort === 'size-asc') items = [...items].sort((a, b) => (a.bytes || 0) - (b.bytes || 0));
+  else items = [...items].sort(byDate);
+  return items;
+}
+
+function renderLibraryGrid() {
+  const box = $('#library-content');
+  if (!box) return;
+  state.libraryView = libraryViewItems();
+  if (!state.libraryView.length) {
+    box.innerHTML = state.incognito && state.library.length
+      ? stateBox('i-eye-off', 'Ukryto treści 18+', 'Tryb incognito pokazuje tylko bezpieczne (safe) pliki. Wyłącz incognito, aby zobaczyć pozostałe.', [])
+      : stateBox('i-folder', 'Nic tu nie pasuje', 'Zmień zapytanie wyszukiwania w bibliotece albo wyczyść filtr.', []);
+    return;
+  }
+  box.innerHTML = `<div class="grid-wrap"><div class="${gridClass()}" style="${gridStyle()}">${state.libraryView.map((it, i) => libraryTileHtml(it, i)).join('')}</div></div>`;
+  wireLibraryTiles(box);
+}
+
+async function loadLibrary() {
+  const box = $('#library-content');
+  renderJobs();
+  if (!box) return;
+  try {
+    const data = await apiJson('/api/library');
+    state.library = data.items || [];
+    updateBadges();
+    const sum = $('#library-summary');
+    if (sum) sum.textContent = state.library.length
+      ? `${state.library.length} plików · ${fmtBytes(data.total_bytes || 0)}`
+      : 'Pobrane pliki na tym komputerze';
+    if (!state.library.length) {
+      box.innerHTML = stateBox('i-folder', 'Biblioteka jest pusta', 'Pobierz zdjęcie lub film z wyników wyszukiwania — pojawi się tutaj.', [{ label: 'Przejdź do wyszukiwania', primary: true, onclick: 'goto-search' }]);
+      $$('[data-action="goto-search"]', box).forEach((b) => b.addEventListener('click', () => { window.location.hash = '#/search'; }));
+      return;
+    }
+    renderLibraryGrid();
+  } catch (e) {
+    box.innerHTML = stateBox('i-alert', 'Nie udało się wczytać biblioteki', e.message, [{ label: 'Spróbuj ponownie', primary: true, onclick: 'retry-library' }]);
+    $$('[data-action="retry-library"]', box).forEach((b) => b.addEventListener('click', () => loadLibrary()));
+  }
+}
+
+function libraryTileHtml(it, idx) {
+  const isVideo = it.media_type === 'video' || it.media_type === 'gif';
+  const dur = fmtDuration(it.duration_ms);
+  const badge = isVideo ? `<span class="tile-badge badge-video">${icon('i-film')}${dur ? esc(dur) : ''}</span>` : '';
+  return `<div class="tile" tabindex="0" role="button" data-lib-tile="${idx}" data-filename="${esc(it.filename)}" data-uid="${esc(it.uid)}"
+    aria-label="${esc(it.filename)}">
+    <div class="tile-shimmer"></div>
+    <span class="tile-select">${icon('i-check')}</span>${badge}
+    <div class="tile-actions">
+      <button type="button" class="tile-act tile-act-del" data-act="del" aria-label="Usuń z biblioteki">${icon('i-trash')}</button>
+    </div>
+    <div class="tile-overlay"><span class="tile-source"></span><span class="tile-dims">${it.width || ''}${it.width && it.height ? '×' : ''}${it.height || ''}</span></div>
+  </div>`;
+}
+
+function wireLibraryTiles(root) {
+  const io = new IntersectionObserver((entries) => {
+    for (const en of entries) {
+      if (!en.isIntersecting) continue;
+      io.unobserve(en.target);
+      const tile = en.target;
+      const idx = Number(tile.dataset.libTile);
+      const item = state.libraryView[idx];
+      const label = $('.tile-source', tile);
+      if (label) label.textContent = `${item.source_label || item.source} #${item.post_id || ''}`;
+      blobUrl(item.filename).then((url) => {
+        if (!tile.isConnected) return;
+        let media;
+        if (item.media_type === 'video') {
+          media = document.createElement('video');
+          media.muted = true; media.playsInline = true; media.preload = 'metadata';
+        } else {
+          media = document.createElement('img');
+          media.alt = '';
+          media.addEventListener('load', () => { media.classList.add('loaded'); tile.classList.add('is-ready'); });
+        }
+        media.className = 'tile-img';
+        media.src = url;
+        media.addEventListener('error', () => { tile.classList.add('is-ready'); media.replaceWith(fallbackEl('library')); }, { once: true });
+        tile.insertBefore(media, tile.firstChild.nextSibling);
+        if (item.media_type === 'video') { media.classList.add('loaded'); tile.classList.add('is-ready'); }
+      }).catch(() => {
+        if (tile.isConnected) { tile.classList.add('is-ready'); tile.insertBefore(fallbackEl('library'), tile.firstChild.nextSibling); }
+      });
+    }
+  }, { rootMargin: '240px' });
+  $$('[data-lib-tile]', root).forEach((tile) => {
+    io.observe(tile);
+    const idx = Number(tile.dataset.libTile);
+    const item = state.libraryView[idx];
+    tile.addEventListener('click', () => { markSeen(item?.uid); openLightboxFor(state.libraryView, idx, 'library'); });
+    tile.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tile.click(); } });
+    $('[data-act="del"]', tile)?.addEventListener('click', (e) => { e.stopPropagation(); deleteLibraryItem(item); });
+  });
+}
+
+async function deleteLibraryItem(item) {
+  const name = item.filename || item.uid;
+  if (!(await confirmDialog(`Usunąć ${name} z biblioteki? Plik zostanie usunięty z dysku.`, 'Usuń'))) return;
+  try {
+    await apiJson(`/api/library/${encodeURIComponent(item.uid)}`, { method: 'DELETE' });
+    revokeBlobs();
+    toast('Usunięto z biblioteki.', 'success');
+    closeLightbox();
+    if (state.route === 'library') loadLibrary();
+    loadFavorites(true).catch(() => {});
+  } catch (e) {
+    toast(`Nie udało się usunąć: ${e.message}`, 'error');
+  }
+}
+
+const JOB_STATUS_PL = { queued: 'W kolejce', running: 'Pobieranie', done: 'Gotowe', failed: 'Niepowodzenie', canceled: 'Anulowano' };
+
+function renderJobs() {
+  const box = $('#library-jobs');
+  if (!box) return;
+  const jobs = state.jobs;
+  if (!jobs.length) { box.hidden = true; box.innerHTML = ''; return; }
+  box.hidden = false;
+  const rows = jobs.slice(0, 12).map((j) => {
+    const pct = j.total_bytes ? Math.min(100, Math.round(((j.bytes || 0) / j.total_bytes) * 100)) : null;
+    const progressCls = j.status === 'done' ? ' is-done' : j.status === 'failed' ? ' is-failed' : pct == null ? ' is-indeterminate' : '';
+    const thumb = j.preview_url
+      ? `<span class="job-thumb"><img src="${esc(j.preview_url)}" alt="" loading="lazy"></span>`
+      : `<span class="job-thumb">${icon(j.media_type === 'video' ? 'i-film' : 'i-image')}</span>`;
+    const cancel = (j.status === 'queued' || j.status === 'running')
+      ? `<button type="button" class="icon-btn job-cancel" data-job-cancel="${esc(j.id)}" aria-label="Anuluj pobieranie">${icon('i-x')}</button>` : '';
+    const err = j.error ? `<div class="job-error">${icon('i-alert')}<span></span></div>` : '';
+    const kindCls = j.status === 'failed' ? ' job-failed' : '';
+    return `<div class="job${kindCls}">${thumb}
+      <div class="job-main">
+        <div class="job-top"><span class="job-name">${esc(j.filename || j.uid)}</span><span class="job-pct">${pct != null ? pct + '%' : ''}</span></div>
+        <div class="job-sub"><span class="status">${esc(JOB_STATUS_PL[j.status] || j.status)}</span><span>${fmtBytes(j.bytes || 0)}${j.total_bytes ? ' / ' + fmtBytes(j.total_bytes) : ''}</span></div>
+        <div class="progress${progressCls}"><div class="progress-bar" style="width:${pct ?? 0}%"></div></div>
+        ${err}
+      </div>
+      <div class="job-actions">${cancel}</div></div>`;
+  }).join('');
+  box.innerHTML = `<div class="jobs-card"><div class="jobs-head">${icon('i-download')} Pobieranie (${jobs.filter((j) => j.status === 'queued' || j.status === 'running').length} aktywne)</div>${rows}</div>`;
+  jobs.slice(0, 12).forEach((j, i) => {
+    if (j.error) {
+      const el = $$('.job-error span', box)[i];
+      if (el) el.textContent = j.error;
+    }
+  });
+  $$('[data-job-cancel]', box).forEach((b) => b.addEventListener('click', () => cancelJob(b.dataset.jobCancel)));
+}
+
+/* ============================== lightbox ============================= */
+
+function setupLightboxShell() {
+  $('#lb-close')?.addEventListener('click', closeLightbox);
+  $('#lb-prev')?.addEventListener('click', () => stepLightbox(-1));
+  $('#lb-next')?.addEventListener('click', () => stepLightbox(1));
+  $('#lb-fav')?.addEventListener('click', () => {
+    const p = currentLbItem();
+    if (p && state.lb.kind !== 'library') toggleFavorite(p);
+  });
+  $('#lb-info-btn')?.addEventListener('click', () => {
+    const lb = $('#lightbox');
+    const open = lb.classList.toggle('info-open');
+    $('#lb-info-btn').setAttribute('aria-pressed', String(open));
+  });
+  $('#lb-download')?.addEventListener('click', () => {
+    const p = currentLbItem();
+    if (p && state.lb.kind !== 'library') downloadPost(p, $('#lb-download'));
+  });
+  $('#lb-delete')?.addEventListener('click', () => {
+    const p = currentLbItem();
+    if (p && state.lb.kind === 'library') deleteLibraryItem(p);
+  });
+  $$('[data-lb-close]').forEach((el) => el.addEventListener('click', closeLightbox));
+  document.addEventListener('keydown', (e) => {
+    const lb = $('#lightbox');
+    if (!lb || lb.hidden) return;
+    if (e.key === 'Escape') closeLightbox();
+    else if (e.key === 'ArrowRight') stepLightbox(1);
+    else if (e.key === 'ArrowLeft') stepLightbox(-1);
+    else if (e.key === 'i' || e.key === 'I') { $('#lb-info-btn')?.click(); }
+  });
+  // Fullscreen + slideshow buttons (injected into the existing actions bar).
+  const actions = $('.lb-actions');
+  if (actions && !$('#lb-fullscreen')) {
+    const fsBtn = document.createElement('button');
+    fsBtn.type = 'button';
+    fsBtn.className = 'lb-btn lb-btn-round';
+    fsBtn.id = 'lb-fullscreen';
+    fsBtn.setAttribute('aria-label', 'Pełny ekran');
+    fsBtn.innerHTML = icon('i-grid');
+    fsBtn.addEventListener('click', () => {
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      else lb?.requestFullscreen?.().catch(() => toast('Pełny ekran niedostępny.', 'error'));
+    });
+    actions.appendChild(fsBtn);
+    const showBtn = document.createElement('button');
+    showBtn.type = 'button';
+    showBtn.className = 'lb-btn lb-btn-round';
+    showBtn.id = 'lb-slideshow';
+    showBtn.setAttribute('aria-label', 'Pokaz slajdów');
+    showBtn.setAttribute('aria-pressed', 'false');
+    showBtn.innerHTML = icon('i-play');
+    showBtn.addEventListener('click', () => {
+      if (state.lbSlideshow) {
+        clearInterval(state.lbSlideshow);
+        state.lbSlideshow = null;
+        showBtn.setAttribute('aria-pressed', 'false');
+      } else {
+        showBtn.setAttribute('aria-pressed', 'true');
+        state.lbSlideshow = setInterval(() => {
+          if (state.lb.index >= state.lb.items.length - 1) { clearInterval(state.lbSlideshow); state.lbSlideshow = null; showBtn.setAttribute('aria-pressed', 'false'); return; }
+          stepLightbox(1);
+        }, 3000);
+      }
+    });
+    actions.appendChild(showBtn);
+  }
+}
+
+function openLightboxFor(list, idx, kind) {
+  state.lb = { items: list, index: idx, kind };
+  const lb = $('#lightbox');
+  lb.hidden = false;
+  document.body.style.overflow = 'hidden';
+  renderLightboxItem();
+}
+function currentLbItem() { return state.lb.items[state.lb.index] || null; }
+function stepLightbox(d) {
+  const n = state.lb.items.length;
+  const next = state.lb.index + d;
+  if (next < 0 || next >= n) return;
+  state.lb.index = next;
+  renderLightboxItem();
+}
+
+function closeLightbox() {
+  const lb = $('#lightbox');
+  if (!lb || lb.hidden) return;
+  if (state.lbSlideshow) { clearInterval(state.lbSlideshow); state.lbSlideshow = null; $('#lb-slideshow')?.setAttribute('aria-pressed', 'false'); }
+  const media = $('#lb-media');
+  media?.querySelectorAll('video').forEach((v) => { try { v.pause(); } catch {} });
+  if (media) media.innerHTML = '';
+  lb.hidden = true;
+  lb.classList.remove('info-open');
+  $('#lb-info-btn')?.setAttribute('aria-pressed', 'false');
+  document.body.style.overflow = '';
+}
+
+async function renderLightboxItem() {
+  const p = currentLbItem();
+  const lb = $('#lightbox');
+  const media = $('#lb-media');
+  const info = $('#lb-info');
+  if (!p || !media || !info) return;
+  const isLib = state.lb.kind === 'library';
+  media.classList.remove('zoomed');
+  media.innerHTML = '<span class="lb-spinner"></span>';
+
+  $('#lb-counter').textContent = `${state.lb.index + 1} / ${state.lb.items.length}`;
+  $('#lb-prev').disabled = state.lb.index <= 0;
+  $('#lb-next').disabled = state.lb.index >= state.lb.items.length - 1;
+  $('#lb-fav').style.display = isLib ? 'none' : '';
+  $('#lb-download').style.display = isLib ? 'none' : '';
+  $('#lb-delete').hidden = !isLib;
+  const ext = $('#lb-external');
+  if (p.post_url) { ext.href = p.post_url; ext.style.display = ''; } else ext.style.display = 'none';
+
+  renderLightboxInfo(p, isLib);
+  updateLightboxFav();
+  updateLightboxDownload();
+
+  try {
+    const src = isLib ? await blobUrl(p.filename) : p.file_url;
+    if (!src) throw new Error('Brak adresu pliku.');
+    if (currentLbItem() !== p) return; // navigated away meanwhile
+    media.innerHTML = '';
+    let el;
+    if (p.media_type === 'video') {
+      el = document.createElement('video');
+      el.controls = true; el.autoplay = true; el.playsInline = true; el.preload = 'auto';
+    } else {
+      el = document.createElement('img');
+      el.alt = `${p.source_label || p.source || ''} ${p.id || p.post_id || ''}`;
+      if (state.lb.kind === 'search' || state.lb.kind === 'favorites') el.src = p.sample_url && p.media_type !== 'video' ? p.sample_url : src;
+      el.addEventListener('click', () => media.classList.toggle('zoomed'));
+    }
+    el.src = isLib ? src : mediaUrl(src);
+    el.addEventListener('error', () => showLbError(p, isLib), { once: true });
+    media.appendChild(el);
+  } catch {
+    if (currentLbItem() === p) showLbError(p, isLib);
+  }
+}
+
+function showLbError(p, isLib) {
+  const media = $('#lb-media');
+  if (!media) return;
+  media.innerHTML = `<div class="lb-error">${icon('i-alert')}
+    <div class="lb-error-title">Nie udało się wczytać pliku</div>
+    <div class="lb-error-text">Serwer źródłowy mógł usunąć ten plik albo połączenie zostało przerwane.</div>
+    <div class="lb-error-actions">
+      ${p.post_url ? `<a class="btn" href="${esc(p.post_url)}" target="_blank" rel="noopener noreferrer">Otwórz w źródle</a>` : ''}
+      ${!isLib && p.file_url ? `<a class="btn" href="${esc(p.file_url)}" target="_blank" rel="noopener noreferrer">Oryginalny plik</a>` : ''}
+      <button type="button" class="btn" id="lb-retry">Spróbuj ponownie</button>
+    </div></div>`;
+  $('#lb-retry')?.addEventListener('click', renderLightboxItem);
+}
+
+function updateLightboxFav() {
+  const p = currentLbItem();
+  const btn = $('#lb-fav');
+  if (!btn || !p) return;
+  const fav = state.favorites.has(p.uid);
+  btn.classList.toggle('is-fav', fav);
+  btn.setAttribute('aria-pressed', String(fav));
+  btn.setAttribute('aria-label', fav ? 'Usuń z ulubionych' : 'Dodaj do ulubionych');
+  btn.innerHTML = icon(fav ? 'i-heart-fill' : 'i-heart');
+}
+
+function updateLightboxDownload() {
+  const p = currentLbItem();
+  const btn = $('#lb-download');
+  const label = $('#lb-download-label');
+  if (!btn || !p || state.lb.kind === 'library') return;
+  const st = jobStateFor(p.uid);
+  btn.classList.toggle('is-done', st === 'done');
+  btn.classList.toggle('is-busy', st === 'active');
+  if (label) label.textContent = st === 'done' ? 'W bibliotece' : st === 'active' ? 'Pobieranie…' : 'Pobierz';
+}
+
+function renderLightboxInfo(p, isLib) {
+  const info = $('#lb-info');
+  if (!info) return;
+  const idLabel = p.id || p.post_id || '';
+  const title = `${p.source_label || p.source || ''} #${idLabel}`.trim();
+  const stats = [
+    ['Rozdzielczość', p.width && p.height ? `${p.width}×${p.height}` : '—'],
+    ['Typ', `${(p.media_type || '—')}${p.file_ext ? ' · ' + p.file_ext : ''}`],
+    ['Ocena', RATING_LABELS[p.rating] || p.rating || '—'],
+    ...(p.score != null ? [['Wynik', String(p.score)]] : []),
+    ...(p.favorites_count != null ? [['Ulubione', String(p.favorites_count)]] : []),
+    ...(p.file_size != null ? [['Rozmiar pliku', fmtBytes(p.file_size)]] : []),
+    ...(p.bytes != null ? [['Rozmiar na dysku', fmtBytes(p.bytes)]] : []),
+    ...(fmtDuration(p.duration_ms) ? [['Czas trwania', fmtDuration(p.duration_ms)]] : []),
+    ...(fmtDate(p.created_at) ? [['Data publikacji', fmtDate(p.created_at)]] : []),
+    ...(isLib && fmtDate(p.downloaded_at) ? [['Pobrano', fmtDate(p.downloaded_at)]] : []),
+    ...(p.md5 ? [['MD5', p.md5]] : []),
+  ];
+  const KIND_ORDER = ['general', 'artist', 'character', 'copyright', 'species', 'meta', 'lore'];
+  const byKind = new Map();
+  for (const t of p.tags || []) {
+    const k = t.kind || 'general';
+    if (!byKind.has(k)) byKind.set(k, []);
+    byKind.get(k).push(t.name);
+  }
+  const kindTitle = { general: 'Tagi', artist: 'Artyści', character: 'Postacie', copyright: 'Serie', species: 'Gatunki', meta: 'Meta', lore: 'Szczegóły' };
+  const tagsHtml = KIND_ORDER.filter((k) => byKind.has(k)).map((k) => `
+    <div class="info-section"><div class="info-section-title">${icon('i-search')} ${esc(kindTitle[k] || k)}</div>
+    <div class="tag-chips">${byKind.get(k).map((n) => `<button type="button" class="tag-chip kind-${esc(k)}" data-info-tag="${esc(n)}"></button>`).join('')}</div></div>`).join('');
+  const links = [];
+  if (p.post_url) links.push(['i-external', 'Otwórz post w źródle', p.post_url]);
+  if (!isLib && p.file_url) links.push(['i-download', 'Oryginalny plik', p.file_url]);
+  if (p.source_url) links.push(['i-globe', 'Strona autora', p.source_url]);
+  const linksHtml = links.length
+    ? `<div class="info-section"><div class="info-section-title">${icon('i-external')} Linki</div><div class="info-links">${links.map(([ic, label, href]) => `<a class="info-link" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${icon(ic)}<span>${esc(label)}</span><span class="ext">${icon('i-external')}</span></a>`).join('')}</div></div>`
+    : '';
+
+  info.innerHTML = `
+    <div class="info-head"><span class="info-source"><i></i>${esc(p.source_label || p.source || 'nieznane')}</span>
+      <button type="button" class="info-close" id="lb-info-close" aria-label="Zamknij informacje">${icon('i-x')}</button></div>
+    <div class="info-title"></div>
+    <div class="info-sub">${esc([RATING_LABELS[p.rating] || p.rating, p.file_ext, fmtDate(p.created_at)].filter(Boolean).join(' · ') || (isLib ? p.filename || '' : ''))}</div>
+    <div class="info-stats">${stats.map(([k, v]) => `<div class="info-stat"><div class="info-stat-label">${esc(k)}</div><div class="info-stat-value"></div></div>`).join('')}</div>
+    ${tagsHtml || '<div class="info-section"><div class="info-empty">Brak tagów.</div></div>'}
+    ${linksHtml}
+    ${!isLib ? `<div class="info-section"><div class="info-links"><button type="button" class="info-link" id="lb-copy-file">${icon('i-copy')}<span>Kopiuj adres pliku</span></button><select id="lb-copy-fmt" class="input input-sm" aria-label="Format kopiowanego linku" style="max-width:130px">${COPY_FMTS.map(([v, l]) => `<option value="${v}"${state.copyFmt === v ? ' selected' : ''}>${l}</option>`).join('')}</select>${p.sample_url ? `<button type="button" class="info-link" id="lb-sample-download">${icon('i-download')}<span>Pobierz podgląd (sample)</span></button>` : ''}</div></div>` : ''}
+    ${isLib ? `<div class="info-section"><div class="info-links"><button type="button" class="info-link danger" id="lb-info-delete">${icon('i-trash')}<span>Usuń z biblioteki</span></button></div></div>` : ''}`;
+  $('.info-title', info).textContent = title;
+  $$('.info-stat-value', info).forEach((el, i) => { el.textContent = stats[i][1]; });
+  $$('[data-info-tag]', info).forEach((b) => {
+    b.textContent = b.dataset.infoTag;
+    b.addEventListener('click', () => { closeLightbox(); submitQuery(b.dataset.infoTag); });
+  });
+  $('#lb-info-close')?.addEventListener('click', () => {
+    $('#lightbox').classList.remove('info-open');
+    $('#lb-info-btn')?.setAttribute('aria-pressed', 'false');
+  });
+  $('#lb-info-delete')?.addEventListener('click', () => deleteLibraryItem(p));
+  $('#lb-copy-file')?.addEventListener('click', () => copyText(formatCopyLink(p.file_url || '', p)));
+  $('#lb-copy-fmt')?.addEventListener('change', (e) => {
+    state.copyFmt = e.target.value;
+    try { localStorage.setItem('tg_copyfmt', state.copyFmt); } catch {}
+    toast(`Format kopiowania: ${state.copyFmt}.`, 'info');
+  });
+  $('#lb-sample-download')?.addEventListener('click', () => downloadPost({ ...p, file_url: p.sample_url }));
+}
+
+/* =============================== filters ============================= */
+
+let pendingFilters = null;
+
+function activeFilterCount(f) {
+  let n = 0;
+  if (f.media !== 'all') n++;
+  if (f.ratings.length !== 3) n++;
+  if (f.sort !== 'relevance') n++;
+  if (f.minWidth > 0 || f.minHeight > 0 || f.maxWidth > 0 || f.maxHeight > 0) n++;
+  if (f.minDuration > 0 || f.maxDuration > 0) n++;
+  if (f.minScore !== 0) n++;
+  if (f.sources.length) n++;
+  if (!f.smart) n++;
+  if (f.ai && f.ai !== 'all') n++;
+  return n;
+}
+
+function updateFilterUI() {
+  const n = activeFilterCount(state.filters);
+  const badge = $('#filter-count');
+  if (badge) { badge.hidden = n === 0; badge.textContent = n; }
+  $('#filter-toggle')?.classList.toggle('has-filters', n > 0);
+  const box = $('#active-filters');
+  if (!box) return;
+  const f = state.filters;
+  const chips = [];
+  if (f.media !== 'all') chips.push(MEDIA_LABELS[f.media]);
+  if (f.ratings.length !== 3) chips.push(f.ratings.map((r) => RATING_LABELS[r] || r).join(', '));
+  if (f.sort !== 'relevance') chips.push(SORT_LABELS[f.sort]);
+  if (f.minWidth > 0) chips.push(`szer. ≥ ${f.minWidth}`);
+  if (f.minHeight > 0) chips.push(`wys. ≥ ${f.minHeight}`);
+  if (f.maxWidth > 0) chips.push(`szer. ≤ ${f.maxWidth}`);
+  if (f.maxHeight > 0) chips.push(`wys. ≤ ${f.maxHeight}`);
+  if (f.minDuration > 0) chips.push(`≥ ${f.minDuration}s`);
+  if (f.maxDuration > 0) chips.push(`≤ ${f.maxDuration}s`);
+  if (f.minScore !== 0) chips.push(`wynik ≥ ${f.minScore}`);
+  if (f.sources.length) chips.push(f.sources.map(sourceLabel).join(', '));
+  if (!f.smart) chips.push('bez tłumaczenia');
+  if (f.ai && f.ai !== 'all') chips.push(AI_LABELS[f.ai] || f.ai);
+  box.innerHTML = chips.map((c) => `<span class="filter-tag"></span>`).join('');
+  $$('.filter-tag', box).forEach((el, i) => { el.textContent = chips[i]; });
+}
+
+function setupFiltersShell() {
+  const layer = $('#filter-layer');
+  $('#filter-toggle')?.addEventListener('click', () => {
+    pendingFilters = JSON.parse(JSON.stringify(state.filters));
+    renderFilterBody();
+    layer.hidden = false;
+  });
+  $$('[data-filter-close]').forEach((el) => el.addEventListener('click', () => { layer.hidden = true; }));
+  $('#filter-reset')?.addEventListener('click', () => {
+    pendingFilters = DEFAULT_FILTERS();
+    renderFilterBody();
+  });
+  $('#filter-apply')?.addEventListener('click', () => {
+    if (pendingFilters) state.filters = pendingFilters;
+    try { localStorage.setItem('tg_filters', JSON.stringify(state.filters)); } catch {}
+    pendingFilters = null;
+    layer.hidden = true;
+    updateFilterUI();
+    renderSidebarSources();
+    if (state.query || state.browseAll) { state.page = 1; performSearch(false); }
+    else if (state.route === 'library') renderLibraryGrid();
+    else if (state.route === 'favorites') renderFavorites();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && layer && !layer.hidden) layer.hidden = true;
+  });
+}
+
+function segHtml(name, options, current) {
+  return `<div class="segmented" role="radiogroup" data-seg="${name}">${options.map(([v, label]) =>
+    `<button type="button" class="seg" role="radio" aria-checked="${String(current === v)}" data-seg-val="${esc(v)}">${esc(label)}</button>`).join('')}</div>`;
+}
+function numField(label, key, val) {
+  return `<label class="num-field"><span>${esc(label)}</span><input class="input input-sm" type="number" min="0" step="any" data-num="${key}" value="${esc(val || '')}" placeholder="—" inputmode="decimal"></label>`;
+}
+
+function renderFilterBody() {
+  const body = $('#filter-body');
+  if (!body || !pendingFilters) return;
+  const f = pendingFilters;
+  const ratingChecks = ['safe', 'questionable', 'explicit'].map((r) =>
+    `<label class="check-chip"><input type="checkbox" data-rating="${r}" ${f.ratings.includes(r) ? 'checked' : ''}> ${esc(RATING_LABELS[r])}</label>`).join('');
+  const sourceChecks = state.sourcesInfo.length
+    ? state.sourcesInfo.map((s) => {
+        const checked = f.sources.length === 0 || f.sources.includes(s.id);
+        const note = !s.enabled ? ' (wyłączone)' : !s.configured && s.requires_auth ? ' (wymaga klucza)' : s.safe_only ? ' (tylko SFW)' : '';
+        return `<label class="check-chip"><input type="checkbox" data-fsource="${esc(s.id)}" ${checked ? 'checked' : ''} ${s.enabled ? '' : 'disabled'}> ${esc(s.label)}${esc(note)}</label>`;
+      }).join('')
+    : '<span class="hint">Ładowanie źródeł…</span>';
+
+  body.innerHTML = `
+    <div class="filter-section">
+      <div class="filter-title">${icon('i-image')} Typ multimediów</div>
+      <div class="filter-card">${segHtml('media', Object.entries(MEDIA_LABELS), f.media)}</div>
+    </div>
+    <div class="filter-section">
+      <div class="filter-title">${icon('i-shield')} Ocena treści</div>
+      <div class="filter-card"><div class="checks-row">${ratingChecks}</div></div>
+      <p class="filter-hint">Wyniki o nieznanej ocenie są zawsze odrzucane.</p>
+    </div>
+    <div class="filter-section">
+      <div class="filter-title">${icon('i-sparkles')} Treści AI</div>
+      <div class="filter-card">${segHtml('ai', Object.entries(AI_LABELS), f.ai || 'all')}</div>
+      <p class="filter-hint">Rozpoznawane po tagach źródeł (<code>ai_generated</code>, <code>midjourney</code>, <code>stable_diffusion</code> itd.) — to filtr po tagach, nie analiza obrazu. Nietagowane treści AI mogą przejść.</p>
+    </div>
+    <div class="filter-section">
+      <div class="filter-title">${icon('i-refresh')} Sortowanie</div>
+      <div class="filter-card">${segHtml('sort', Object.entries(SORT_LABELS), f.sort)}</div>
+    </div>
+    <div class="filter-section">
+      <div class="filter-title">${icon('i-grid')} Rozdzielczość <span class="optional">(px)</span></div>
+      <div class="filter-card"><div class="form-stack"><div class="num-row">
+        ${numField('Min. szerokość', 'minWidth', f.minWidth)}${numField('Min. wysokość', 'minHeight', f.minHeight)}
+        ${numField('Maks. szerokość', 'maxWidth', f.maxWidth)}${numField('Maks. wysokość', 'maxHeight', f.maxHeight)}
+      </div></div></div>
+    </div>
+    <div class="filter-section">
+      <div class="filter-title">${icon('i-film')} Czas trwania <span class="optional">(sekundy, tylko wideo/GIF)</span></div>
+      <div class="filter-card"><div class="form-stack"><div class="num-row">
+        ${numField('Min. długość', 'minDuration', f.minDuration)}${numField('Maks. długość', 'maxDuration', f.maxDuration)}
+      </div></div></div>
+    </div>
+    <div class="filter-section">
+      <div class="filter-title">${icon('i-sparkles')} Wynik i tłumaczenie</div>
+      <div class="filter-card">
+        <div class="form-stack"><div class="num-row">${numField('Min. wynik (score)', 'minScore', f.minScore)}</div></div>
+        <div class="smart-toggle">
+          <div class="filter-row-text"><div class="filter-row-name">Tłumacz słowa na tagi</div>
+          <div class="filter-row-desc">„czerwone włosy” → <code>red_hair</code>. Wyłącz, aby używać surowej składni booru.</div></div>
+          <button type="button" class="switch" role="switch" aria-checked="${String(f.smart)}" id="f-smart" aria-label="Tłumacz słowa na tagi"></button>
+        </div>
+        <div style="padding:0 14px 12px"><label class="check-chip"><input type="checkbox" data-hide-dupes ${f.hideDupes ? 'checked' : ''}> Ukryj duplikaty (ten sam MD5)</label></div>
+      </div>
+    </div>
+    <div class="filter-section">
+      <div class="filter-title">${icon('i-globe')} Źródła</div>
+      <div class="filter-card"><div class="checks-row">${sourceChecks}</div></div>
+      <p class="filter-hint">Odznaczenie wszystkich źródeł oznacza „wszystkie dostępne”.</p>
+    </div>`;
+
+  // Segmented controls (media/sort) — single-select behaviour.
+  $$('[data-seg]', body).forEach((grp) => {
+    const name = grp.dataset.seg;
+    $$('.seg', grp).forEach((btn) => btn.addEventListener('click', () => {
+      pendingFilters[name] = btn.dataset.segVal;
+      $$('.seg', grp).forEach((b) => b.setAttribute('aria-checked', String(b === btn)));
+    }));
+  });
+  $$('[data-rating]', body).forEach((cb) => cb.addEventListener('change', () => {
+    pendingFilters.ratings = $$('[data-rating]:checked', body).map((x) => x.dataset.rating);
+  }));
+  $$('[data-num]', body).forEach((inp) => inp.addEventListener('input', () => {
+    const v = parseFloat(inp.value);
+    pendingFilters[inp.dataset.num] = Number.isFinite(v) && v > 0 ? v : 0;
+    if (inp.dataset.num === 'minScore') {
+      const sv = parseInt(inp.value, 10);
+      pendingFilters.minScore = Number.isFinite(sv) ? sv : 0;
+    }
+  }));
+  $('#f-smart')?.addEventListener('click', (e) => {
+    pendingFilters.smart = !pendingFilters.smart;
+    e.currentTarget.setAttribute('aria-checked', String(pendingFilters.smart));
+  });
+  $('[data-hide-dupes]', body)?.addEventListener('change', (e) => { pendingFilters.hideDupes = e.currentTarget.checked; });
+  // Sources: track explicit selection; all-checked => empty (= all).
+  const syncSources = () => {
+    const all = $$('[data-fsource]', body);
+    const checked = all.filter((x) => x.checked).map((x) => x.dataset.fsource);
+    pendingFilters.sources = checked.length === all.length ? [] : checked;
+  };
+  $$('[data-fsource]', body).forEach((cb) => cb.addEventListener('change', syncSources));
+  syncSources();
+}
+
+/* ================================ settings =========================== */
+
+async function loadSettings() {
+  const box = $('#settings-content');
+  if (!box) return;
+  let settings = null;
+  try { settings = await apiJson('/api/settings'); }
+  catch {
+    try { settings = { sources: state.sourcesInfo, downloads_dir: '', max_file_mb: null, default_limit: state.limit, version: '1.0.0', auth_required: state.authRequired }; }
+    catch { settings = null; }
+  }
+  if (!settings) { box.innerHTML = stateBox('i-alert', 'Nie udało się wczytać ustawień', 'Serwer nie odpowiadał.'); return; }
+  state.sourcesInfo = settings.sources || state.sourcesInfo;
+  renderSidebarSources();
+  let statsData = null;
+  try { statsData = await apiJson('/api/stats'); } catch {}
+
+  const theme = localStorage.getItem('tg_theme') || 'auto';
+  const sourceRows = state.sourcesInfo.map((s) => {
+    const pills = [
+      `<span class="pill ${s.configured ? 'pill-ok' : s.requires_auth ? 'pill-warn' : 'pill-info'}">${s.configured ? 'skonfigurowane' : s.requires_auth ? 'wymaga klucza' : 'gotowe'}</span>`,
+      s.enabled ? '<span class="pill pill-info">aktywne</span>' : '<span class="pill pill-off">wyłączone</span>',
+      s.safe_only ? '<span class="pill pill-ok">tylko SFW</span>' : '',
+      s.supports_video ? '<span class="pill pill-info">wideo</span>' : '',
+    ].join('');
+    const idLabel = s.auth_kind === 'login' ? 'Login' : s.auth_kind === 'client_id' ? 'Client ID' : 'User ID';
+    const keyLabel = s.auth_kind === 'client_id' ? 'Client Secret' : 'Klucz API';
+    const idHint = s.user_id_hint ? `<p class="hint">Aktualny ${esc(idLabel.toLowerCase())}: <code></code></p>` : '';
+    const credForm = s.auth_kind ? `
+      <details class="source-cred">
+        <summary>${icon('i-chev-down')} Klucze API</summary>
+        <form class="cred-form" data-cred-form="${esc(s.id)}" data-auth-kind="${esc(s.auth_kind)}">
+          ${idHint}
+          <div class="form-grid">
+            <label class="field"><span class="field-label">${esc(idLabel)}</span><input class="input" name="user_id" autocomplete="off" spellcheck="false" placeholder="${s.user_id_hint ? 'zapisano' : 'puste = bez zmian'}"></label>
+            <label class="field"><span class="field-label">${esc(keyLabel)}</span><input class="input" name="api_key" type="password" autocomplete="off" placeholder="${s.has_api_key ? '•••••• zapisano' : 'puste = bez zmian'}"></label>
+          </div>
+          <label class="check-inline"><input type="checkbox" name="enabled" ${s.enabled ? 'checked' : ''}> Źródło aktywne</label>
+          <div class="btn-row">
+            <button type="submit" class="btn btn-primary">Zapisz</button>
+            <button type="button" class="btn btn-soft" data-cred-clear="${esc(s.id)}">Wyczyść klucze</button>
+          </div>
+          <p class="hint">Klucze trafiają do lokalnego <code>config.toml</code> (uprawnienia 0600) i nigdy nie są zwracane przez API. Źródła bez kluczy działają po-by-domyślnie, gdy API na to pozwala.</p>
+        </form>
+      </details>` : '';
+    return `<div class="source-row">
+      <div class="source-head"><span class="source-name">${esc(s.label)}</span>
+        <a class="source-link" href="${esc(s.homepage)}" target="_blank" rel="noopener noreferrer" aria-label="Strona źródła">${icon('i-external')}</a>
+        <span class="source-pills">${pills}</span></div>
+      ${s.notes ? `<p class="source-notes"></p>` : ''}${credForm}</div>`;
+  }).join('');
+
+  box.innerHTML = `
+    <div>
+      <div class="settings-group-title">STATYSTYKI I PRYWATNOŚĆ</div>
+      <div class="card">
+        <div class="kv-row"><span class="kv-label">${icon('i-heart')} Ulubione</span><span class="kv-value">${statsData ? esc(statsData.favorites) : '—'}</span></div>
+        <div class="kv-row"><span class="kv-label">${icon('i-folder')} Biblioteka</span><span class="kv-value">${statsData ? `${esc(statsData.library_items)} plików · ${fmtBytes(statsData.library_bytes)}` : '—'}</span></div>
+        <div class="kv-row"><span class="kv-label">${icon('i-download')} Zadania pobierania</span><span class="kv-value">${statsData ? `ukończone: ${esc(statsData.jobs_done)} · błędne: ${esc(statsData.jobs_failed)} · anulowane: ${esc(statsData.jobs_canceled)}` : '—'}</span></div>
+        <div class="kv-row"><span class="kv-label">${icon('i-shield')} Wbudowany bloker (proxy mediów)</span><span class="kv-value">${statsData ? `${esc(statsData.blocklist_size)} hostów trackerów/reklam` : '—'}</span></div>
+        <div class="set-row">
+          <span class="set-row-main"><span class="set-row-title">Proxy mediów z blokowaniem trackerów</span><span class="set-row-desc">Miniatury i podgląd przechodzą przez lokalny serwer: dozwolone tylko CDN-y booru, znane trackery reklamowe są blokowane. Przy aktywnym tokenie podgląd idzie bezpośrednio (proxy wymagałoby tokenu w adresie).</span></span>
+          <button type="button" class="switch" role="switch" aria-checked="${String(state.proxyOn && !state.token)}" id="proxy-toggle" aria-label="Proxy mediów z blokowaniem trackerów"></button>
+        </div>
+        <div class="set-row">
+          <span class="set-row-main"><span class="set-row-title">Oznaczenia obejrzanych</span><span class="set-row-desc">Obejrzane posty są przyciemniane na siatce (${state.seenIds.size} zapisanych).</span></span>
+          <button type="button" class="btn btn-soft btn-sm" id="clear-seen">Wyczyść oznaczenia</button>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="settings-group-title">ŹRÓDŁA (${state.sourcesInfo.length})</div>
+      <div class="card">${sourceRows || '<div class="set-row"><span class="hint">Brak źródeł.</span></div>'}</div>
+    </div>
+    <div>
+      <div class="settings-group-title">POBIERANIE I WYSZUKIWANIE</div>
+      <div class="card">
+        <div class="kv-row"><span class="kv-label">${icon('i-folder')} Katalog pobierania</span><span class="kv-value"><span class="mono" id="set-downloads-dir"></span><button type="button" class="icon-btn copy-btn" id="copy-downloads" aria-label="Kopiuj ścieżkę">${icon('i-copy')}</button></span></div>
+        <div class="kv-row"><span class="kv-label">${icon('i-image')} Maks. rozmiar pliku</span><span class="kv-value">${settings.max_file_mb != null ? settings.max_file_mb + ' MB' : '—'}</span></div>
+        <div class="kv-row"><span class="kv-label">${icon('i-grid')} Domyślny limit wyników / źródło</span><span class="kv-value">${esc(settings.default_limit ?? state.limit)}</span></div>
+      </div>
+    </div>
+    <div>
+      <div class="settings-group-title">WYGLĄD</div>
+      <div class="card"><div class="set-row">
+        <span class="set-row-main"><span class="set-row-title">Motyw</span><span class="set-row-desc">Jasny, ciemny albo automatyczny (zgodnie z systemem).</span></span>
+        <div class="theme-seg" role="radiogroup" aria-label="Motyw">
+          ${[['auto', 'i-sun', 'Auto'], ['light', 'i-sun', 'Jasny'], ['dark', 'i-moon', 'Ciemny']].map(([v, ic, label]) =>
+            `<button type="button" class="seg" role="radio" aria-checked="${String(theme === v)}" data-theme-val="${v}">${icon(ic)} ${label}</button>`).join('')}
+        </div></div></div>
+    </div>
+    <div>
+      <div class="settings-group-title">DOSTĘP</div>
+      <div class="card" style="padding:14px 16px">
+        <p class="hint">${settings.auth_required ? 'Serwer wymaga tokenu dostępu. Token jest wymagany tylko w tej przeglądarce.' : 'Serwer działa bez tokenu (tryb lokalny). Jeśli wystawisz go w sieci LAN, uruchom z <code>--token</code>.'}</p>
+        <div class="token-box">
+          <input type="password" class="input" id="settings-token" placeholder="${state.token ? '•••••• zapisano w przeglądarce' : 'Token dostępu (opcjonalnie)'}" autocomplete="off">
+          <button type="button" class="btn btn-primary" id="settings-token-save">Zapisz</button>
+          ${state.token ? '<button type="button" class="btn btn-soft" id="settings-token-clear">Usuń</button>' : ''}
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="settings-group-title">O APLIKACJI</div>
+      <div class="card"><div class="about-card">
+        <span class="brand-mark">${icon('i-logo')}</span>
+        <div class="about-name">Tag Gallery</div>
+        <div class="about-ver">wersja ${esc(settings.version || '')}</div>
+        <p class="about-desc">Lokalna, wieloźródłowa galeria booru z tłumaczem tagów. Treści pochodzą z zewnętrznych serwisów; aplikacja działa w pełni na Twoim komputerze.</p>
+        <div class="note">${icon('i-shield')}<span>Filtr bezpieczeństwa blokuje tagi związane z osobami nieletnimi oraz treścią bez zgody — w zapytaniach i w wynikach. To zabezpieczenie best-effort: zawsze kieruj się prawem swojej jurysdykcji.</span></div>
+      </div></div>
+    </div>`;
+
+  const dirEl = $('#set-downloads-dir');
+  if (dirEl) dirEl.textContent = settings.downloads_dir || '—';
+  state.sourcesInfo.forEach((s) => {
+    if (!s.notes) return;
+    const rows = $$('.source-row', box);
+    const row = rows[state.sourcesInfo.indexOf(s)];
+    const notesEl = row?.querySelector('.source-notes');
+    if (notesEl) notesEl.textContent = s.notes;
+  });
+  $$('[data-cred-form]', box).forEach((form) => {
+    const id = form.dataset.credForm;
+    const hintCode = $('code', form);
+    const src = state.sourcesInfo.find((x) => x.id === id);
+    if (hintCode && src?.user_id_hint) hintCode.textContent = src.user_id_hint;
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(form);
+      const body = { enabled: !!fd.get('enabled') };
+      const uid = String(fd.get('user_id') || '').trim();
+      const key = String(fd.get('api_key') || '').trim();
+      if (uid) body.user_id = uid;
+      if (key) body.api_key = key;
+      await saveCredentials(id, body);
+    });
+  });
+  $$('[data-cred-clear]', box).forEach((b) => b.addEventListener('click', async () => {
+    const id = b.dataset.credClear;
+    if (!(await confirmDialog(`Wyczyścić klucze źródła ${sourceLabel(id)}?`, 'Wyczyść'))) return;
+    const src = state.sourcesInfo.find((x) => x.id === id);
+    await saveCredentials(id, { user_id: '', api_key: '', enabled: src ? !!src.enabled : true });
+  }));
+  $('#proxy-toggle')?.addEventListener('click', (e) => {
+    state.proxyOn = !state.proxyOn;
+    localStorage.setItem('tg_proxy', state.proxyOn ? '1' : '0');
+    e.currentTarget.setAttribute('aria-checked', String(state.proxyOn && !state.token));
+    if (state.token) toast('Przy aktywnym tokenie podgląd nadal idzie bezpośrednio.', 'info');
+    else toast(state.proxyOn ? 'Proxy mediów z blokowaniem trackerów: włączone.' : 'Proxy mediów: wyłączone.', 'success');
+    if (state.posts.length) renderSearchResults();
+  });
+  $('#clear-seen')?.addEventListener('click', () => {
+    state.seenIds.clear();
+    localStorage.removeItem('tg_seen');
+    toast('Wyczyszczono oznaczenia obejrzanych.', 'success');
+    if (state.posts.length) renderSearchResults();
+    loadSettings();
+  });
+  $('#copy-downloads')?.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(settings.downloads_dir || ''); toast('Skopiowano ścieżkę.', 'success'); }
+    catch { toast('Nie udało się skopiować (brak uprawnień schowka).', 'error'); }
+  });
+  $$('[data-theme-val]', box).forEach((b) => b.addEventListener('click', () => {
+    applyTheme(b.dataset.themeVal);
+    $$('[data-theme-val]', box).forEach((x) => x.setAttribute('aria-checked', String(x === b)));
+  }));
+  $('#settings-token-save')?.addEventListener('click', async () => {
+    const v = ($('#settings-token')?.value || '').trim();
+    if (!v) { toast('Wpisz token, aby go zapisać.', 'info'); return; }
+    if (await verifyToken(v)) {
+      state.token = v;
+      localStorage.setItem('tg_token', v);
+      toast('Token zapisano.', 'success');
+      loadSettings();
+    } else {
+      toast('Serwer odrzucił ten token.', 'error');
+    }
+  });
+  $('#settings-token-clear')?.addEventListener('click', () => {
+    state.token = '';
+    localStorage.removeItem('tg_token');
+    toast('Usunięto token z przeglądarki.', 'info');
+    loadSettings();
+  });
+}
+
+async function saveCredentials(id, body) {
+  try {
+    const data = await apiJson(`/api/sources/${encodeURIComponent(id)}/credentials`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    const info = data.source;
+    state.sourcesInfo = state.sourcesInfo.map((s) => (s.id === id ? info : s));
+    toast(`Zapisano ustawienia źródła ${sourceLabel(id)}.`, 'success');
+    renderSidebarSources();
+    loadSettings();
+  } catch (e) {
+    toast(`Nie udało się zapisać: ${e.message}`, 'error');
+  }
+}
+
+function applyTheme(t) {
+  localStorage.setItem('tg_theme', t);
+  const root = document.documentElement;
+  if (t === 'dark') root.dataset.theme = 'dark';
+  else if (t === 'light') root.dataset.theme = 'light';
+  else delete root.dataset.theme; // auto: media query in CSS
+}
+
+/* ============================= token modal =========================== */
+
+function setupTokenModal() {
+  const form = $('#token-form');
+  form?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const input = $('#token-input');
+    const err = $('#token-error');
+    const v = (input?.value || '').trim();
+    if (!v) return;
+    err.hidden = true;
+    if (!(await verifyToken(v))) {
+      err.textContent = 'Serwer odrzucił ten token. Sprawdź, czy jest poprawny.';
+      err.hidden = false;
+      return;
+    }
+    state.token = v;
+    localStorage.setItem('tg_token', v);
+    $('#token-layer').hidden = true;
+    $('#side-status').textContent = 'Połączono (token)';
+    toast('Połączono z serwerem.', 'success');
+    loadSources();
+    if (state.route === 'library') loadLibrary();
+    else if (state.route === 'favorites') loadFavorites();
+    else if (state.route === 'settings') loadSettings();
+    else if (state.query || state.browseAll) performSearch(false);
+  });
+  $('#token-backdrop')?.addEventListener('click', () => {
+    // Keep the modal open: without a valid token the API is unusable.
+    $('#token-input')?.focus();
+  });
+}
+
+async function verifyToken(v) {
+  try {
+    const res = await fetch('/api/sources', { headers: { Authorization: `Bearer ${v}` } });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+function showTokenModal(message) {
+  const layer = $('#token-layer');
+  if (!layer || !layer.hidden) return;
+  if (message) {
+    const err = $('#token-error');
+    if (err) { err.textContent = message; err.hidden = false; }
+  }
+  layer.hidden = false;
+  setTimeout(() => $('#token-input')?.focus(), 50);
+}
+
+/* ============================ confirm wiring ========================= */
+
+function setupConfirm() {
+  $('#confirm-ok')?.addEventListener('click', () => closeConfirm(true));
+  $('#confirm-cancel')?.addEventListener('click', () => closeConfirm(false));
+  $('#confirm-backdrop')?.addEventListener('click', () => closeConfirm(false));
+}
+
+/* ======================= feature pack: toolbar ======================= */
+
+function loadPersistedFilters() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('tg_filters') || 'null');
+    if (saved && typeof saved === 'object') state.filters = { ...DEFAULT_FILTERS(), ...saved };
+  } catch {}
+}
+
+function applyIncognito(on, rerun = true) {
+  state.incognito = on;
+  localStorage.setItem('tg_incognito', on ? '1' : '0');
+  if (on) {
+    if (!state.ratingsBackup) state.ratingsBackup = [...state.filters.ratings];
+    state.filters.ratings = ['safe'];
+  } else if (state.ratingsBackup) {
+    state.filters.ratings = state.ratingsBackup;
+    state.ratingsBackup = null;
+  }
+  const btn = $('#incognito-toggle');
+  if (btn) {
+    btn.classList.toggle('incognito-on', on);
+    btn.setAttribute('aria-pressed', String(on));
+  }
+  updateFilterUI();
+  updateBadges();
+  if (on) closeLightbox();
+  if (rerun && state.route === 'search' && (state.query || state.browseAll)) { state.page = 1; performSearch(false); }
+  else if (rerun && state.route === 'library') renderLibraryGrid();
+  else if (rerun && state.route === 'favorites') renderFavorites();
+  if (on) toast('Tryb incognito: tylko treści safe, bez zapisywania historii.', 'info');
+}
+
+function setupToolbar() {
+  const incBtn = $('#incognito-toggle');
+  incBtn?.addEventListener('click', () => applyIncognito(!state.incognito));
+  if (state.incognito) applyIncognito(true, false);
+
+  $('#download-page-btn')?.addEventListener('click', () => {
+    if (!state.posts.length) { toast('Brak wyników do pobrania.', 'info'); return; }
+    downloadBatch(state.posts.slice(0, 100));
+  });
+
+  const densityBtn = $('#density-btn');
+  const densityLabel = $('#density-label');
+  const paintDensity = () => { if (densityLabel) densityLabel.textContent = DENSITY_LABELS[state.density] || DENSITY_LABELS.md; };
+  paintDensity();
+  densityBtn?.addEventListener('click', () => {
+    state.density = state.density === 'sm' ? 'md' : state.density === 'md' ? 'lg' : 'sm';
+    localStorage.setItem('tg_density', state.density);
+    paintDensity();
+    if (state.posts.length) renderSearchResults();
+    if (state.route === 'library') renderLibraryGrid();
+    if (state.route === 'favorites') renderFavorites();
+  });
+
+  const viewBtn = $('#view-btn');
+  const viewLabel = $('#view-label');
+  const VIEW_LABELS = { grid: 'Lista', list: 'Masonry', masonry: 'Siatka' };
+  const paintView = () => { if (viewLabel) viewLabel.textContent = VIEW_LABELS[state.viewMode] || 'Lista'; };
+  paintView();
+  viewBtn?.addEventListener('click', () => {
+    state.viewMode = state.viewMode === 'grid' ? 'list' : state.viewMode === 'list' ? 'masonry' : 'grid';
+    localStorage.setItem('tg_view', state.viewMode);
+    paintView();
+    if (state.posts.length) renderSearchResults();
+    if (state.route === 'library') renderLibraryGrid();
+    if (state.route === 'favorites') renderFavorites();
+  });
+
+  $('#theme-toggle')?.addEventListener('click', () => {
+    const cur = localStorage.getItem('tg_theme') || 'auto';
+    const next = cur === 'auto' ? 'dark' : cur === 'dark' ? 'light' : 'auto';
+    applyTheme(next);
+    $$('[data-theme-val]').forEach((x) => x.setAttribute('aria-checked', String(x.dataset.themeVal === next)));
+    toast(`Motyw: ${next === 'dark' ? 'ciemny' : next === 'light' ? 'jasny' : 'automatyczny'}`, 'info');
+  });
+
+  $('#help-btn')?.addEventListener('click', () => { $('#help-layer').hidden = false; });
+  $('#help-close')?.addEventListener('click', () => { $('#help-layer').hidden = true; });
+  $$('[data-help-close]').forEach((el) => el.addEventListener('click', () => { $('#help-layer').hidden = true; }));
+
+  $('#clear-recents')?.addEventListener('click', () => {
+    localStorage.removeItem('tg_recent');
+    renderRecents();
+    toast('Wyczyszczono ostatnie wyszukiwania.', 'info');
+  });
+}
+
+/* ==================== feature pack: shortcuts & palette ==================== */
+
+const PALETTE_COMMANDS = [
+  { label: 'Szukaj', hint: 'przejdź do wyszukiwania', run: () => { window.location.hash = '#/search'; $('#search-input')?.focus(); } },
+  { label: 'Biblioteka', hint: 'pobrane pliki', run: () => { window.location.hash = '#/library'; } },
+  { label: 'Ulubione', hint: 'zapisane posty', run: () => { window.location.hash = '#/favorites'; } },
+  { label: 'Ustawienia', hint: 'źródła, klucze API, motyw', run: () => { window.location.hash = '#/settings'; } },
+  { label: 'Przełącz tryb incognito', hint: 'tylko safe, bez historii', run: () => applyIncognito(!state.incognito) },
+  { label: 'Przełącz motyw', hint: 'auto / ciemny / jasny', run: () => $('#theme-toggle')?.click() },
+  { label: 'Pobierz stronę wyników', hint: 'pobieranie zbiorcze', run: () => $('#download-page-btn')?.click() },
+  { label: 'Losowe wyniki', hint: 'sortowanie losowe dla bieżącego zapytania', run: () => { state.filters.sort = 'random'; updateFilterUI(); if (state.query || $('#search-input')?.value.trim()) submitQuery(state.query || $('#search-input').value); } },
+  { label: 'Wyczyść ostatnie wyszukiwania', hint: 'usuwa historię Szukaj', run: () => $('#clear-recents')?.click() },
+  { label: 'Pokaż skróty i pomoc', hint: '?', run: () => { $('#help-layer').hidden = false; } },
+  { label: 'Odśwież bibliotekę', hint: 'pobierz listę plików ponownie', run: () => loadLibrary() },
+  { label: 'Eksportuj ulubione (JSON)', hint: 'plik z ulubionymi', run: () => exportJson('tag-gallery-favorites.json', { items: state.favoritesList }) },
+];
+
+function paletteMatches(q) {
+  const ql = (q || '').toLowerCase();
+  return PALETTE_COMMANDS.filter((c) => !ql || c.label.toLowerCase().includes(ql) || c.hint.toLowerCase().includes(ql));
+}
+
+function renderPalette(q) {
+  const list = $('#palette-list');
+  if (!list) return;
+  const items = paletteMatches(q);
+  state.palIndex = Math.max(0, Math.min(state.palIndex, Math.max(0, items.length - 1)));
+  list.innerHTML = items.length
+    ? items.map((c, i) => `<button type="button" class="suggest-item${i === state.palIndex ? ' active' : ''}" data-pal="${i}">${icon('i-chev-right')}<span class="suggest-name"></span><span class="suggest-count"></span></button>`).join('')
+    : '<div class="suggest-empty">Brak komend pasujących do zapytania.</div>';
+  items.forEach((c, i) => {
+    const el = $(`[data-pal="${i}"]`, list);
+    if (!el) return;
+    el.querySelector('.suggest-name').textContent = c.label;
+    el.querySelector('.suggest-count').textContent = c.hint;
+    el.addEventListener('click', () => runPaletteItem(i));
+  });
+}
+
+function runPaletteItem(i) {
+  const items = paletteMatches($('#palette-input')?.value || '');
+  const cmd = items[i];
+  closePalette();
+  cmd?.run();
+}
+
+function openPalette() {
+  const layer = $('#palette-layer');
+  if (!layer) return;
+  layer.hidden = false;
+  state.palIndex = 0;
+  const input = $('#palette-input');
+  if (input) { input.value = ''; input.focus(); }
+  renderPalette('');
+}
+function closePalette() {
+  const layer = $('#palette-layer');
+  if (layer) layer.hidden = true;
+}
+
+function setupShortcuts() {
+  const input = $('#palette-input');
+  input?.addEventListener('input', () => { state.palIndex = 0; renderPalette(input.value); });
+  input?.addEventListener('keydown', (e) => {
+    const items = paletteMatches(input.value);
+    if (e.key === 'ArrowDown') { e.preventDefault(); state.palIndex = Math.min(items.length - 1, state.palIndex + 1); renderPalette(input.value); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); state.palIndex = Math.max(0, state.palIndex - 1); renderPalette(input.value); }
+    else if (e.key === 'Enter') { e.preventDefault(); runPaletteItem(state.palIndex); }
+    else if (e.key === 'Escape') { closePalette(); }
+  });
+  $$('[data-pal-close]').forEach((el) => el.addEventListener('click', closePalette));
+
+  document.addEventListener('keydown', (e) => {
+    const pal = $('#palette-layer');
+    if (pal && !pal.hidden) return; // palette input handles its own keys
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      openPalette();
+      return;
+    }
+    const help = $('#help-layer');
+    if (e.key === 'Escape' && help && !help.hidden) { help.hidden = true; return; }
+    const t = e.target;
+    const editable = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+    if (editable) return;
+    if (e.key === '/') {
+      e.preventDefault();
+      if (window.location.hash.split('?')[0] !== '#/search') window.location.hash = '#/search';
+      setTimeout(() => $('#search-input')?.focus(), 30);
+    } else if (e.key === '?') {
+      e.preventDefault();
+      if (help) help.hidden = false;
+    } else if (e.key === '1') window.location.hash = '#/search';
+    else if (e.key === '2') window.location.hash = '#/library';
+    else if (e.key === '3') window.location.hash = '#/favorites';
+    else if (e.key === '4') window.location.hash = '#/settings';
+  });
+}
+
+/* ==================== feature pack: favorites & library tools ==================== */
+
+function setupFavoritesTools() {
+  $('#fav-query')?.addEventListener('input', (e) => { state.favQuery = e.target.value; renderFavorites(); });
+  $('#fav-export')?.addEventListener('click', () => exportJson('tag-gallery-favorites.json', { items: state.favoritesList }));
+  const fileInput = $('#fav-import-file');
+  $('#fav-import')?.addEventListener('click', () => fileInput?.click());
+  fileInput?.addEventListener('change', async () => {
+    const file = fileInput.files?.[0];
+    fileInput.value = '';
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      const items = Array.isArray(parsed) ? parsed : parsed.items;
+      if (!Array.isArray(items)) throw new Error('Plik nie zawiera listy ulubionych.');
+      let ok = 0;
+      for (const post of items.slice(0, 500)) {
+        if (!post?.uid) continue;
+        try {
+          await apiJson(`/api/favorites/${encodeURIComponent(post.uid)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(post) });
+          ok++;
+        } catch {}
+      }
+      toast(`Zaimportowano ulubionych: ${ok}`, 'success');
+      loadFavorites();
+    } catch (e) {
+      toast(`Import nieudany: ${e.message}`, 'error');
+    }
+  });
+}
+
+function setupLibraryTools() {
+  $('#library-query')?.addEventListener('input', (e) => {
+    clearTimeout(libSearchTimer);
+    libSearchTimer = setTimeout(() => { state.libQuery = e.target.value; if (state.route === 'library') renderLibraryGrid(); }, 200);
+  });
+  $('#library-sort')?.addEventListener('change', (e) => { state.libSort = e.target.value; if (state.route === 'library') renderLibraryGrid(); });
+  $('#library-export')?.addEventListener('click', () => exportJson('tag-gallery-library.json', { items: state.library }));
+}

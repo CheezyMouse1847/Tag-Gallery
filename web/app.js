@@ -80,6 +80,11 @@ const state = {
   suggestIndex: -1,
   tokenBusy: false,
   density: localStorage.getItem('tg_density') || 'md',
+  copyFmt: localStorage.getItem('tg_copyfmt') || 'url',
+  // Tryb demo: GitHub Pages (statyczny hosting bez serwera Rust) — całe API
+  // jest wtedy obsługiwane lokalnie przez demoResponse() danymi picsum.photos.
+  demo: location.hostname.endsWith('github.io') || new URLSearchParams(location.search).has('demo'),
+  demoDb: { favorites: [], jobs: [], seq: 0 },
   viewMode: localStorage.getItem('tg_view') || 'grid',
   seenIds: loadSeenIds(),
   hideDupesNoteShown: false,
@@ -113,7 +118,97 @@ function authHeaders(extra = {}) {
   return h;
 }
 
+const DEMO_SOURCES = [
+  ['rule34', 'Rule34', 'user_id'], ['gelbooru', 'Gelbooru', 'user_id'], ['e621', 'e621', 'login'],
+  ['danbooru', 'Danbooru', 'login'], ['safebooru', 'Safebooru (SFW)', ''], ['konachan', 'Konachan', ''],
+  ['yandere', 'Yandere', ''], ['reddit', 'Reddit', 'client_id'], ['pornhub', 'Pornhub', ''],
+].map(([id, label, auth_kind]) => ({
+  id, label, enabled: true, configured: true, requires_auth: auth_kind === 'user_id',
+  auth_kind, safe_only: id === 'safebooru', supports_video: id !== 'safebooru',
+  homepage: 'https://example.com', notes: 'Tryb demo — dane demonstracyjne.', user_id_hint: null, has_api_key: false,
+}));
+
+function demoHash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return Math.abs(h); }
+
+function demoSearch(path) {
+  const u = new URL(path, location.origin);
+  const q = u.searchParams.get('q') || '';
+  const limit = Math.min(100, Math.max(1, parseInt(u.searchParams.get('limit') || '40', 10) || 40));
+  const page = Math.max(1, parseInt(u.searchParams.get('page') || '1', 10) || 1);
+  const wanted = (u.searchParams.get('sources') || '').split(',').map((x) => x.trim()).filter(Boolean);
+  const srcs = DEMO_SOURCES.filter((x) => !wanted.length || wanted.includes(x.id));
+  const ratings = (u.searchParams.get('rating') || '').split(',').map((x) => x.trim()).filter(Boolean);
+  const words = q.split(/\s+/).filter(Boolean);
+  const items = [], counts = {};
+  for (let i = 0; i < limit; i++) {
+    const src = srcs[i % srcs.length];
+    const seed = `${q}|${page}|${i}`;
+    const picId = demoHash(seed) % 1000;
+    const rating = i % 10 <= 5 || i % 10 === 9 ? 'safe' : i % 10 <= 7 ? 'questionable' : 'explicit';
+    if (ratings.length && !ratings.includes(rating)) continue;
+    if (u.searchParams.get('media') === 'video') continue;
+    const tags = [...words.slice(0, 2).map((w) => ({ name: w, kind: 'general' })),
+      { name: ['landscape', 'nature', 'photo', 'unsplash'][demoHash(seed + 't') % 4], kind: 'general' }];
+    if (i % 7 === 3) tags.push({ name: 'ai_generated', kind: 'meta' });
+    if (i % 5 === 2) tags.push({ name: 'demo_artist', kind: 'artist' });
+    if ((u.searchParams.get('ai') || 'all') === 'noai' && tags.some((t) => t.name === 'ai_generated')) continue;
+    if ((u.searchParams.get('ai') || 'all') === 'onlyai' && !tags.some((t) => t.name === 'ai_generated')) continue;
+    counts[src.id] = (counts[src.id] || 0) + 1;
+    items.push({
+      uid: `${src.id}:${100000 + (demoHash(seed) % 899999)}`, source: src.id, source_label: src.label,
+      id: String(100000 + (demoHash(seed) % 899999)), post_url: `https://picsum.photos/id/${picId}/1200/900`,
+      file_url: `https://picsum.photos/id/${picId}/1200/900`, preview_url: `https://picsum.photos/id/${picId}/400/300`,
+      sample_url: null, media_type: 'image', file_ext: 'jpg', width: 1200, height: 900,
+      duration_ms: null, file_size: null, rating, score: demoHash(seed + 's') % 5000,
+      favorites_count: null, tags, created_at: new Date(Date.now() - demoHash(seed + 'd') % (86400000 * 60)).toISOString(),
+      source_url: null, md5: null,
+    });
+  }
+  return {
+    query: { raw: q, tags: words, exclude_tags: [], per_source: {}, notes: ['Tryb demo (GitHub Pages) — zdjęcia demonstracyjne z picsum.photos, nie prawdziwe booru.'], chunks: [] },
+    items, errors: [], page, limit, has_more: page < 3, took_ms: 42, counts,
+  };
+}
+
+function demoResponse(path, options = {}) {
+  const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json' } });
+  const pathname = path.split('?')[0];
+  const body = (() => { try { return options.body ? JSON.parse(options.body) : {}; } catch { return {}; } })();
+  if (pathname.startsWith('/api/files/')) return new Response('demo', { status: 404 });
+  if (pathname === '/api/health') return json({ status: 'ok', version: '1.0.0-demo', name: 'Tag Gallery (demo)', auth_required: false, age_gate: true, downloads_dir: '(demo)', sources_configured: DEMO_SOURCES.map((x) => x.id) });
+  if (pathname === '/api/sources') return json({ sources: DEMO_SOURCES });
+  if (pathname === '/api/settings') return json({ sources: DEMO_SOURCES, downloads_dir: '(demo — GitHub Pages)', max_file_mb: 500, default_limit: 40, version: '1.0.0-demo', auth_required: false });
+  if (pathname === '/api/stats') return json({ favorites: state.demoDb.favorites.length, library_items: 0, library_bytes: 0, jobs_done: state.demoDb.jobs.filter((j) => j.status === 'done').length, jobs_failed: 0, jobs_canceled: 0, blocklist_size: 0 });
+  if (pathname === '/api/search') return json(demoSearch(path.startsWith('http') ? path : location.origin + path));
+  if (pathname === '/api/tags/suggest') {
+    const q = new URL(path, location.origin).searchParams.get('q') || '';
+    return json({ suggestions: ['landscape', 'nature', 'photo', 'sunset', 'mountains', 'ocean', 'forest'].filter((t) => t.startsWith(q.toLowerCase())).map((t) => ({ name: t, post_count: 1000, kind: 'general', source: 'e621' })) });
+  }
+  if (pathname === '/api/tags/resolve') return json({ query: { raw: body.q || '', tags: String(body.q || '').split(/\s+/).filter(Boolean), exclude_tags: [], notes: [], chunks: [] } });
+  if (pathname === '/api/favorites') {
+    if (options.method === 'PUT') { state.demoDb.favorites = [body, ...state.demoDb.favorites.filter((x) => x.uid !== body.uid)]; return json({ ok: true }); }
+    return json({ items: state.demoDb.favorites });
+  }
+  if (pathname.startsWith('/api/favorites/')) {
+    const uid = decodeURIComponent(pathname.slice('/api/favorites/'.length));
+    state.demoDb.favorites = state.demoDb.favorites.filter((x) => x.uid !== uid);
+    return json({ ok: true });
+  }
+  if (pathname === '/api/library') return json({ items: [], total_bytes: 0 });
+  if (pathname.startsWith('/api/library/')) return json({ ok: true });
+  if (pathname === '/api/jobs') return json({ jobs: state.demoDb.jobs });
+  if (pathname.endsWith('/cancel')) return json({ ok: true });
+  if (pathname === '/api/download' || pathname === '/api/download/batch') {
+    const mk = (post) => ({ id: `demo-${++state.demoDb.seq}`, uid: post.uid, status: 'done', progress: 1, downloaded_bytes: 0, total_bytes: null, error: null });
+    const jobs = pathname.endsWith('batch') ? (body.items || []).map(mk) : [mk(body)];
+    state.demoDb.jobs.push(...jobs);
+    return json(pathname.endsWith('batch') ? { jobs } : { job: jobs[0] }, 202);
+  }
+  return json({ items: [], jobs: [], sources: DEMO_SOURCES, suggestions: [] });
+}
+
 async function apiFetch(path, options = {}) {
+  if (state.demo) return demoResponse(path, options);
   const res = await fetch(path, { ...options, headers: authHeaders(options.headers || {}) });
   if (res.status === 401) showTokenModal('Sesja wymaga tokenu — podaj go ponownie.');
   return res;
@@ -136,6 +231,7 @@ async function blobUrl(filename) {
 }
 
 function mediaUrl(url) {
+  if (state.demo) return url || '';
   if (!url || typeof url !== 'string') return url || '';
   if (!state.proxyOn || state.token) return url;
   if (!/^https?:\/\//i.test(url)) return url;
@@ -154,6 +250,17 @@ async function copyText(text) {
     try { document.execCommand('copy'); toast('Skopiowano do schowka.', 'success'); }
     catch { toast('Nie udało się skopiować (brak uprawnień).', 'error'); }
     ta.remove();
+  }
+}
+
+const COPY_FMTS = [['url', 'URL'], ['md', 'Markdown'], ['html', 'HTML'], ['bbcode', 'BBCode']];
+function formatCopyLink(url, item) {
+  const label = (item && (item.uid || item.filename)) || url;
+  switch (state.copyFmt) {
+    case 'md': return `[${label}](${url})`;
+    case 'html': return `<a href="${String(url).replace(/"/g, '&quot;')}">${esc(label)}</a>`;
+    case 'bbcode': return `[url]${url}[/url]`;
+    default: return url;
   }
 }
 
@@ -213,6 +320,13 @@ document.addEventListener('DOMContentLoaded', init);
 
 async function init() {
   applyTheme(localStorage.getItem('tg_theme') || 'auto');
+  if (state.demo) {
+    document.title = 'Tag Gallery — DEMO (GitHub Pages)';
+    const banner = document.createElement('div');
+    banner.className = 'demo-banner';
+    banner.textContent = 'Tryb DEMO na GitHub Pages — dane demonstracyjne (picsum.photos), bez serwera i bez prawdziwych źródeł booru. Pełna wersja: aplikacja na Linuksa.';
+    document.body.prepend(banner);
+  }
   setupAgeGate();
   setupRouter();
   setupSearch();
@@ -646,6 +760,26 @@ function renderEmptySearch(withHero) {
   });
 }
 
+// A1: fasety bieżących wyników (najczęstsze tagi/artysti/źródła w załadowanej stronie).
+function facetsHtml(posts) {
+  if (!posts || posts.length < 3) return '';
+  const tags = new Map(), artists = new Map(), sources = new Map();
+  for (const post of posts) {
+    sources.set(post.source, (sources.get(post.source) || 0) + 1);
+    for (const t of post.tags || []) {
+      if (t.kind === 'artist') artists.set(t.name, (artists.get(t.name) || 0) + 1);
+      else if (!t.kind || t.kind === 'general') tags.set(t.name, (tags.get(t.name) || 0) + 1);
+    }
+  }
+  const top = (m, n) => [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, n);
+  const chip = (label, val, kind) => `<button type="button" class="chip facet-chip" data-facet-${kind}="${esc(val)}">${esc(label)}</button>`;
+  const parts = [];
+  const at = top(artists, 4); if (at.length) parts.push(`<span class="facet-label">Artyści:</span> ${at.map(([t, n]) => chip(`${t} · ${n}`, t, 'tag')).join('')}`);
+  const tg = top(tags, 10); if (tg.length) parts.push(`<span class="facet-label">Tagi:</span> ${tg.map(([t, n]) => chip(`${t} · ${n}`, t, 'tag')).join('')}`);
+  const sc = top(sources, 9); if (sc.length > 1) parts.push(`<span class="facet-label">Źródła:</span> ${sc.map(([id, n]) => chip(`${sourceLabel(id)} · ${n}`, id, 'source')).join('')}`);
+  return parts.length ? `<div class="facets">${parts.join('')}</div>` : '';
+}
+
 function renderSearchResults() {
   const box = $('#search-results');
   if (!box) return;
@@ -686,7 +820,7 @@ function renderSearchResults() {
         <div class="results-summary"><strong>${total}</strong> wyników <span class="sep">·</span> strona ${state.page}${state.lastTook != null ? ` <span class="sep">·</span> ${state.lastTook} ms` : ''}${countsHtml ? ` <span class="sep">·</span> ${countsHtml}` : ''}</div>
         <div class="results-tools"><button type="button" class="btn btn-soft btn-sm" id="results-select-toggle">${state.selecting ? 'Anuluj wybór' : 'Wybierz'}</button></div>
       </div>
-      ${chunksHtml}${tagsHtml}${notesHtml}
+      ${chunksHtml}${tagsHtml}${notesHtml}${total ? facetsHtml(state.posts) : ''}
     </div>
     <div id="select-bar-slot">${state.selecting ? selectBarHtml() : ''}</div>
     ${errorsHtml}
@@ -705,6 +839,16 @@ function renderSearchResults() {
       submitQuery(b.dataset.ex === '1' ? `${state.query} -${tag}`.trim() : tag === state.query ? state.query : `${state.query} ${tag}`.trim());
     });
   });
+  $$('[data-facet-tag]', box).forEach((b) => b.addEventListener('click', () => {
+    const tag = b.dataset.facetTag;
+    submitQuery(state.query ? `${state.query} ${tag}`.trim() : tag);
+  }));
+  $$('[data-facet-source]', box).forEach((b) => b.addEventListener('click', () => {
+    state.filters.sources = [b.dataset.facetSource];
+    try { localStorage.setItem('tg_filters', JSON.stringify(state.filters)); } catch {}
+    updateFilterUI(); renderSidebarSources();
+    state.page = 1; performSearch(false);
+  }));
   wireTiles(box, 'search');
   wireErrors(box);
   $('#load-more')?.addEventListener('click', () => { state.page++; performSearch(true); });
@@ -772,6 +916,13 @@ function tileHtml(p, idx, kind) {
   </div>`;
 }
 
+function masonryStyle() {
+  const w = { sm: 140, md: 200, lg: 260 }[state.density] || 200;
+  return `column-width:${w}px;`;
+}
+function gridClass() { return `grid${state.selecting ? ' is-selecting' : ''}${state.viewMode === 'list' ? ' list-mode' : ''}${state.viewMode === 'masonry' ? ' masonry-mode' : ''}`; }
+function gridStyle() { return state.viewMode === 'masonry' ? masonryStyle() : `grid-template-columns:${densityCols()}`; }
+
 function densityCols() {
   if (state.viewMode === 'list') return '1fr';
   return { sm: 'repeat(auto-fill,minmax(124px,1fr))', lg: 'repeat(auto-fill,minmax(224px,1fr))' }[state.density] || 'repeat(auto-fill,minmax(164px,1fr))';
@@ -787,7 +938,7 @@ function renderGroups(posts, tileFn) {
   }
   return `<div class="date-groups">${[...groups.entries()].map(([k, idxs]) => `
     <div class="group-head"><span class="group-title">${k === 'bez-daty' ? 'Bez daty' : esc(fmtDate(k) || k)}</span><span class="group-count">${idxs.length}</span></div>
-    <div class="grid${state.selecting ? ' is-selecting' : ''}${state.viewMode === 'list' ? ' list-mode' : ''}" style="grid-template-columns:${densityCols()}">${idxs.map((i) => tileFn(posts[i], i)).join('')}</div>`).join('')}</div>`;
+    <div class="${gridClass()}" style="${gridStyle()}">${idxs.map((i) => tileFn(posts[i], i)).join('')}</div>`).join('')}</div>`;
 }
 
 function wireTiles(root, kind) {
@@ -810,6 +961,28 @@ function wireTiles(root, kind) {
     tile.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tile.click(); }
     });
+    // C1: podgląd wideo na miniaturze (hover gra cicho, ruch myszy przewija klatki).
+    if (item && item.media_type === 'video' && item.file_url && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      let hv = null;
+      tile.addEventListener('mouseenter', () => {
+        if (hv) return;
+        hv = document.createElement('video');
+        hv.className = 'tile-img tile-video-preview';
+        hv.muted = true; hv.loop = true; hv.playsInline = true; hv.preload = 'metadata';
+        hv.src = mediaUrl(item.file_url);
+        tile.appendChild(hv);
+        hv.play().catch(() => { hv.remove(); hv = null; });
+      });
+      tile.addEventListener('mousemove', (e) => {
+        if (!hv || !Number.isFinite(hv.duration) || hv.duration <= 0) return;
+        const r = tile.getBoundingClientRect();
+        const frac = Math.min(1, Math.max(0, (e.clientX - r.left) / Math.max(1, r.width)));
+        try { hv.currentTime = frac * hv.duration; } catch {}
+      });
+      tile.addEventListener('mouseleave', () => {
+        if (hv) { try { hv.pause(); } catch {} hv.remove(); hv = null; }
+      });
+    }
     // Long-press enters selection mode (search only).
     let pressTimer = null;
     tile.addEventListener('pointerdown', () => {
@@ -819,7 +992,7 @@ function wireTiles(root, kind) {
     ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => tile.addEventListener(ev, () => clearTimeout(pressTimer)));
     $('[data-act="fav"]', tile)?.addEventListener('click', (e) => { e.stopPropagation(); toggleFavorite(item, tile); });
     $('[data-act="dl"]', tile)?.addEventListener('click', (e) => { e.stopPropagation(); downloadPost(item, $('[data-act="dl"]', tile)); });
-    $('[data-act="copy"]', tile)?.addEventListener('click', (e) => { e.stopPropagation(); copyText(item.file_url || item.post_url || ''); });
+    $('[data-act="copy"]', tile)?.addEventListener('click', (e) => { e.stopPropagation(); copyText(formatCopyLink(item.file_url || item.post_url || '', item)); });
     $('[data-act="del"]', tile)?.addEventListener('click', (e) => { e.stopPropagation(); deleteLibraryItem(item); });
   });
 }
@@ -1085,7 +1258,7 @@ function renderLibraryGrid() {
       : stateBox('i-folder', 'Nic tu nie pasuje', 'Zmień zapytanie wyszukiwania w bibliotece albo wyczyść filtr.', []);
     return;
   }
-  box.innerHTML = `<div class="grid-wrap"><div class="grid${state.viewMode === 'list' ? ' list-mode' : ''}" style="grid-template-columns:${densityCols()}">${state.libraryView.map((it, i) => libraryTileHtml(it, i)).join('')}</div></div>`;
+  box.innerHTML = `<div class="grid-wrap"><div class="${gridClass()}" style="${gridStyle()}">${state.libraryView.map((it, i) => libraryTileHtml(it, i)).join('')}</div></div>`;
   wireLibraryTiles(box);
 }
 
@@ -1447,7 +1620,7 @@ function renderLightboxInfo(p, isLib) {
     <div class="info-stats">${stats.map(([k, v]) => `<div class="info-stat"><div class="info-stat-label">${esc(k)}</div><div class="info-stat-value"></div></div>`).join('')}</div>
     ${tagsHtml || '<div class="info-section"><div class="info-empty">Brak tagów.</div></div>'}
     ${linksHtml}
-    ${!isLib ? `<div class="info-section"><div class="info-links"><button type="button" class="info-link" id="lb-copy-file">${icon('i-copy')}<span>Kopiuj adres pliku</span></button>${p.sample_url ? `<button type="button" class="info-link" id="lb-sample-download">${icon('i-download')}<span>Pobierz podgląd (sample)</span></button>` : ''}</div></div>` : ''}
+    ${!isLib ? `<div class="info-section"><div class="info-links"><button type="button" class="info-link" id="lb-copy-file">${icon('i-copy')}<span>Kopiuj adres pliku</span></button><select id="lb-copy-fmt" class="input input-sm" aria-label="Format kopiowanego linku" style="max-width:130px">${COPY_FMTS.map(([v, l]) => `<option value="${v}"${state.copyFmt === v ? ' selected' : ''}>${l}</option>`).join('')}</select>${p.sample_url ? `<button type="button" class="info-link" id="lb-sample-download">${icon('i-download')}<span>Pobierz podgląd (sample)</span></button>` : ''}</div></div>` : ''}
     ${isLib ? `<div class="info-section"><div class="info-links"><button type="button" class="info-link danger" id="lb-info-delete">${icon('i-trash')}<span>Usuń z biblioteki</span></button></div></div>` : ''}`;
   $('.info-title', info).textContent = title;
   $$('.info-stat-value', info).forEach((el, i) => { el.textContent = stats[i][1]; });
@@ -1460,7 +1633,12 @@ function renderLightboxInfo(p, isLib) {
     $('#lb-info-btn')?.setAttribute('aria-pressed', 'false');
   });
   $('#lb-info-delete')?.addEventListener('click', () => deleteLibraryItem(p));
-  $('#lb-copy-file')?.addEventListener('click', () => copyText(p.file_url || ''));
+  $('#lb-copy-file')?.addEventListener('click', () => copyText(formatCopyLink(p.file_url || '', p)));
+  $('#lb-copy-fmt')?.addEventListener('change', (e) => {
+    state.copyFmt = e.target.value;
+    try { localStorage.setItem('tg_copyfmt', state.copyFmt); } catch {}
+    toast(`Format kopiowania: ${state.copyFmt}.`, 'info');
+  });
   $('#lb-sample-download')?.addEventListener('click', () => downloadPost({ ...p, file_url: p.sample_url }));
 }
 
@@ -1971,10 +2149,11 @@ function setupToolbar() {
 
   const viewBtn = $('#view-btn');
   const viewLabel = $('#view-label');
-  const paintView = () => { if (viewLabel) viewLabel.textContent = state.viewMode === 'list' ? 'Siatka' : 'Lista'; };
+  const VIEW_LABELS = { grid: 'Lista', list: 'Masonry', masonry: 'Siatka' };
+  const paintView = () => { if (viewLabel) viewLabel.textContent = VIEW_LABELS[state.viewMode] || 'Lista'; };
   paintView();
   viewBtn?.addEventListener('click', () => {
-    state.viewMode = state.viewMode === 'list' ? 'grid' : 'list';
+    state.viewMode = state.viewMode === 'grid' ? 'list' : state.viewMode === 'list' ? 'masonry' : 'grid';
     localStorage.setItem('tg_view', state.viewMode);
     paintView();
     if (state.posts.length) renderSearchResults();

@@ -1991,6 +1991,14 @@ svg.icon {
 /* ---------- Feature pack: seen tiles, list view, gradients ---------- */
 .tile.is-seen .tile-img { opacity: .38 !important; filter: grayscale(.65); }
 .grid.list-mode { grid-template-columns: 1fr !important; }
+.demo-banner { background: linear-gradient(90deg, #7c3aed, #2563eb); color: #fff; text-align: center; font-size: 13px; padding: 8px 14px; }
+.grid.masonry-mode { display: block; column-gap: 10px; }
+.grid.masonry-mode .tile { break-inside: avoid; margin-bottom: 10px; aspect-ratio: auto; }
+.grid.masonry-mode .tile-img { position: relative; inset: auto; height: auto; object-fit: cover; }
+.facets { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+.facet-label { font-size: 12px; color: var(--text-3); margin-right: 2px; }
+.facet-chip { cursor: pointer; }
+.tile-video-preview { z-index: 3; pointer-events: none; }
 .grid.list-mode .tile { aspect-ratio: auto; height: 88px; }
 .grid.list-mode .tile-overlay { opacity: 1; }
 .resolve-preview { margin-top: 12px; }
