@@ -1371,6 +1371,435 @@ function closeConfirm(answer) {
   if (confirmResolve) { confirmResolve(answer); confirmResolve = null; }
 }
 
+/* =============================== Miara =============================== */
+// Humorystyczne narzędzie pomiarowe 18+ (parodia). Zdjęcie w sekcji B jest
+// przetwarzane WYŁĄCZNIE lokalnie przez URL.createObjectURL/canvas — w kodzie
+// Miary nie ma żadnej wysyłki obrazu do sieci (z konstrukcji).
+
+const MEASURE_PRESETS = {
+  iphone13: { label: 'iPhone 13', widthMm: 71.5, heightMm: 146.7, diagIn: 6.1 },
+  'iphone13-pro-max': { label: 'iPhone 13 Pro Max', widthMm: 78.1, heightMm: 160.8, diagIn: 6.7 },
+  s24: { label: 'Samsung Galaxy S24', widthMm: 70.6, heightMm: 147.0, diagIn: 6.2 },
+  's24-ultra': { label: 'Samsung Galaxy S24 Ultra', widthMm: 79.0, heightMm: 162.3, diagIn: 6.8 },
+  pixel8: { label: 'Google Pixel 8', widthMm: 70.8, heightMm: 150.5, diagIn: 6.2 },
+  oneplus12: { label: 'OnePlus 12', widthMm: 75.8, heightMm: 164.3, diagIn: 6.82 },
+  custom: { label: 'Własny', widthMm: 0, heightMm: 0, diagIn: 0 },
+};
+
+let measureSetupDone = false;
+const measureState = {
+  pct: 0.35,
+  cm: 0,
+  manualCm: null,
+  calManual: false,
+  photoUrl: null,
+  photoLines: { top: 0.30, bottom: 0.70, left: 0.25, right: 0.75 },
+};
+
+const measureFmt = (v, d = 2) => (Number.isFinite(v) ? v.toFixed(d).replace('.', ',') : '—');
+const measureClamp01 = (v) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
+function parseMeasureNum(el) {
+  if (!el) return NaN;
+  const v = parseFloat(String(el.value ?? '').replace(',', '.'));
+  return Number.isFinite(v) ? v : NaN;
+}
+// Tabela A (parodia): wg długości w cm.
+function measureCupByLengthCm(cm) {
+  if (!Number.isFinite(cm)) return '—';
+  if (cm < 8) return 'AA';
+  if (cm < 11) return 'A';
+  if (cm < 14) return 'B';
+  if (cm < 17) return 'C';
+  if (cm < 20) return 'D';
+  if (cm < 23) return 'DD';
+  if (cm < 26) return 'E';
+  return 'F';
+}
+// Tabela B (parodia): wg różnicy obwodów co 12,5 cm.
+function measureCupByDiffCm(diffCm) {
+  if (!Number.isFinite(diffCm)) return '—';
+  if (diffCm < 10) return 'AA';
+  if (diffCm < 12.5) return 'A';
+  if (diffCm < 15) return 'B';
+  if (diffCm < 17.5) return 'C';
+  if (diffCm < 20) return 'D';
+  if (diffCm < 22.5) return 'DD';
+  if (diffCm < 25) return 'E';
+  if (diffCm < 27.5) return 'F';
+  return 'G';
+}
+function measurePreset() {
+  const sel = $('#measure-model');
+  return MEASURE_PRESETS[sel?.value] || MEASURE_PRESETS.iphone13;
+}
+function measureModelLabel() {
+  const p = measurePreset();
+  const sel = $('#measure-model');
+  if (sel?.value === 'custom') return 'Własny';
+  return p ? p.label : 'Własny';
+}
+function measureCustomDims() {
+  return {
+    widthMm: parseMeasureNum($('#measure-custom-width')),
+    heightMm: parseMeasureNum($('#measure-custom-height')),
+  };
+}
+function getMeasureMmPerPx() {
+  const sel = $('#measure-model');
+  const cal = parseMeasureNum($('#measure-calibration'));
+  if (sel?.value === 'custom') {
+    if (Number.isFinite(cal) && cal > 0) return cal;
+    const { widthMm, heightMm } = measureCustomDims();
+    if (Number.isFinite(heightMm) && heightMm > 0 && window.innerHeight > 0) return heightMm / window.innerHeight;
+    if (Number.isFinite(widthMm) && widthMm > 0 && window.innerWidth > 0) return widthMm / window.innerWidth;
+    return 0;
+  }
+  if (measureState.calManual && Number.isFinite(cal) && cal > 0) return cal;
+  const p = measurePreset();
+  // Pionowy pomiar: mm/px = wysokość obudowy [mm] / window.innerHeight.
+  return p && window.innerHeight > 0 ? p.heightMm / window.innerHeight : 0;
+}
+function updateMeasureCalibrationNote() {
+  const note = $('#measure-calibration-note');
+  if (!note) return;
+  const sel = $('#measure-model');
+  let widthMm, heightMm;
+  if (sel?.value === 'custom') {
+    ({ widthMm, heightMm } = measureCustomDims());
+  } else {
+    const p = measurePreset();
+    widthMm = p?.widthMm;
+    heightMm = p?.heightMm;
+  }
+  const hCal = Number.isFinite(heightMm) && window.innerHeight > 0 ? heightMm / window.innerHeight : NaN;
+  const wCal = Number.isFinite(widthMm) && window.innerWidth > 0 ? widthMm / window.innerWidth : NaN;
+  note.textContent =
+    `Formuła (pion): mm/px = wysokość obudowy (${Number.isFinite(heightMm) ? measureFmt(heightMm, 1) : '—'} mm) / window.innerHeight (${window.innerHeight} px)` +
+    `${Number.isFinite(hCal) ? ` = ${measureFmt(hCal, 4)}` : ''}. ` +
+    `Kontrola: mm/px = szerokość obudowy (${Number.isFinite(widthMm) ? measureFmt(widthMm, 1) : '—'} mm) / window.innerWidth (${window.innerWidth} px)` +
+    `${Number.isFinite(wCal) ? ` = ${measureFmt(wCal, 4)}` : ''}. Dla modelu „Własny” pole kalibracji możesz wpisać ręcznie.`;
+}
+function syncMeasureCalibrationField(force = false) {
+  const cal = $('#measure-calibration');
+  if (!cal) return;
+  const sel = $('#measure-model');
+  if (measureState.calManual && !force) { updateMeasureCalibrationNote(); return; }
+  if (sel?.value === 'custom') {
+    const { widthMm, heightMm } = measureCustomDims();
+    // Dla „Własny” propozycja kalibracji z szerokości: szerokość obudowy / window.innerWidth.
+    const v = Number.isFinite(widthMm) && widthMm > 0 ? widthMm / window.innerWidth
+      : Number.isFinite(heightMm) && heightMm > 0 ? heightMm / window.innerHeight : NaN;
+    cal.value = Number.isFinite(v) && v > 0 ? v.toFixed(4) : '';
+  } else {
+    const p = measurePreset();
+    // Preset (pion): wysokość obudowy / window.innerHeight.
+    cal.value = p && window.innerHeight > 0 ? (p.heightMm / window.innerHeight).toFixed(4) : '';
+  }
+  updateMeasureCalibrationNote();
+}
+function updateMeasureResult() {
+  const scene = $('#measure-scene');
+  if (!scene) return;
+  const rect = scene.getBoundingClientRect();
+  const distPx = rect.height > 0 ? rect.height * measureState.pct : 0;
+  const mmPerPx = getMeasureMmPerPx();
+  // wynik_cm = odległość_px * (wysokość_obudowy_mm / innerHeight) / 10
+  const cm = mmPerPx > 0 ? (distPx * mmPerPx) / 10 : 0;
+  measureState.cm = cm;
+  if (mmPerPx > 0) scene.style.setProperty('--measure-cm-px', `${Math.max(8, Math.round(10 / mmPerPx))}px`);
+  const line = $('#measure-line');
+  if (line) line.style.top = `${(measureState.pct * 100).toFixed(3)}%`;
+  const slider = $('#measure-range');
+  if (slider) {
+    // Suwak obrócony -90°: max jest na górze, więc wartość odwracamy względem pozycji kreski.
+    slider.value = String(Math.round((1 - measureState.pct) * 1000));
+    syncRangeFill(slider);
+  }
+  const cmEl = $('#measure-cm');
+  const inEl = $('#measure-inch');
+  const cupEl = $('#measure-cup');
+  const distEl = $('#measure-distance');
+  if (cmEl) cmEl.textContent = measureFmt(cm, 2);
+  if (inEl) inEl.textContent = measureFmt(cm / 2.54, 2);
+  if (cupEl) cupEl.textContent = measureCupByLengthCm(cm);
+  if (distEl) distEl.textContent = `Odległość od zera: ${Math.round(distPx)} px · kalibracja: ${mmPerPx > 0 ? measureFmt(mmPerPx, 4) : '—'} mm/px. Tło sceny ma podziałkę co ok. 1 cm wg kalibracji.`;
+}
+function setMeasurePct(pct) {
+  measureState.pct = measureClamp01(pct);
+  updateMeasureResult();
+}
+function loadMeasureHistory() {
+  try {
+    const arr = JSON.parse(localStorage.getItem('tg_measure_history') || '[]');
+    return Array.isArray(arr) ? arr : [];
+  } catch { return []; }
+}
+function saveMeasureHistoryItems(items) {
+  try { localStorage.setItem('tg_measure_history', JSON.stringify(items.slice(0, 8))); } catch {}
+}
+function renderMeasureHistory() {
+  const box = $('#measure-history');
+  if (!box) return;
+  const items = loadMeasureHistory();
+  if (!items.length) {
+    box.innerHTML = '<p class="hint measure-history-empty">Brak zapisanych pomiarów.</p>';
+    return;
+  }
+  box.innerHTML = items.map((it, i) => {
+    const d = it?.date ? new Date(it.date) : null;
+    const dateText = d && !Number.isNaN(d.getTime())
+      ? d.toLocaleString('pl-PL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+      : esc(it?.date || '');
+    const cm = Number(it?.cm);
+    return `<div class="measure-history-item"><span class="measure-history-main">${esc(dateText)} · <strong>${measureFmt(cm, 2)} cm</strong> · ${esc(it?.model || '')}</span><button type="button" class="icon-btn measure-history-del" data-measure-del="${i}" aria-label="Usuń pomiar" title="Usuń pomiar">×</button></div>`;
+  }).join('');
+  $$('[data-measure-del]', box).forEach((b) => b.addEventListener('click', () => {
+    const next = loadMeasureHistory();
+    next.splice(Number(b.dataset.measureDel), 1);
+    saveMeasureHistoryItems(next);
+    renderMeasureHistory();
+  }));
+}
+function applyMeasurePhotoLines() {
+  const top = $('#measure-line-top');
+  const bottom = $('#measure-line-bottom');
+  const left = $('#measure-line-left');
+  const right = $('#measure-line-right');
+  if (top) top.style.top = `${(measureState.photoLines.top * 100).toFixed(3)}%`;
+  if (bottom) bottom.style.top = `${(measureState.photoLines.bottom * 100).toFixed(3)}%`;
+  if (left) left.style.left = `${(measureState.photoLines.left * 100).toFixed(3)}%`;
+  if (right) right.style.left = `${(measureState.photoLines.right * 100).toFixed(3)}%`;
+}
+function setMeasurePhotoResultDash() {
+  const bust = $('#measure-bust-cm');
+  const cup = $('#measure-bust-cup');
+  const rise = $('#measure-bust-rise');
+  if (bust) bust.textContent = '—';
+  if (cup) cup.textContent = '—';
+  if (rise) rise.textContent = '—';
+}
+function updateMeasurePhotoResult() {
+  const stage = $('#measure-photo-stage');
+  const detail = $('#measure-photo-detail');
+  if (!stage || !measureState.photoUrl || stage.hidden) {
+    setMeasurePhotoResultDash();
+    if (detail) detail.textContent = 'Wczytaj zdjęcie i przeciągnij linie: górną na szczyt/fullest, dolną pod biust, pionowe na szerokość pod biustem.';
+    return;
+  }
+  const rect = stage.getBoundingClientRect();
+  const under = parseMeasureNum($('#measure-underbust'));
+  const vDistPx = Math.abs(measureState.photoLines.bottom - measureState.photoLines.top) * rect.height;
+  const hDistPx = Math.abs(measureState.photoLines.right - measureState.photoLines.left) * rect.width;
+  if (!(under > 0) || !(hDistPx > 0) || !(rect.height > 0)) {
+    setMeasurePhotoResultDash();
+    if (detail) detail.textContent = 'Uzupełnij obwód pod biustem i ustaw linie pionowe w różnych miejscach.';
+    return;
+  }
+  // Skala: mm/px = (obwód_pod_biustem_cm * 10) / odległość_pionowych_linii_px.
+  const scaleMmPerPx = (under * 10) / hDistPx;
+  const riseCm = (vDistPx * scaleMmPerPx) / 10;
+  // Model poglądowy: projekcja_cm = rise_cm * 0,55.
+  const projectionCm = riseCm * 0.55;
+  const bustCm = under + projectionCm;
+  const bustEl = $('#measure-bust-cm');
+  const cupEl = $('#measure-bust-cup');
+  const riseEl = $('#measure-bust-rise');
+  if (bustEl) bustEl.textContent = measureFmt(bustCm, 1);
+  if (cupEl) cupEl.textContent = measureCupByDiffCm(projectionCm);
+  if (riseEl) riseEl.textContent = measureFmt(riseCm, 2);
+  if (detail) detail.textContent = `Skala: ${measureFmt(scaleMmPerPx, 4)} mm/px · rise: ${measureFmt(riseCm, 2)} cm · projekcja = rise × 0,55 = ${measureFmt(projectionCm, 2)} cm · obwód biustu = ${measureFmt(under, 1)} + ${measureFmt(projectionCm, 2)} = ${measureFmt(bustCm, 1)} cm (szacunek poglądowy — nie pomiar medyczny).`;
+}
+function clearMeasurePhoto() {
+  if (measureState.photoUrl) {
+    try { URL.revokeObjectURL(measureState.photoUrl); } catch {}
+    measureState.photoUrl = null;
+  }
+  const img = $('#measure-photo-img');
+  if (img) { img.removeAttribute('src'); img.src = ''; }
+  const stage = $('#measure-photo-stage');
+  if (stage) stage.hidden = true;
+  const clearBtn = $('#measure-photo-clear');
+  if (clearBtn) clearBtn.hidden = true;
+  const input = $('#measure-photo-input');
+  if (input) input.value = '';
+  updateMeasurePhotoResult();
+}
+function setupMeasurePhotoLine(el, key, axis) {
+  if (!el) return;
+  const stage = $('#measure-photo-stage');
+  let activeId = null;
+  const move = (e) => {
+    if (!stage) return;
+    const rect = stage.getBoundingClientRect();
+    if (!(rect.width > 0) || !(rect.height > 0)) return;
+    const pct = axis === 'y'
+      ? (e.clientY - rect.top) / rect.height
+      : (e.clientX - rect.left) / rect.width;
+    measureState.photoLines[key] = measureClamp01(pct);
+    applyMeasurePhotoLines();
+    updateMeasurePhotoResult();
+  };
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button !== undefined && e.button > 0) return;
+    activeId = e.pointerId;
+    try { el.setPointerCapture(e.pointerId); } catch {}
+    move(e);
+    e.preventDefault();
+  });
+  el.addEventListener('pointermove', (e) => { if (activeId === e.pointerId) move(e); });
+  const end = (e) => { if (activeId === e.pointerId) activeId = null; };
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+  el.addEventListener('keydown', (e) => {
+    const step = 0.01;
+    let delta = 0;
+    if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') delta = -step;
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') delta = step;
+    else return;
+    e.preventDefault();
+    measureState.photoLines[key] = measureClamp01(measureState.photoLines[key] + delta);
+    applyMeasurePhotoLines();
+    updateMeasurePhotoResult();
+  });
+}
+function setupMeasure() {
+  if (measureSetupDone) return;
+  measureSetupDone = true;
+  const scene = $('#measure-scene');
+  if (!scene) return;
+
+  const modelSel = $('#measure-model');
+  const customFields = $('#measure-custom-fields');
+  const applyCustomVisibility = () => {
+    if (customFields) customFields.hidden = modelSel?.value !== 'custom';
+  };
+
+  modelSel?.addEventListener('change', () => {
+    measureState.calManual = false;
+    applyCustomVisibility();
+    syncMeasureCalibrationField(true);
+    updateMeasureResult();
+  });
+  ['measure-custom-width', 'measure-custom-height'].forEach((id) => {
+    $(`#${id}`)?.addEventListener('input', () => {
+      if (!measureState.calManual) syncMeasureCalibrationField(false);
+      else updateMeasureCalibrationNote();
+      updateMeasureResult();
+    });
+  });
+  $('#measure-calibration')?.addEventListener('input', () => {
+    measureState.calManual = true;
+    updateMeasureCalibrationNote();
+    updateMeasureResult();
+  });
+
+  const slider = $('#measure-range');
+  slider?.addEventListener('input', () => {
+    const v = Number(slider.value || 0);
+    setMeasurePct(1 - v / 1000);
+  });
+
+  // Przeciąganie bezpośrednio po scenie (kreska i tło), pointer events.
+  let scenePointerId = null;
+  const moveScene = (e) => {
+    const r = scene.getBoundingClientRect();
+    if (!(r.height > 0)) return;
+    setMeasurePct((e.clientY - r.top) / r.height);
+  };
+  scene.addEventListener('pointerdown', (e) => {
+    if (e.button !== undefined && e.button > 0) return;
+    scenePointerId = e.pointerId;
+    try { scene.setPointerCapture(e.pointerId); } catch {}
+    scene.classList.add('is-dragging');
+    moveScene(e);
+    e.preventDefault();
+  });
+  scene.addEventListener('pointermove', (e) => { if (scenePointerId === e.pointerId) moveScene(e); });
+  const endScene = (e) => {
+    if (scenePointerId === e.pointerId) { scenePointerId = null; scene.classList.remove('is-dragging'); }
+  };
+  scene.addEventListener('pointerup', endScene);
+  scene.addEventListener('pointercancel', endScene);
+
+  $('#measure-manual-cm')?.addEventListener('input', (e) => {
+    const v = parseMeasureNum(e.target);
+    const out = $('#measure-manual-result');
+    if (e.target.value.trim() === '' || !Number.isFinite(v)) {
+      measureState.manualCm = null;
+      if (out) out.textContent = 'Po wpisaniu przeliczy cale i odpowiednik.';
+      return;
+    }
+    measureState.manualCm = v;
+    if (out) out.textContent = `${measureFmt(v, 2)} cm = ${measureFmt(v / 2.54, 2)} cala · odpowiednik rozmiaru biustu (parodia): ${measureCupByLengthCm(v)}.`;
+  });
+
+  $('#measure-save')?.addEventListener('click', () => {
+    const cm = measureState.manualCm != null ? measureState.manualCm : measureState.cm;
+    if (!(cm > 0)) { toast('Przeciągnij kreskę albo wpisz wynik ręcznie, a potem zapisz pomiar.', 'info'); return; }
+    const items = loadMeasureHistory();
+    items.unshift({ date: new Date().toISOString(), cm: Number(cm.toFixed(2)), model: measureModelLabel() });
+    saveMeasureHistoryItems(items.slice(0, 8));
+    renderMeasureHistory();
+    toast('Zapisano pomiar.', 'success');
+  });
+
+  // Sekcja B: zdjęcie wyłącznie lokalnie (ObjectURL/canvas), bez wysyłki.
+  $('#measure-photo-input')?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast('Wybierz plik graficzny.', 'error');
+      e.target.value = '';
+      return;
+    }
+    if (measureState.photoUrl) { try { URL.revokeObjectURL(measureState.photoUrl); } catch {} }
+    const url = URL.createObjectURL(file);
+    measureState.photoUrl = url;
+    const img = $('#measure-photo-img');
+    const stage = $('#measure-photo-stage');
+    if (!img || !stage) return;
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas');
+        c.width = img.naturalWidth || 1;
+        c.height = img.naturalHeight || 1;
+        c.getContext('2d')?.drawImage(img, 0, 0, c.width, c.height);
+      } catch {}
+      measureState.photoLines = { top: 0.30, bottom: 0.70, left: 0.25, right: 0.75 };
+      stage.hidden = false;
+      const clearBtn = $('#measure-photo-clear');
+      if (clearBtn) clearBtn.hidden = false;
+      applyMeasurePhotoLines();
+      requestAnimationFrame(updateMeasurePhotoResult);
+      updateMeasurePhotoResult();
+    };
+    img.onerror = () => { toast('Nie udało się wczytać zdjęcia.', 'error'); clearMeasurePhoto(); };
+    img.src = url;
+  });
+  $('#measure-photo-clear')?.addEventListener('click', clearMeasurePhoto);
+  $('#measure-underbust')?.addEventListener('input', updateMeasurePhotoResult);
+  setupMeasurePhotoLine($('#measure-line-top'), 'top', 'y');
+  setupMeasurePhotoLine($('#measure-line-bottom'), 'bottom', 'y');
+  setupMeasurePhotoLine($('#measure-line-left'), 'left', 'x');
+  setupMeasurePhotoLine($('#measure-line-right'), 'right', 'x');
+
+  window.addEventListener('resize', () => {
+    if (state.route !== 'measure') return;
+    const view = $('[data-view="measure"]');
+    if (!view || view.hidden) return;
+    syncMeasureCalibrationField(false);
+    updateMeasureResult();
+    updateMeasurePhotoResult();
+  });
+
+  applyCustomVisibility();
+  syncMeasureCalibrationField(true);
+  applyMeasurePhotoLines();
+  updateMeasureResult();
+  updateMeasurePhotoResult();
+  renderMeasureHistory();
+}
+
 /* =============================== init ================================ */
 
 document.addEventListener('DOMContentLoaded', init);
@@ -1399,6 +1828,7 @@ async function init() {
   setupShortcuts();
   setupFavoritesTools();
   setupLibraryTools();
+  setupMeasure();
   loadPersistedFilters();
   if (state.incognito) applyIncognito(true, false);
 
@@ -1452,10 +1882,10 @@ function setupRouter() {
 async function handleRoute() {
   if ($('#app').hidden) return;
   const route = (window.location.hash || '#/search').slice(2).split('/')[0] || 'search';
-  state.route = ['search', 'library', 'favorites', 'settings'].includes(route) ? route : 'search';
+  state.route = ['search', 'library', 'favorites', 'measure', 'settings'].includes(route) ? route : 'search';
   $$('.view').forEach((v) => { v.hidden = v.dataset.view !== state.route; });
   $$('.side-link, .tab').forEach((l) => l.classList.toggle('active', l.dataset.route === state.route));
-  const titles = { search: 'Galeria', library: 'Biblioteka', favorites: 'Ulubione', settings: 'Ustawienia' };
+  const titles = { search: 'Galeria', library: 'Biblioteka', favorites: 'Ulubione', measure: 'Miara', settings: 'Ustawienia' };
   const mt = $('#mobile-title');
   if (mt) mt.textContent = titles[state.route];
 
@@ -1469,6 +1899,7 @@ async function handleRoute() {
   closeLightbox();
   if (state.route === 'library') await loadLibrary();
   else if (state.route === 'favorites') await loadFavorites();
+  else if (state.route === 'measure') requestAnimationFrame(() => { syncMeasureCalibrationField(false); updateMeasureResult(); updateMeasurePhotoResult(); });
   else if (state.route === 'settings') await loadSettings();
   else if (state.posts.length === 0 && (state.query || state.browseAll)) await performSearch(false);
   else if (state.posts.length === 0) renderEmptySearch(true);
