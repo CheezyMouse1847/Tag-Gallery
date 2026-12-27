@@ -58,6 +58,15 @@ echo "==> Instalowanie binarki do $BINDIR"
 mkdir -p "$BINDIR"
 install -m 0755 "$BIN" "$BINDIR/tag-gallery"
 
+if [ -f "$ROOT/scripts/propozycje-tag.py" ]; then
+  echo "==> Instalowanie propozycje-tag do $BINDIR"
+  install -m 0755 "$ROOT/scripts/propozycje-tag.py" "$BINDIR/propozycje-tag"
+fi
+if [ -f "$ROOT/propozycje/propozycje-900.txt" ]; then
+  mkdir -p "$HOME/.local/share/propozycje-tag"
+  install -m 0644 "$ROOT/propozycje/propozycje-900.txt" "$HOME/.local/share/propozycje-tag/propozycje.txt"
+fi
+
 echo "==> Instalowanie ikony do $ICONDIR"
 mkdir -p "$ICONDIR"
 install -m 0644 "$ROOT/web/icon.svg" "$ICONDIR/tag-gallery.svg"
