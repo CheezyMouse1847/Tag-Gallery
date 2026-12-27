@@ -414,10 +414,14 @@ impl SearchEngine {
         if p.rating == Rating::Unknown || !allowed.contains(&p.rating) {
             return false;
         }
+        // Date bounds apply only to ISO-like timestamps (YYYY-…); legacy
+        // sources with free-form dates (e.g. "Sat Dec 26 …") pass through.
         if req.created_after.is_some() || req.created_before.is_some() {
-            match p.created_at.as_deref() {
-                None => return false,
-                Some(created) => {
+            if let Some(created) = p.created_at.as_deref() {
+                let iso_like = created.len() >= 10
+                    && created.as_bytes()[4] == b'-'
+                    && created[..4].chars().all(|c| c.is_ascii_digit());
+                if iso_like {
                     if let Some(after) = &req.created_after {
                         if created < after.as_str() {
                             return false;
@@ -779,6 +783,28 @@ mod tests {
         let after: HashSet<String> = items.iter().map(|p| p.uid.clone()).collect();
         assert_eq!(before, after);
         assert_eq!(items.len(), 50);
+    }
+
+    #[test]
+    fn created_range_applies_only_to_iso_dates() {
+        let e = engine();
+        let allowed = [Rating::Safe];
+        let mut req = SearchRequest::default();
+        req.created_after = Some("2020-01-01".to_string());
+        req.created_before = Some("2030-01-01".to_string());
+
+        let mut recent = post("danbooru", "1", Rating::Safe, MediaType::Image, 1, 1, &[]);
+        recent.created_at = Some("2024-05-01T12:00:00Z".to_string());
+        assert!(e.post_passes(&recent, &allowed, &req, &[]));
+
+        let mut old = post("danbooru", "2", Rating::Safe, MediaType::Image, 1, 1, &[]);
+        old.created_at = Some("2010-05-01T12:00:00Z".to_string());
+        assert!(!e.post_passes(&old, &allowed, &req, &[]));
+
+        // Legacy free-form date (Safebooru/R34 style): filter does not drop it.
+        let mut legacy = post("safebooru", "3", Rating::Safe, MediaType::Image, 1, 1, &[]);
+        legacy.created_at = Some("Sat Dec 26 13:00:52 2025".to_string());
+        assert!(e.post_passes(&legacy, &allowed, &req, &[]));
     }
 
     #[tokio::test]
