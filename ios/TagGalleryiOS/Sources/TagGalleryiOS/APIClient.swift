@@ -3,6 +3,7 @@ import Foundation
 /// Klient tego samego HTTP API co wersja webowa/desktopowa Tag Gallery.
 /// Gdy serwer jest nieosiągalny (domyślnie przy pierwszym uruchomieniu),
 /// zwraca dane demonstracyjne picsum.photos — identycznie jak demo na GitHub Pages.
+@MainActor
 final class APIClient: ObservableObject {
     static let shared = APIClient()
 
