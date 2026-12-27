@@ -1397,6 +1397,8 @@ const measureState = {
   photoAnalysis: null,
   photoAuto: false,
   mannequin: false,
+  photoModelSeg: null,
+  photoModelLoading: false,
 };
 
 const measureFmt = (v, d = 2) => (Number.isFinite(v) ? v.toFixed(d).replace('.', ',') : '—');
@@ -1670,7 +1672,7 @@ function measurePerspectiveFactor(pitchDeg) {
 // - fallback: profil szerokosci (szczyt -> najwezsze miejsce pod nim),
 // - perspektywa: obrot sylwetki (roll) z regresji srodkow wierszy torsu.
 // Zwraca null, gdy nie da sie wykryc sensownej sylwetki.
-function measureAnalyzeImageData(data, W, H) {
+function measureAnalyzeImageData(data, W, H, personMask = null) {
   if (!data || !(W > 4) || !(H > 4)) return null;
   const pix = (x, y) => (y * W + x) * 4;
   const med = (arr) => { if (!arr.length) return 0; const s = arr.slice().sort((a, b) => a - b); return s[s.length >> 1]; };
@@ -1705,13 +1707,15 @@ function measureAnalyzeImageData(data, W, H) {
     const yccOk = cr >= 133 && cr <= 180 && cb >= 76 && cb <= 130 && r > 45;
     return rgbOk || yccOk;
   };
-  // 3) wiersze: najdluzszy przebieg sylwetki (luki <= 2 px), skora vs tkanina
+  // 3) wiersze: najdluzszy przebieg sylwetki (luki <= 2 px), skora vs tkanina.
+  // Maska osoby z modelu (na urzadzeniu) ma pierwszenstwo nad progiem koloru.
+  const useMask = !!(personMask && personMask.length === W * H);
   const rows = new Array(H);
   const mask = new Uint8Array(W);
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       const i = pix(x, y);
-      mask[x] = data[i + 3] >= 16 && distBg(data[i], data[i + 1], data[i + 2]) > threshold ? 1 : 0;
+      mask[x] = data[i + 3] >= 16 && (useMask ? personMask[y * W + x] > 0 : distBg(data[i], data[i + 1], data[i + 2]) > threshold) ? 1 : 0;
     }
     let a = -1, b = -1, best = 0;
     let x = 0;
@@ -1915,6 +1919,7 @@ function measureAnalyzeImageData(data, W, H) {
     },
     confidence,
     braCover,
+    usedModel: useMask,
     tiltDeg: Number(tiltDeg.toFixed(1)),
     rowRuns,
   };
@@ -1981,8 +1986,9 @@ function updateMeasurePhotoResult() {
   if (meta) {
     const an = measureState.photoAnalysis;
     if (an) {
+      const srcText = an.usedModel ? 'maska modelu (na urządzeniu)' : 'sylwetka (heurystyka koloru)';
       const parts = [
-        an.braCover ? 'stanik/top wykryty (dolna krawędź = linia pod biustem)' : 'sylwetka (bez wyraźnego stanika/topu)',
+        `${srcText} · ${an.braCover ? 'stanik/top wykryty (dolna krawędź = linia pod biustem)' : 'bez wyraźnego stanika/topu'}`,
         `pewność ${an.confidence}%`,
       ];
       if (Math.abs(an.tiltDeg) >= 0.8) parts.push(`obrót sylwetki ${measureFmt(an.tiltDeg, 1)}°`);
@@ -2076,6 +2082,8 @@ function clearMeasurePhoto() {
   if (clearBtn) clearBtn.hidden = true;
   const autoBtn = $('#measure-photo-auto');
   if (autoBtn) autoBtn.hidden = true;
+  const modelBtn = $('#measure-photo-model');
+  if (modelBtn) modelBtn.hidden = true;
   const manBtn = $('#measure-photo-mannequin');
   if (manBtn) {
     manBtn.hidden = true;
@@ -2092,21 +2100,29 @@ function clearMeasurePhoto() {
 }
 // Auto-analiza zdjecia: rysuje zdjecie na canvas (lokalnie), liczy analize
 // (sylwetka, stanik/top, obrot, pewnosc), ustawia linie i odswieza wyniki.
-function autoAnalyzeMeasurePhoto(img) {
+// personMask (opcjonalnie): binarna maska osoby W*H z modelu na urzadzeniu.
+function measurePhotoCanvasSize(img) {
+  const natW = img.naturalWidth || 0;
+  const natH = img.naturalHeight || 0;
+  if (!(natW > 0) || !(natH > 0)) return null;
+  const scale = Math.min(1, 480 / natW, 720 / natH);
+  return {
+    W: Math.max(2, Math.round(natW * scale)),
+    H: Math.max(2, Math.round(natH * scale)),
+  };
+}
+function autoAnalyzeMeasurePhoto(img, personMask = null) {
   try {
-    const natW = img.naturalWidth || 0;
-    const natH = img.naturalHeight || 0;
-    if (!(natW > 0) || !(natH > 0)) return false;
-    const scale = Math.min(1, 480 / natW, 720 / natH);
-    const W = Math.max(2, Math.round(natW * scale));
-    const H = Math.max(2, Math.round(natH * scale));
+    const size = measurePhotoCanvasSize(img);
+    if (!size) return false;
+    const { W, H } = size;
     const c = document.createElement('canvas');
     c.width = W; c.height = H;
     const ctx = c.getContext('2d');
     if (!ctx) return false;
     ctx.drawImage(img, 0, 0, W, H);
     const data = ctx.getImageData(0, 0, W, H).data;
-    const res = measureAnalyzeImageData(data, W, H);
+    const res = measureAnalyzeImageData(data, W, H, personMask);
     if (!res) {
       measureState.photoAnalysis = null;
       measureState.photoAuto = false;
@@ -2127,6 +2143,85 @@ function autoAnalyzeMeasurePhoto(img) {
   } catch {
     measureState.photoAnalysis = null;
     measureState.photoAuto = false;
+    return false;
+  }
+}
+// Wbudowany model sylwetki (MediaPipe ImageSegmenter, selfie_segmenter):
+// runtime JS/WASM i wagi (~0,25 MB) pobierane sa RAZ z CDN po kliknieciu
+// przycisku i dzialaja w 100% lokalnie (GPU jesli sie da, inaczej CPU).
+// Zdjecie NIGDY nie jest wysylane do sieci; bez modelu zostaje heurystyka koloru.
+const MEASURE_MODEL_BUNDLE_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
+const MEASURE_MODEL_WASM_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
+const MEASURE_MODEL_FILE_URL = 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/1/selfie_segmenter.tflite';
+async function ensureMeasurePhotoModel() {
+  if (measureState.photoModelSeg) return measureState.photoModelSeg;
+  if (measureState.photoModelLoading) return null;
+  measureState.photoModelLoading = true;
+  try {
+    const vision = await import(/* @vite-ignore */ MEASURE_MODEL_BUNDLE_URL);
+    const FilesetResolver = vision.FilesetResolver ?? vision.default?.FilesetResolver;
+    const ImageSegmenter = vision.ImageSegmenter ?? vision.default?.ImageSegmenter;
+    if (!FilesetResolver || !ImageSegmenter) return null;
+    const fileset = await FilesetResolver.forVisionTasks(MEASURE_MODEL_WASM_URL);
+    const make = (delegate) => ImageSegmenter.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: MEASURE_MODEL_FILE_URL, delegate },
+      runningMode: 'IMAGE',
+      outputCategoryMask: true,
+      outputConfidenceMasks: false,
+    });
+    let seg = null;
+    try { seg = await make('GPU'); } catch { seg = await make('CPU'); }
+    if (seg) measureState.photoModelSeg = seg;
+    return seg;
+  } catch {
+    return null;
+  } finally {
+    measureState.photoModelLoading = false;
+  }
+}
+function measureMaskFromSegmenter(seg, canvas, W, H) {
+  if (!seg) return null;
+  const res = seg.segment(canvas);
+  const m = res?.segmentationMask ?? res?.segmentationMasks?.[0] ?? res?.confidenceMasks?.[0] ?? null;
+  if (!m) return null;
+  let arr = null, isFloat = false;
+  try {
+    if (typeof m.getAsFloat32Array === 'function') { arr = m.getAsFloat32Array(); isFloat = true; }
+  } catch {}
+  if (!arr || !arr.length) {
+    try { arr = typeof m.getAsUint8Array === 'function' ? m.getAsUint8Array() : null; isFloat = false; } catch { arr = null; }
+  }
+  if (!arr || !arr.length) return null;
+  const mw = (typeof m.getWidth === 'function' && m.getWidth() > 0) ? m.getWidth() : W;
+  const mh = (typeof m.getHeight === 'function' && m.getHeight() > 0) ? m.getHeight() : H;
+  const out = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) {
+    const sy = Math.min(mh - 1, Math.floor(((y + 0.5) * mh) / H));
+    const srow = sy * mw, orow = y * W;
+    for (let x = 0; x < W; x++) {
+      const sx = Math.min(mw - 1, Math.floor(((x + 0.5) * mw) / W));
+      const v = arr[srow + sx] ?? 0;
+      out[orow + x] = isFloat ? (v > 0.5 ? 1 : 0) : (v > 0 ? 1 : 0);
+    }
+  }
+  return out;
+}
+async function analyzeMeasurePhotoWithModel(img) {
+  const seg = measureState.photoModelSeg;
+  if (!seg) return false;
+  try {
+    const size = measurePhotoCanvasSize(img);
+    if (!size) return false;
+    const { W, H } = size;
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const ctx = c.getContext('2d');
+    if (!ctx) return false;
+    ctx.drawImage(img, 0, 0, W, H);
+    const mask = measureMaskFromSegmenter(seg, c, W, H);
+    if (!mask) return false;
+    return autoAnalyzeMeasurePhoto(img, mask);
+  } catch {
     return false;
   }
 }
@@ -2285,10 +2380,25 @@ function setupMeasure() {
         manBtn.setAttribute('aria-pressed', 'false');
         manBtn.textContent = 'Rozbierz do manekina';
       }
+      const modelBtn = $('#measure-photo-model');
+      if (modelBtn) {
+        modelBtn.hidden = false;
+        modelBtn.textContent = measureState.photoModelSeg ? 'Analizuj modelem' : 'Pobierz model sylwetki';
+      }
       const pitch = $('#measure-photo-pitch');
       const pitchVal = $('#measure-photo-pitch-val');
       if (pitch) { pitch.value = '0'; syncRangeFill(pitch); }
       if (pitchVal) pitchVal.textContent = '0';
+      if (measureState.photoModelSeg) {
+        analyzeMeasurePhotoWithModel(img).then((ok) => {
+          if (!ok) {
+            applyMeasurePhotoLines();
+            requestAnimationFrame(updateMeasurePhotoResult);
+            updateMeasurePhotoResult();
+          }
+        });
+        return;
+      }
       if (autoAnalyzeMeasurePhoto(img)) return;
       applyMeasurePhotoLines();
       requestAnimationFrame(updateMeasurePhotoResult);
@@ -2319,11 +2429,36 @@ function setupMeasure() {
   $('#measure-photo-auto')?.addEventListener('click', () => {
     if (!measureState.photoUrl) { toast('Najpierw wczytaj zdjęcie.', 'info'); return; }
     const src = new Image();
-    src.onload = () => {
+    src.onload = async () => {
+      if (measureState.photoModelSeg && await analyzeMeasurePhotoWithModel(src)) { toast('Przeanalizowano modelem.', 'success'); return; }
       if (!autoAnalyzeMeasurePhoto(src)) toast('Nie udało się wykryć sylwetki — ustaw linie ręcznie.', 'error');
       else toast('Przeanalizowano zdjęcie.', 'success');
     };
     src.onerror = () => toast('Nie udało się wczytać zdjęcia.', 'error');
+    src.src = measureState.photoUrl;
+  });
+  $('#measure-photo-model')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    if (!measureState.photoUrl) { toast('Najpierw wczytaj zdjęcie.', 'info'); return; }
+    if (!measureState.photoModelSeg) {
+      btn.disabled = true;
+      btn.textContent = 'Pobieranie modelu…';
+      const seg = await ensureMeasurePhotoModel();
+      btn.disabled = false;
+      if (!seg) {
+        btn.textContent = 'Pobierz model sylwetki';
+        toast('Nie udało się pobrać modelu (sieć/przeglądarka) — działa heurystyka koloru.', 'error');
+        return;
+      }
+      btn.textContent = 'Analizuj modelem';
+      toast('Model sylwetki gotowy — działa lokalnie na urządzeniu.', 'success');
+    }
+    const src = new Image();
+    src.onload = async () => {
+      if (await analyzeMeasurePhotoWithModel(src)) toast('Przeanalizowano modelem.', 'success');
+      else toast('Model nie wykrył sylwetki — ustaw linie ręcznie.', 'error');
+    };
+    src.onerror = () => toast('Nie udało się wczytać zdjęcia do analizy modelem.', 'error');
     src.src = measureState.photoUrl;
   });
   $('#measure-photo-mannequin')?.addEventListener('click', () => setMannequin(!measureState.mannequin));

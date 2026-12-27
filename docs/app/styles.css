@@ -2307,3 +2307,4 @@ body[data-device="iphone13"] input[type="range"].measure-range-vertical { width:
 .measure-pitch { width: 100%; min-width: 0; }
 body[data-device="iphone13"] input[type="range"].measure-pitch { width: 100%; flex: 1 1 auto; }
 #measure-photo-meta { margin-top: 2px; }
+#measure-photo-model:disabled { opacity: 0.55; }

@@ -17,7 +17,7 @@
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="stylesheet" href="styles.css?v=4">
   <script defer src="dict.js?v=1"></script>
-  <script defer src="app.js?v=14"></script>
+  <script defer src="app.js?v=15"></script>
 </head>
 <body>
   <!-- SVG icon sprite (SF-Symbols-like, stroke icons) -->
@@ -351,12 +351,13 @@
                 <label class="field-label" for="measure-underbust">Obwód pod biustem [cm]</label>
                 <input type="number" class="input" id="measure-underbust" value="75" min="1" step="any" inputmode="decimal">
                 <button type="button" class="btn btn-soft" id="measure-photo-auto" hidden>Analizuj automatycznie</button>
+                <button type="button" class="btn btn-soft" id="measure-photo-model" hidden>Pobierz model sylwetki</button>
                 <button type="button" class="btn btn-soft" id="measure-photo-mannequin" aria-pressed="false" hidden>Rozbierz do manekina</button>
                 <button type="button" class="btn btn-soft" id="measure-photo-clear" hidden>Wyczyść zdjęcie</button>
               </div>
             </div>
 
-            <p class="hint">Model poglądowy. Po wczytaniu zdjęcia analiza (lokalnie, canvas) wykrywa sylwetkę na tle, blok stanika/topu (jego dolna krawędź = linia pod biustem), obrót sylwetki i liczy pewność — linie ustawiają się same. Bez podanego obwodu przyjmuje się umowne 75 cm pod biustem (sama proporcja). Perspektywę koryguje suwak kąta (1/cos). Przycisk „Rozbierz do manekina” zdejmuje zdjęcie lokalnie do gładkiej, neutralnej sylwetki bez ubrań, skóry i szczegółów (schemat sylwetki, nie rekonstrukcja ciała) — zdjęcie nadal nigdzie nie wychodzi. Skala: mm/px = (obwód pod biustem × 10) / odległość linii pionowych [px]; rise = wysokość między poziomymi × skala; projekcja = rise × 0,55; obwód biustu = pod biustem + projekcja.</p>
+            <p class="hint">Model poglądowy. Po wczytaniu zdjęcia analiza (lokalnie, canvas) wykrywa sylwetkę na tle, blok stanika/topu (jego dolna krawędź = linia pod biustem), obrót sylwetki i liczy pewność — linie ustawiają się same. Bez podanego obwodu przyjmuje się umowne 75 cm pod biustem (sama proporcja). Perspektywę koryguje suwak kąta (1/cos). Opcjonalny model sylwetki (MediaPipe, ~0,25 MB + runtime) pobiera się raz z CDN i działa w pełni na urządzeniu — zdjęcie nadal nigdzie nie jest wysyłane; bez modelu działa heurystyka koloru. Przycisk „Rozbierz do manekina” zdejmuje zdjęcie lokalnie do gładkiej, neutralnej sylwetki bez ubrań, skóry i szczegółów (schemat sylwetki, nie rekonstrukcja ciała) — zdjęcie nadal nigdzie nie wychodzi. Skala: mm/px = (obwód pod biustem × 10) / odległość linii pionowych [px]; rise = wysokość między poziomymi × skala; projekcja = rise × 0,55; obwód biustu = pod biustem + projekcja.</p>
 
             <div class="field">
               <label class="field-label" for="measure-photo-pitch">Perspektywa kamery — patrzenie z góry albo z dołu [°]: <span id="measure-photo-pitch-val">0</span>°</label>
