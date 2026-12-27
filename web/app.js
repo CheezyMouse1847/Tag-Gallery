@@ -408,7 +408,7 @@ async function init() {
 
   let health = null;
   try {
-    const res = await fetch('/api/health');
+    const res = await apiFetch('/api/health');
     if (res.ok) health = await res.json();
   } catch { /* server may be a static preview; fall back to local defaults */ }
   state.ageGate = health ? health.age_gate !== false : true;
@@ -2164,7 +2164,7 @@ function setupTokenModal() {
 
 async function verifyToken(v) {
   try {
-    const res = await fetch('/api/sources', { headers: { Authorization: `Bearer ${v}` } });
+    const res = await apiFetch('/api/sources', { headers: { Authorization: `Bearer ${v}` } });
     return res.ok;
   } catch {
     return false;

@@ -3,21 +3,21 @@
   "short_name": "Tag Gallery",
   "description": "Prywatna galeria i wyszukiwarka treści z wielu źródeł booru (18+).",
   "lang": "pl",
-  "start_url": "/",
-  "scope": "/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#0b0b0d",
   "theme_color": "#0b0b0d",
   "icons": [
     {
-      "src": "/icon.svg",
+      "src": "icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
     },
     {
-      "src": "/icon.svg",
+      "src": "icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "maskable"
