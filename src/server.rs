@@ -59,6 +59,8 @@ pub struct AppState {
     pub engine: Arc<SearchEngine>,
     pub store: Arc<Store>,
     pub downloads: Arc<DownloadManager>,
+    /// Last heart-rate reading (BPM) pushed by a device/shortcut/slider.
+    pub hr_bpm: Arc<std::sync::Mutex<Option<f64>>>,
 }
 
 fn disabled_source_ids(config: &Config) -> Vec<String> {
@@ -94,6 +96,7 @@ impl AppState {
             engine: Arc::new(engine),
             store,
             downloads,
+            hr_bpm: Arc::new(std::sync::Mutex::new(None)),
         })
     }
 
@@ -1108,6 +1111,48 @@ async fn window_restore() -> Json<Value> {
     Json(json!({ "ok": true, "native": false }))
 }
 
+fn hr_mode_rotation(bpm: f64) -> (&'static str, u64) {
+    if bpm < 70.0 {
+        ("calm", 4000)
+    } else if bpm <= 110.0 {
+        ("normal", 2000)
+    } else {
+        ("excited", 700)
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct HrBody {
+    bpm: f64,
+}
+
+/// Smartwatch/puls: accept a heart-rate reading (slider in the UI, or a
+/// phone shortcut — e.g. Apple Watch via iOS Shortcuts HTTP request).
+async fn hr_post(
+    State(st): State<AppState>,
+    payload: Result<Json<HrBody>, JsonRejection>,
+) -> Result<Json<Value>, ApiError> {
+    let body = json_body(payload)?;
+    if !(20.0..=250.0).contains(&body.bpm) {
+        return Err(ApiError::bad("Puls poza zakresem 20–250 BPM."));
+    }
+    *st.hr_bpm.lock().unwrap_or_else(|e| e.into_inner()) = Some(body.bpm);
+    let (mode, rotation_ms) = hr_mode_rotation(body.bpm);
+    Ok(Json(json!({ "bpm": body.bpm, "mode": mode, "rotation_ms": rotation_ms })))
+}
+
+async fn hr_get(State(st): State<AppState>) -> Json<Value> {
+    let stored = *st.hr_bpm.lock().unwrap_or_else(|e| e.into_inner());
+    let bpm = stored.unwrap_or(72.0);
+    let (mode, rotation_ms) = hr_mode_rotation(bpm);
+    Json(json!({
+        "bpm": bpm,
+        "mode": mode,
+        "rotation_ms": rotation_ms,
+        "source": if stored.is_some() { "device" } else { "default" },
+    }))
+}
+
 async fn put_credentials(
     State(st): State<AppState>,
     Path(id): Path<String>,
@@ -1589,6 +1634,7 @@ pub fn app(state: AppState) -> Router {
         .route("/api/settings/features", post(features_post))
         .route("/api/settings/wallpaper", post(wallpaper_post))
         .route("/api/settings/led", post(led_post))
+        .route("/api/settings/hr", get(hr_get).post(hr_post))
         .route("/api/window/minimize", post(window_minimize))
         .route("/api/window/restore", post(window_restore))
         .route("/api/window/sober", post(window_sober))

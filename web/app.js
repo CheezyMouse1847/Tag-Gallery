@@ -84,6 +84,7 @@ const state = {
   copyFmt: localStorage.getItem('tg_copyfmt') || 'url',
   showHiddenLib: localStorage.getItem('tg_lib_show_hidden') === '1',
   exp: (() => { try { return { crt: false, museum: false, horror: false, boss: false, fakebuild: false, idle: false, achievements: true, ...JSON.parse(localStorage.getItem('tg_exp') || '{}') }; } catch { return { achievements: true }; } })(),
+  hrBpm: 72,
   // Tryb demo: GitHub Pages (statyczny hosting bez serwera Rust) — całe API
   // jest wtedy obsługiwane lokalnie przez demoResponse() danymi picsum.photos.
   demo: location.hostname.endsWith('github.io') || new URLSearchParams(location.search).has('demo'),
@@ -395,6 +396,7 @@ const EXP_DEFS = [
   ['midi', 'Mikser MIDI (TEL6)', 'Pady MIDI losują tagi do wyszukania (Web MIDI, Chrome/Edge).'],
   ['shake', 'Potrząśnij telefonem (TEL4)', 'Wstrząśnięcie telefonem z otwartą wersją web losuje nowe wyniki.'],
   ['qr', 'Skan QR z kamery (TEL7)', 'Paleta komend: skanuje kod QR/matriks (kamera Iriuna) i traktuje tekst jako zapytanie.'],
+  ['hrpulse', 'Smartwatch i puls (ELEKTRONIKA)', 'Slideshow zwalnia przy spokojnym pulsie, przyspiesza przy pobudzonym. Puls z suwaka poniżej albo POST /api/settings/hr (np. skrót iOS z Apple Watch).'],
   ['achievements', 'Odznaki (achievements)', 'Lokalne odznaki za wyszukiwania, pobrania i ulubione.'],
 ];
 const ACHIEVEMENTS = [
@@ -506,6 +508,7 @@ function setupExp() {
   applyExp();
   startGamepadPolling();
   setupShake();
+  startHrPolling();
   // Awaryjnie: potrojne klikniecie logo tez przelacza tryb Sober.
   let brandClicks = 0, brandTimer = null;
   $$('.brand-mark').forEach((el) => el.addEventListener('click', () => {
@@ -565,6 +568,29 @@ function setupExp() {
       await apiJson('/api/settings/wallpaper', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ filename: pick.filename }) });
     } catch {}
   }, 3600000);
+}
+
+function hrRotationMs() {
+  if (!state.exp.hrpulse) return 3000;
+  const bpm = state.hrBpm || 72;
+  return bpm < 70 ? 4000 : bpm <= 110 ? 2000 : 700;
+}
+let hrPollTimer = null;
+function startHrPolling() {
+  if (hrPollTimer) return;
+  hrPollTimer = setInterval(async () => {
+    if (!state.exp.hrpulse) return;
+    try {
+      const st = await apiJson('/api/settings/hr');
+      if (st && st.source === 'device' && st.bpm) {
+        state.hrBpm = st.bpm;
+        const slider = $('#hr-slider');
+        if (slider) slider.value = String(Math.round(st.bpm));
+        const lab = $('#hr-bpm-label');
+        if (lab) lab.textContent = String(Math.round(st.bpm));
+      }
+    } catch {}
+  }, 5000);
 }
 
 let sonifyCtx = null;
@@ -2045,10 +2071,12 @@ function setupLightboxShell() {
         showBtn.setAttribute('aria-pressed', 'false');
       } else {
         showBtn.setAttribute('aria-pressed', 'true');
-        state.lbSlideshow = setInterval(() => {
-          if (state.lb.index >= state.lb.items.length - 1) { clearInterval(state.lbSlideshow); state.lbSlideshow = null; showBtn.setAttribute('aria-pressed', 'false'); return; }
+        const tick = () => {
+          if (state.lb.index >= state.lb.items.length - 1) { clearTimeout(state.lbSlideshow); state.lbSlideshow = null; showBtn.setAttribute('aria-pressed', 'false'); return; }
           stepLightbox(1);
-        }, 3000);
+          state.lbSlideshow = setTimeout(tick, hrRotationMs());
+        };
+        state.lbSlideshow = setTimeout(tick, hrRotationMs());
       }
     });
     actions.appendChild(showBtn);
@@ -2588,6 +2616,7 @@ async function loadSettings() {
           <button type="button" class="switch" role="switch" aria-checked="${String(!!state.exp[key])}" data-exp="${esc(key)}" aria-label="${esc(title)}"></button>
         </div>`).join('')}
         <div class="set-row"><span class="set-row-main"><span class="set-row-title">Odznaki</span><span class="set-row-desc" id="achv-list">${esc(unlockedAchievements().map((id) => (ACHIEVEMENTS.find((a) => a[0] === id) || [])[1]).filter(Boolean).join(' · ') || 'Brak — wyszukuj, pobieraj, dodawaj ulubione.')}</span></span></div>
+        <div class="set-row"><span class="set-row-main"><span class="set-row-title">Puls: <span id="hr-bpm-label">${Math.round(state.hrBpm || 72)}</span> BPM</span><span class="set-row-desc">Suwak symuluje puls; prawdziwy puls z Apple Watch wyślesz skrótem iOS (HTTP POST /api/settings/hr {"bpm": …}).</span></span><input type="range" id="hr-slider" min="40" max="180" step="1" value="${Math.round(state.hrBpm || 72)}" aria-label="Symulowany puls BPM"></div>
       </div>
     </div>
     <div>
@@ -2677,6 +2706,19 @@ async function loadSettings() {
   wireFeature('#feat-inbox', 'inbox_watch', 'Watcher inboxu');
   wireFeature('#feat-wallpaper', 'wallpaper', 'Auto-tapeta');
   state.wallpaperOn = !!settings.wallpaper;
+  {
+    const slider = $('#hr-slider');
+    let hrDebounce = null;
+    slider?.addEventListener('input', () => {
+      state.hrBpm = Number(slider.value);
+      const lab = $('#hr-bpm-label');
+      if (lab) lab.textContent = slider.value;
+      clearTimeout(hrDebounce);
+      hrDebounce = setTimeout(() => {
+        apiJson('/api/settings/hr', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bpm: state.hrBpm }) }).catch(() => {});
+      }, 250);
+    });
+  }
   if (state.exp.whistle) startWhistle();
   $('#feat-led-url-save')?.addEventListener('click', async () => {
     const v = $('#feat-led-url')?.value || '';

@@ -730,6 +730,41 @@ async fn window_minimize_restore_endpoints_ok() {
 }
 
 #[tokio::test]
+async fn hr_endpoint_modes_and_validation() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = test_state(dir.path());
+    let (status, _, body) = send_json(&state, get("/api/settings/hr")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["mode"], "normal");
+    assert_eq!(body["rotation_ms"], 2000);
+
+    let (status, _, body) = send_json(
+        &state,
+        json_req(Method::POST, "/api/settings/hr", &json!({"bpm": 135})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["mode"], "excited");
+    assert_eq!(body["rotation_ms"], 700);
+
+    let (status, _, body) = send_json(
+        &state,
+        json_req(Method::POST, "/api/settings/hr", &json!({"bpm": 55})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["mode"], "calm");
+    assert_eq!(body["rotation_ms"], 4000);
+
+    let (status, _, _) = send_json(
+        &state,
+        json_req(Method::POST, "/api/settings/hr", &json!({"bpm": 999})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
 async fn library_listing_and_delete() {
     let dir = tempfile::tempdir().unwrap();
     let state = test_state(dir.path());
