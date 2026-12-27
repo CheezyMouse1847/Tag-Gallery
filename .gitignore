@@ -9,3 +9,5 @@
 /ios/TagGalleryiOS/.bsp/
 /ios/TagGalleryiOS/xtool/
 /ios/*.xcodeproj/
+
+dist/
