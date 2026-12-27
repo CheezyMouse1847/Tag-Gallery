@@ -3143,13 +3143,14 @@ function sejfIsUnlocked() { return sessionStorage.getItem('tg_sejf_unlocked') ==
 function applySejfGate() {
   const gate = $('#sejf-gate');
   const decoy = $('#decoy-cover');
-  if (sejfIsDecoy() && sejfDecoyHashStored() && !sejfIsUnlocked()) {
+  if (sejfPinHashStored() && sejfIsDecoy() && sejfDecoyHashStored() && !sejfIsUnlocked()) {
     if (gate) gate.hidden = true;
     if (decoy) { decoy.hidden = false; renderDecoyGrid(); }
     return;
   }
   if (decoy) decoy.hidden = true;
-  if (gate) gate.hidden = !(!sejfPinHashStored() || sejfIsUnlocked());
+  const locked = !!sejfPinHashStored() && !sejfIsUnlocked();
+  if (gate) gate.hidden = !locked;
 }
 function showPanicCover() { const c = $('#panic-cover'); if (c) c.hidden = false; }
 function hidePanicCover() { const c = $('#panic-cover'); if (c) c.hidden = true; applySejfGate(); }
