@@ -609,6 +609,34 @@ function stopArousalTest() {
   if (l) l.hidden = true;
 }
 
+// Wykrywanie profilu urządzenia: PC / tablet / telefon / iPhone 13
+// (390x844 pt @3x, portrait lub landscape). Tryb wybierany automatycznie
+// z proporcji okna + DPR + pointer:coarse; CSS reaguje na body[data-device].
+const DEVICE_LABELS = { pc: 'PC (desktop)', tablet: 'Tablet', phone: 'Telefon', 'phone-land': 'Telefon (poziomo)', iphone13: 'iPhone 13' };
+function detectDevice() {
+  const w = window.innerWidth, h = window.innerHeight, dpr = window.devicePixelRatio || 1;
+  const coarse = window.matchMedia('(pointer: coarse)').matches;
+  let profile = 'pc';
+  const portrait13 = w >= 360 && w <= 430 && h >= 660;
+  const landscape13 = w >= 760 && w <= 920 && h >= 330 && h <= 450;
+  if (coarse && dpr >= 2.5 && (portrait13 || landscape13)) profile = 'iphone13';
+  else if (w < 1024 && coarse) profile = h > w ? 'phone' : 'phone-land';
+  else if (w < 1024) profile = 'tablet';
+  document.body.dataset.device = profile;
+  const el = $('#device-profile-info');
+  if (el) el.textContent = `${DEVICE_LABELS[profile] || profile} · ${w}×${h} @${dpr}x · ${w >= h ? 'poziomo' : 'pionowo'}`;
+  return profile;
+}
+let deviceResizeTimer = null;
+function setupDeviceProfile() {
+  detectDevice();
+  window.addEventListener('resize', () => {
+    clearTimeout(deviceResizeTimer);
+    deviceResizeTimer = setTimeout(detectDevice, 120);
+  });
+  window.addEventListener('orientationchange', () => setTimeout(detectDevice, 250));
+}
+
 function setupExp() {
   applyExp();
   startGamepadPolling();
@@ -984,6 +1012,7 @@ document.addEventListener('DOMContentLoaded', init);
 async function init() {
   applyTheme(localStorage.getItem('tg_theme') || 'auto');
   setupExp();
+  setupDeviceProfile();
   if (state.demo) {
     document.title = 'Tag Gallery — DEMO (GitHub Pages)';
     const banner = document.createElement('div');
@@ -2755,6 +2784,7 @@ async function loadSettings() {
         <span class="brand-mark">${icon('i-logo')}</span>
         <div class="about-name">Tag Gallery</div>
         <div class="about-ver">wersja ${esc(settings.version || '')}</div>
+        <p class="hint" id="device-profile-info">Profil urządzenia: …</p>
         <p class="about-desc">Lokalna, wieloźródłowa galeria booru z tłumaczem tagów. Treści pochodzą z zewnętrznych serwisów; aplikacja działa w pełni na Twoim komputerze.</p>
         <div class="note">${icon('i-shield')}<span>Filtr bezpieczeństwa blokuje tagi związane z osobami nieletnimi oraz treścią bez zgody — w zapytaniach i w wynikach. To zabezpieczenie best-effort: zawsze kieruj się prawem swojej jurysdykcji.</span></div>
       </div></div>
