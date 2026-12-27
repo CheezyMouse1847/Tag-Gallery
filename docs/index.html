@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Tag Gallery — lokalna galeria wielu źródeł booru z tłumaczem tagów. Aplikacja desktopowa dla Linuksa (Rust).">
-<title>Tag Gallery — galeria wielu źródeł dla Linuksa</title>
+<meta name="description" content="Tag Gallery — galeria booru tylko dla dorosłych (18+). Explicite wyniki z 8 źródeł bez domyślnej cenzury, tłumacz tagów PL/EN, aplikacja desktopowa i webowa.">
+<title>Tag Gallery — galeria booru 18+ (explicit)</title>
 <style>
   :root{
     --bg:#0b0b10; --surface:#17171f; --surface-2:#1f1f2b;
@@ -26,7 +26,7 @@
   nav a:hover{color:#fff}
   .hero{position:relative;overflow:hidden;padding:96px 0 72px;text-align:center}
   .hero::before{content:"";position:absolute;inset:0;background:
-    radial-gradient(700px 420px at 15% 0%,rgba(255,55,95,.32),transparent 65%),
+    radial-gradient(700px 420px at 15% 0%,rgba(255,55,95,.48),transparent 65%),
     radial-gradient(640px 460px at 85% 10%,rgba(191,90,242,.28),transparent 65%),
     radial-gradient(560px 380px at 50% 100%,rgba(10,132,255,.20),transparent 65%)}
   .hero .wrap{position:relative}
@@ -86,15 +86,15 @@
 </div></header>
 
 <div class="hero"><div class="wrap">
-  <span class="pill">● Desktop · Web · Android · 18+</span>
-  <h1>Jedno wyszukiwanie.<br><span class="grad">Wszystkie źródła naraz.</span></h1>
-  <p class="lead">Wpisz słowa po polsku lub angielsku — Tag Gallery przetłumaczy je na tagi booru i przeszuka Rule34, Gelbooru, e621, Danbooru, Safebooru, Konachan, Yande.re i Pornhub w jednej, szybkiej galerii w stylu iPhone Photos.</p>
+  <span class="pill">● Tylko dla dorosłych 18+ · explicit bez cenzury · Desktop · Web · Android</span>
+  <h1>Jedno wyszukiwanie.<br><span class="grad">Cały explicit naraz.</span></h1>
+  <p class="lead">Wpisz słowa po polsku lub angielsku — Tag Gallery przetłumaczy je na tagi booru i pokaże explicite wyniki z Pornhub, e621, Rule34, Gelbooru, Danbooru, Safebooru, Konachan i Yande.re bez domyślnego owijania: co wpiszesz, to dostajesz. Filtry safe i tryb incognito są opcją, nie ustawieniem domyślnym.</p>
   <div class="cta">
     <a class="btn btn-primary" href="app/">Przejdź do wersji webowej →</a>
     <a class="btn btn-ghost" href="#instalacja">Pobierz na Linuksa ↓</a>
     <a class="btn btn-ghost" href="https://github.com/CheezyMouse1847/Tag-Gallery/releases/download/android-apk/tag-gallery.apk">APK na Androida ↓</a>
   </div>
-  <p style="opacity:.75;font-size:.9em;margin-top:10px">Wersja webowa działa w pełni w przeglądarce — te same źródła i funkcje co aplikacja desktopowa (wyjątki: Pornhub oraz biblioteka plików na PC wymagają serwera na Linuksie).</p>
+  <p style="opacity:.75;font-size:.9em;margin-top:10px">Wersja webowa działa w pełni w przeglądarce — te same explicite źródła i funkcje co aplikacja desktopowa (wyjątki: Pornhub w wersji webowej oraz biblioteka plików na PC wymagają serwera na Linuksie).</p>
   <div class="mock" aria-hidden="true"><div class="mock-screen">
     <div class="mock-search">→ czerwone włosy 1girl -3d <b>Szukaj</b></div>
     <div class="tiles">
@@ -123,7 +123,7 @@
     <div class="card"><div class="ico">▦</div><h3>Galeria jak iPhone Photos</h3><p>Siatka pogrupowana datami, podpowiedzi tagów na żywo, lightbox z informacjami, pełny ekran i pokaz slajdów.</p></div>
     <div class="card"><div class="ico">↓</div><h3>Pobieranie z kolejką</h3><p>Zdjęcia i filmy pobierane równolegle z walidacją hostów CDN, postępem, anulowaniem i historią zadań.</p></div>
     <div class="card"><div class="ico">≡</div><h3>Pełne filtry</h3><p>Rozdzielczość, czas trwania, typ mediów, ocena, źródła i sortowanie — plus tryb incognito ukrywający wszystko NSFW jednym przyciskiem.</p></div>
-    <div class="card"><div class="ico">◆</div><h3>Bezpiecznie domyślnie</h3><p>Bramka 18+, filtr bezpieczeństwa blokujący treści z osobami nieletnimi, nasłuch tylko na localhost, token Bearer do dostępu zdalnego.</p></div>
+    <div class="card"><div class="ico">◆</div><h3>Explicit bez cenzury</h3><p>Miniaturki pokazują się takie, jakie są — bez domyślnego rozmywania. Tryb incognito (tylko safe) włączasz, kiedy chcesz. Zawsze aktywne zostają: bramka 18+ oraz prawny filtr blokujący treści z osobami nieletnimi i bez zgody.</p></div>
     <div class="card"><div class="ico">{}</div><h3>CLI, API i MCP</h3><p>Ten sam silnik dostępny z terminala, przez HTTP API oraz jako serwer MCP dla asystentów AI w czacie.</p></div>
   </div>
 </div></section>
