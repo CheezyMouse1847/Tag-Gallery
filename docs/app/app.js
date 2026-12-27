@@ -1691,9 +1691,86 @@ function clearMeasurePhoto() {
   if (stage) stage.hidden = true;
   const clearBtn = $('#measure-photo-clear');
   if (clearBtn) clearBtn.hidden = true;
+  const autoBtn = $('#measure-photo-auto');
+  if (autoBtn) autoBtn.hidden = true;
   const input = $('#measure-photo-input');
   if (input) input.value = '';
   updateMeasurePhotoResult();
+}
+// Auto-analiza zdjecia: wykrywa sylwetke wzgledem tla (lokalnie, canvas),
+// ustawia linie pomiarowe na najszerszym miejscu torsu (gora) i na zwężeniu
+// ponizej (dol), a linie pionowe na szerokosci w tym dolnym miejscu.
+// Bez podanego obwodu wynik jest sama proporcja (wewn. przyjete 75 cm).
+function autoAnalyzeMeasurePhoto(img) {
+  try {
+    const natW = img.naturalWidth || 0;
+    const natH = img.naturalHeight || 0;
+    if (!(natW > 0) || !(natH > 0)) return false;
+    const W = Math.max(2, Math.min(480, natW));
+    const H = Math.max(2, Math.round((natH * W) / natW));
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const ctx = c.getContext('2d');
+    if (!ctx) return false;
+    ctx.drawImage(img, 0, 0, W, H);
+    const data = ctx.getImageData(0, 0, W, H).data;
+    // Kolor tla: srednia z rogów obrazu.
+    let br = 0, bgc = 0, bb = 0, bn = 0;
+    const corners = [[0, 0], [W - 1, 0], [0, H - 1], [W - 1, H - 1]];
+    for (const [cx, cy] of corners) {
+      const i = (cy * W + cx) * 4;
+      br += data[i]; bgc += data[i + 1]; bb += data[i + 2]; bn++;
+    }
+    if (!bn) return false;
+    br /= bn; bgc /= bn; bb /= bn;
+    // Zakresy sylwetki per wiersz (maska = piksel wyraźnie różny od tla i nieprzezroczysty).
+    const rows = [];
+    for (let y = 0; y < H; y++) {
+      let minX = -1, maxX = -1, count = 0;
+      const base = y * W * 4;
+      for (let x = 0; x < W; x++) {
+        const i = base + x * 4;
+        if (data[i + 3] < 10) continue;
+        const dr = data[i] - br, dg = data[i + 1] - bgc, db = data[i + 2] - bb;
+        if (dr * dr + dg * dg + db * db > 48 * 48) {
+          if (minX < 0) minX = x;
+          maxX = x; count++;
+        }
+      }
+      rows.push({ y, minX, maxX, width: count > 0 ? maxX - minX + 1 : 0, count });
+    }
+    const filled = rows.filter((r) => r.count > W * 0.04);
+    if (filled.length < 10) return false;
+    const topY = filled[0].y;
+    const botY = filled[filled.length - 1].y;
+    const subjH = Math.max(1, botY - topY);
+    // Góra: najszerszy wiersz w górnej połowie sylwetki.
+    let bust = rows[filled[0].y];
+    for (const r of filled) {
+      if (r.y > topY + subjH * 0.55) break;
+      if (r.width > bust.width) bust = r;
+    }
+    // Dół: najwęższy wiersz w paśmie poniżej szczytu (ok. +6%..+40% wysokosci sylwetki).
+    let under = null;
+    for (const r of filled) {
+      if (r.y < bust.y + subjH * 0.06) continue;
+      if (r.y > bust.y + subjH * 0.40) break;
+      if (!under || r.width < under.width) under = r;
+    }
+    if (!under || !(bust.width > 0) || !(under.width > 0)) return false;
+    measureState.photoLines = {
+      top: bust.y / H,
+      bottom: under.y / H,
+      left: Math.max(0, under.minX) / W,
+      right: Math.max(0, under.maxX) / W,
+    };
+    measureState.photoAuto = true;
+    applyMeasurePhotoLines();
+    updateMeasurePhotoResult();
+    const detail = $('#measure-photo-detail');
+    if (detail) detail.textContent += ' Linie wykryte automatycznie z sylwetki (proporcja; obwód pod biustem przyjęto 75 cm — możesz zmienić pole wyżej albo poprawić linie ręcznie).';
+    return true;
+  } catch { return false; }
 }
 function setupMeasurePhotoLine(el, key, axis) {
   if (!el) return;
@@ -1843,6 +1920,9 @@ function setupMeasure() {
       stage.hidden = false;
       const clearBtn = $('#measure-photo-clear');
       if (clearBtn) clearBtn.hidden = false;
+      const autoBtn = $('#measure-photo-auto');
+      if (autoBtn) autoBtn.hidden = false;
+      if (autoAnalyzeMeasurePhoto(img)) return;
       applyMeasurePhotoLines();
       requestAnimationFrame(updateMeasurePhotoResult);
       updateMeasurePhotoResult();
@@ -1851,6 +1931,11 @@ function setupMeasure() {
     img.src = url;
   });
   $('#measure-photo-clear')?.addEventListener('click', clearMeasurePhoto);
+  $('#measure-photo-auto')?.addEventListener('click', () => {
+    const img = $('#measure-photo-img');
+    if (!img || !measureState.photoUrl) { toast('Najpierw wczytaj zdjęcie.', 'info'); return; }
+    if (!autoAnalyzeMeasurePhoto(img)) toast('Nie udało się wykryć sylwetki — ustaw linie ręcznie.', 'error');
+  });
   $('#measure-underbust')?.addEventListener('input', updateMeasurePhotoResult);
   setupMeasurePhotoLine($('#measure-line-top'), 'top', 'y');
   setupMeasurePhotoLine($('#measure-line-bottom'), 'bottom', 'y');

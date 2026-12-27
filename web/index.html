@@ -17,7 +17,7 @@
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="stylesheet" href="styles.css?v=4">
   <script defer src="dict.js?v=1"></script>
-  <script defer src="app.js?v=11"></script>
+  <script defer src="app.js?v=12"></script>
 </head>
 <body>
   <!-- SVG icon sprite (SF-Symbols-like, stroke icons) -->
@@ -350,11 +350,12 @@
               <div class="field">
                 <label class="field-label" for="measure-underbust">Obwód pod biustem [cm]</label>
                 <input type="number" class="input" id="measure-underbust" value="75" min="1" step="any" inputmode="decimal">
+                <button type="button" class="btn btn-soft" id="measure-photo-auto" hidden>Analizuj automatycznie</button>
                 <button type="button" class="btn btn-soft" id="measure-photo-clear" hidden>Wyczyść zdjęcie</button>
               </div>
             </div>
 
-            <p class="hint">Model poglądowy: skala mm/px = (obwód pod biustem × 10) / odległość linii pionowych [px]; rise_cm = wysokość między liniami poziomymi [px] × skala / 10; projekcja_cm = rise_cm × 0,55; obwód biustu = obwód pod biustem + projekcja_cm.</p>
+            <p class="hint">Model poglądowy. Po wczytaniu zdjęcia linie ustawiają się <strong>automatycznie</strong> (wykrycie sylwetki), bez podawania obwodu — wtedy przyjmuje się umowne 75 cm pod biustem i wynik jest samą proporcją. Możesz też przeciągnąć linie ręcznie. Skala: mm/px = (obwód pod biustem × 10) / odległość linii pionowych [px]; rise = wysokość między poziomymi × skala; projekcja = rise × 0,55; obwód biustu = pod biustem + projekcja.</p>
 
             <div class="measure-photo-stage" id="measure-photo-stage" hidden>
               <img class="measure-photo-img" id="measure-photo-img" alt="Zdjęcie do poglądowego szacunku">
