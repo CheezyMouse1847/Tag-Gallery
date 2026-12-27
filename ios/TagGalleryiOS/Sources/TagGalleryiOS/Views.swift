@@ -93,7 +93,7 @@ struct SearchView: View {
     @State private var loading = false
     @State private var searchedOnce = false
 
-    private let columns = [GridItem(.adaptive(minimum: 130), spacing: 8)]
+    private let columns = [GridItem(.adaptive(minimum: 170), spacing: 8)]
 
     var body: some View {
         NavigationStack {
@@ -267,7 +267,7 @@ struct PostDetailView: View {
 
 struct FavoritesView: View {
     @ObservedObject var favorites: FavoritesStore
-    private let columns = [GridItem(.adaptive(minimum: 130), spacing: 8)]
+    private let columns = [GridItem(.adaptive(minimum: 170), spacing: 8)]
 
     var body: some View {
         NavigationStack {

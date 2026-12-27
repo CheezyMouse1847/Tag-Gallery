@@ -623,6 +623,7 @@ function detectDevice() {
   else if (w < 1024 && coarse) profile = h > w ? 'phone' : 'phone-land';
   else if (w < 1024) profile = 'tablet';
   document.body.dataset.device = profile;
+  document.body.dataset.standalone = String(window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true);
   const el = $('#device-profile-info');
   if (el) el.textContent = `${DEVICE_LABELS[profile] || profile} · ${w}×${h} @${dpr}x · ${w >= h ? 'poziomo' : 'pionowo'}`;
   return profile;

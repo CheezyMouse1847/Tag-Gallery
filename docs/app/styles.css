@@ -2013,18 +2013,38 @@ body.incognito-on .side-sources { display: none; }
 .sober-dim { color: #6b7280; }
 .arousal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin: 12px 0; }
 .arousal-grid img { width: 100%; aspect-ratio: 1/1; object-fit: cover; border-radius: 10px; }
-/* iPhone 13 (390x844 pt, DPR 3, notch) — dopasowanie pod kazdy szczegol */
+/* iPhone 13 doslownie: 390x844 pt @3x, notch u gory, home indicator na dole,
+   portrait 2 kolumny / landscape 3 kolumny, bottom-sheet modale, cele 44pt. */
+body[data-device="iphone13"] .view { padding: 14px 12px calc(96px + env(safe-area-inset-bottom)); }
+body[data-device="iphone13"] .mobile-top { padding-left: calc(16px + env(safe-area-inset-left)); padding-right: calc(16px + env(safe-area-inset-right)); }
+body[data-device="iphone13"] .tabbar { padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
+body[data-device="iphone13"] .tab { min-height: 52px; }
+body[data-device="iphone13"] .tab svg { width: 22px; height: 22px; }
 body[data-device="iphone13"] .grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 6px; }
 body[data-device="iphone13"] .grid.masonry-mode { columns: 2; column-width: auto !important; }
-body[data-device="iphone13"] .btn, body[data-device="iphone13"] .tab, body[data-device="iphone13"] .tile-act { min-height: 44px; }
+body[data-device="iphone13"] .tile { border-radius: 12px; }
+body[data-device="iphone13"] .btn, body[data-device="iphone13"] .icon-btn, body[data-device="iphone13"] .lb-btn, body[data-device="iphone13"] .chip { min-height: 44px; }
+body[data-device="iphone13"] .tile-act { width: 44px; height: 44px; }
 body[data-device="iphone13"] input, body[data-device="iphone13"] select, body[data-device="iphone13"] textarea { font-size: 16px; }
-body[data-device="iphone13"] .tabbar { padding-bottom: calc(5px + env(safe-area-inset-bottom)); }
-body[data-device="iphone13"] .view { padding-left: 12px; padding-right: 12px; }
+body[data-device="iphone13"] .modal-layer { align-items: flex-end; }
+body[data-device="iphone13"] .modal { width: 100% !important; max-width: 100% !important; max-height: calc(100dvh - 12px - env(safe-area-inset-top)); border-radius: 22px 22px 0 0; padding: 20px 16px calc(16px + env(safe-area-inset-bottom)); }
+body[data-device="iphone13"] .gate-card { width: min(92vw, 390px); padding: 26px 22px calc(22px + env(safe-area-inset-bottom)); }
+body[data-device="iphone13"] .lightbox .lb-stage { padding: calc(60px + env(safe-area-inset-top)) 8px calc(76px + env(safe-area-inset-bottom)); }
+body[data-device="iphone13"] .lb-actions { bottom: calc(10px + env(safe-area-inset-bottom)); }
+body[data-device="iphone13"] .lb-nav { width: 44px; height: 44px; }
+body[data-device="iphone13"] .toasts { bottom: calc(84px + env(safe-area-inset-bottom)); }
+body[data-device="iphone13"] .sober-tiles { grid-template-columns: repeat(2, 1fr); }
+body[data-device="iphone13"] .arousal-grid { grid-template-columns: repeat(2, 1fr); }
+body[data-device="iphone13"] .bingo-cell { min-height: 44px; }
 @media (orientation: landscape) {
   body[data-device="iphone13"] .grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
   body[data-device="iphone13"] .grid.masonry-mode { columns: 3; }
-  body[data-device="iphone13"] .tabbar { padding-bottom: calc(5px + env(safe-area-inset-right)); padding-left: calc(6px + env(safe-area-inset-left)); padding-right: calc(6px + env(safe-area-inset-right)); }
+  body[data-device="iphone13"] .view { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+  body[data-device="iphone13"] .tabbar { padding-left: calc(6px + env(safe-area-inset-left)); padding-right: calc(6px + env(safe-area-inset-right)); padding-bottom: calc(5px + env(safe-area-inset-bottom)); }
+  body[data-device="iphone13"] .lightbox .lb-stage { padding-left: calc(54px + env(safe-area-inset-left)); padding-right: calc(54px + env(safe-area-inset-right)); }
 }
+body[data-device="iphone13"] { -webkit-text-size-adjust: 100%; touch-action: manipulation; overscroll-behavior: none; }
+body[data-device="iphone13"][data-standalone="true"] .mobile-top { padding-top: env(safe-area-inset-top); }
 .demo-banner { background: linear-gradient(90deg, #7c3aed, #2563eb); color: #fff; text-align: center; font-size: 13px; padding: 8px 14px; }
 body.exp-crt #app { filter: sepia(.35) contrast(1.06) saturate(1.25); }
 body.exp-crt::after { content: ""; position: fixed; inset: 0; z-index: 9998; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0,0,0,.16) 0 1px, transparent 1px 3px); }
