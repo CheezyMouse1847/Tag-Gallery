@@ -5,5 +5,7 @@
 /scratch
 /screenshots
 
-/ios/.build/
+/ios/TagGalleryiOS/.build/
+/ios/TagGalleryiOS/.bsp/
+/ios/TagGalleryiOS/xtool/
 /ios/*.xcodeproj/

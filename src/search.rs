@@ -789,9 +789,11 @@ mod tests {
     fn created_range_applies_only_to_iso_dates() {
         let e = engine();
         let allowed = [Rating::Safe];
-        let mut req = SearchRequest::default();
-        req.created_after = Some("2020-01-01".to_string());
-        req.created_before = Some("2030-01-01".to_string());
+        let req = SearchRequest {
+            created_after: Some("2020-01-01".to_string()),
+            created_before: Some("2030-01-01".to_string()),
+            ..Default::default()
+        };
 
         let mut recent = post("danbooru", "1", Rating::Safe, MediaType::Image, 1, 1, &[]);
         recent.created_at = Some("2024-05-01T12:00:00Z".to_string());

@@ -910,7 +910,7 @@ pub async fn resolve_query(
                 continue;
             }
 
-            if !tok.negated && matches!(group[i..i + 1].get(0), Some(t) if !t.negated && !t.quoted && STOPWORDS.contains(&fold_key(&t.word).as_str())) {
+            if !tok.negated && !tok.quoted && STOPWORDS.contains(&fold_key(&tok.word).as_str()) {
                 i += 1;
                 continue;
             }

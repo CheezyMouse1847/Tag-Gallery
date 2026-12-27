@@ -1,8 +1,0 @@
-Target dependency graph (4 targets)
-Target 'AllExcludingTests' in project 'Aggregate'
-➜ Explicit dependency on target 'TagGalleryiOS-App-product' in project 'TagGalleryiOS-Builder'
-Target 'TagGalleryiOS-App-product' in project 'TagGalleryiOS-Builder'
-➜ Explicit dependency on target 'TagGalleryiOS-product' in project 'TagGalleryiOS'
-Target 'TagGalleryiOS-product' in project 'TagGalleryiOS'
-➜ Explicit dependency on target 'TagGalleryiOS' in project 'TagGalleryiOS'
-Target 'TagGalleryiOS' in project 'TagGalleryiOS' (no dependencies)
