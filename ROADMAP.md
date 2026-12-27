@@ -36,6 +36,11 @@ From a single-binary Rust booru gallery to a multi-platform local playground (Li
 - [ ] **Shareable scene codes** — export/import a scene + sequence as a short code/link
 - [ ] **Chat speed meter** — live tok/s + first-token time per model in chat settings (always see what the last reply cost)
 - [ ] **Library auto-tagging** — a local vision model suggests tags for your own files; one tap applies them (nothing leaves the machine)
+- [ ] **Download manager 2.0** — visible queue, speed limits, automatic retries, “night-only” downloads
+- [ ] **Chat export** — conversations out to Markdown/JSON and back in on any device
+- [ ] **Persona studio** — avatar + trait presets (flirt level, humor, voice) saved as switchable characters
+- [ ] **PWA storage manager** — see cache/download sizes, prune on demand, clear offline indicator
+- [ ] **Batch library editor** — bulk rename/retag your own files with a change preview
 
 ## 🔭 Mid-term (1.5 → 2.0)
 
@@ -49,6 +54,12 @@ From a single-binary Rust booru gallery to a multi-platform local playground (Li
 - [ ] **Duplicate finder** — perceptual-hash scan of the library with a review-and-merge screen
 - [ ] **Tag watch alerts** — local notifications when tracked tags/sources get fresh posts
 - [ ] **Keyboard-first gallery** — vim-style navigation and quick actions for power users
+- [ ] **Watch-later queue** — a playlist across sources, synced phone ↔ PC
+- [ ] **Smart collections** — saved searches that stay alive with a “new results” counter
+- [ ] **QR pairing** — pair the phone to the PC by scanning a code (no IP/token typing)
+- [ ] **Private notes per post** — local annotations stored with the file, included in backups
+- [ ] **Folder/Hydrus import** — watch a folder and auto-ingest new files into the library
+- [ ] **TV mode** — lean-back fullscreen browsing tuned for big screens and remotes
 
 ## 🌙 Moonshots
 
@@ -56,6 +67,10 @@ From a single-binary Rust booru gallery to a multi-platform local playground (Li
 - [ ] Multi-device haptics choreography (phone + DualSense patterns driven by the same timeline)
 - [ ] Curated public demo dataset (works with zero external sources)
 - [ ] **Ambient mode** — the library as a living TV wall/screensaver with slow drift and scene-of-the-hour picks
+- [ ] **Voice browsing** — local, offline speech-to-query (“show me forest scenes”)
+- [ ] **Haptic timelines** — choreographed vibration tracks saved and exported together with scenes
+- [ ] **Year wrapped** — your local stats recap card (top tags, heat curve, scenes) as a shareable image
+- [ ] **Poster maker** — printable collages/posters generated locally from your library (PDF)
 
 ---
 
@@ -88,6 +103,11 @@ Od jednobinarnej galerii booru w Rust do lokalnego placu zabaw multi-platform (d
 - [ ] **Kody scen do udostępniania** — eksport/import sceny i sekwencji jako krótki kod/link
 - [ ] **Licznik prędkości czatu** — tok/s i czas pierwszej odpowiedzi per model w ustawieniach czatu (zawsze widać koszt ostatniej odpowiedzi)
 - [ ] **Auto-tagowanie biblioteki** — lokalny model wizyjny proponuje tagi do własnych plików; jedno kliknięcie aplikuje (nic nie wychodzi z maszyny)
+- [ ] **Menedżer pobierania 2.0** — widoczna kolejka, limity prędkości, automatyczne ponawianie, tryb „tylko nocą”
+- [ ] **Eksport czatu** — rozmowy do Markdown/JSON i import z powrotem na dowolnym urządzeniu
+- [ ] **Studio persony** — avatar + presety cech (poziom flirtu, humor, głos) jako przełączalne postacie
+- [ ] **Menedżer pamięci PWA** — rozmiary cache/pobrań, czyszczenie na żądanie, czytelny wskaźnik offline
+- [ ] **Edytor wsadowy biblioteki** — masowa zmiana nazw/tagów własnych plików z podglądem zmian
 
 ### 🔭 Średni termin (1.5 → 2.0)
 
@@ -101,6 +121,12 @@ Od jednobinarnej galerii booru w Rust do lokalnego placu zabaw multi-platform (d
 - [ ] **Wykrywacz duplikatów** — skan biblioteki hashem percepcyjnym z ekranem przeglądu i łączenia
 - [ ] **Alerty nowych postów** — lokalne powiadomienia, gdy śledzone tagi/źródła mają świeże posty
 - [ ] **Galeria klawiaturowa** — nawigacja w stylu vim i szybkie akcje dla zaawansowanych
+- [ ] **Kolejka „obejrzę później”** — playlista między źródłami, synchronizowana telefon ↔ PC
+- [ ] **Inteligentne kolekcje** — żywe zapisane wyszukiwania z licznikiem nowych wyników
+- [ ] **Parowanie QR** — parowanie telefonu z PC skanowaniem kodu (bez wpisywania IP/tokena)
+- [ ] **Prywatne notatki per post** — lokalne adnotacje przy pliku, w backupach
+- [ ] **Import folderu/Hydrus** — obserwowanie folderu i auto-import nowych plików do biblioteki
+- [ ] **Tryb TV** — wygodne przeglądanie pełnoekranowe pod duże ekrany i piloty
 
 ### 🌙 Pomysły duże
 
@@ -108,3 +134,7 @@ Od jednobinarnej galerii booru w Rust do lokalnego placu zabaw multi-platform (d
 - [ ] Choreografia haptyki multi-device (telefon + DualSense z jednej osi czasu)
 - [ ] Publiczne demo z kuratorowaną paczką danych (zero zewnętrznych źródeł)
 - [ ] **Tryb ambient** — biblioteka jako żywa ściana TV/wygaszacz z wolnym dryfem i „sceną godziny”
+- [ ] **Przeglądanie głosem** — lokalne, offline zapytania mową („pokaż sceny w lesie”)
+- [ ] **Osie haptyki** — choreograficzne ścieżki wibracji zapisywane i eksportowane razem ze scenami
+- [ ] **Roczne podsumowanie** — lokalna karta statystyk (top tagi, krzywa heat, sceny) jako obraz do udostępnienia
+- [ ] **Kreator plakatów** — drukowalne kolaże/plakaty z biblioteki generowane lokalnie (PDF)
