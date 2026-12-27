@@ -181,8 +181,14 @@ struct MainTabsView: View {
             FavoritesView(favorites: favorites)
                 .tabItem { Label("Ulubione", systemImage: "heart") }.tag(1)
                 .onReceive(NotificationCenter.default.publisher(for: Notification.Name("TagGalleryOpenTag"))) { _ in tab = 0 }
+            ZuzaChatView()
+                .tabItem { Label("Zuza", systemImage: "bubble.left.and.bubble.right") }.tag(2)
+            LibraryDownloadsView()
+                .tabItem { Label("Biblioteka", systemImage: "folder") }.tag(3)
+            MeasureView()
+                .tabItem { Label("Miara", systemImage: "ruler") }.tag(4)
             SettingsView()
-                .tabItem { Label("Ustawienia", systemImage: "gearshape") }.tag(2)
+                .tabItem { Label("Ustawienia", systemImage: "gearshape") }.tag(5)
         }
         .preferredColorScheme(.dark)
         .sensoryFeedback(.selection, trigger: tab)
@@ -251,6 +257,20 @@ struct SearchView: View {
                 }
             }
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Toggle("Incognito (tylko safe)", isOn: $client.incognito)
+                        Section("Treści AI") {
+                            Button { client.aiFilter = "all" } label: { Label("Wszystkie", systemImage: client.aiFilter == "all" ? "checkmark.circle.fill" : "circle") }
+                            Button { client.aiFilter = "noai" } label: { Label("Bez AI", systemImage: client.aiFilter == "noai" ? "checkmark.circle.fill" : "circle") }
+                            Button { client.aiFilter = "onlyai" } label: { Label("Tylko AI", systemImage: client.aiFilter == "onlyai" ? "checkmark.circle.fill" : "circle") }
+                        }
+                    } label: {
+                        Label("Filtry", systemImage: "line.3.horizontal.decrease.circle")
+                    }
+                }
+            }
+            .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
                     Button("Gotowe") { searchFocused = false }
@@ -302,15 +322,34 @@ private extension View {
     @ViewBuilder
     func liquidGlass(cornerRadius: CGFloat = 10) -> some View {
         if #available(iOS 26.0, *) {
-            self.glassEffect(.regular, in: RoundedRectangle(cornerRadius: cornerRadius))
+            self.glassEffect(.regular.tint(Color.white.opacity(0.08)), in: RoundedRectangle(cornerRadius: cornerRadius))
         } else {
-            self.background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: cornerRadius))
+            // Fallback < iOS 26: material + swiatlo krawedzi (imitacja szkla).
+            self.background(
+                ZStack {
+                    RoundedRectangle(cornerRadius: cornerRadius).fill(.ultraThinMaterial)
+                    RoundedRectangle(cornerRadius: cornerRadius)
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [Color.white.opacity(0.45), Color.white.opacity(0.08)],
+                                startPoint: .topLeading, endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 1
+                        )
+                    RoundedRectangle(cornerRadius: cornerRadius)
+                        .fill(LinearGradient(colors: [Color.white.opacity(0.16), Color.clear], startPoint: .top, endPoint: .center))
+                }
+            )
         }
     }
 
     @ViewBuilder
     func liquidTileBackground() -> some View {
-        liquidGlass(cornerRadius: 10)
+        if #available(iOS 26.0, *) {
+            self.glassEffect(.regular.tint(Color.pink.opacity(0.16)).interactive(), in: RoundedRectangle(cornerRadius: 10))
+        } else {
+            liquidGlass(cornerRadius: 10)
+        }
     }
 }
 
@@ -321,13 +360,14 @@ struct PostTile: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
+        GeometryReader { geo in
         ZStack(alignment: .bottomLeading) {
             AsyncImage(url: URL(string: post.previewUrl ?? post.fileUrl ?? "")) { image in
                 image.resizable().scaledToFill()
             } placeholder: {
                 Color.gray.opacity(0.3)
             }
-            .frame(height: 160)
+            .frame(width: geo.size.width, height: 160)
             .clipped()
 
             VStack(alignment: .leading, spacing: 2) {
@@ -345,6 +385,7 @@ struct PostTile: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .liquidTileBackground()
         }
+        .frame(width: geo.size.width, height: 160)
         .clipShape(RoundedRectangle(cornerRadius: 10))
         .contextMenu {
             // Menu pokazujemy zawsze (kopiowanie/oryginał działają niezależnie);
@@ -368,6 +409,8 @@ struct PostTile: View {
                 }
             }
         }
+        }
+        .frame(height: 160)
     }
 }
 
@@ -410,6 +453,12 @@ struct PostDetailView: View {
                             openURL(url)
                         } label: { Label("Oryginał", systemImage: "safari") }
                         .buttonStyle(.bordered)
+                        if !APIClient.shared.serverURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Button {
+                                Task { _ = await LibraryDownloads.download(post: post) }
+                            } label: { Label("Pobierz na serwer", systemImage: "square.and.arrow.down") }
+                            .buttonStyle(.bordered)
+                        }
                     }
                 }
 
@@ -545,18 +594,12 @@ struct SettingsView: View {
                     TextField("Adres, np. http://192.168.1.50:3037", text: $client.serverURL).focused($fieldFocused)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                     SecureField("Token (jeśli serwer go wymaga)", text: $client.token).focused($fieldFocused)
+                    Button("Wykryj serwer w LAN") { client.rediscoverServer() }
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                     Text("Pusty adres = tryb standalone: telefon pobiera wyniki bezpośrednio ze źródeł booru (słownik PL→EN wbudowany). Serwer PC jest opcjonalny — daje Pornhub, bibliotekę plików i synchronizację ulubionych (adres LAN serwera, np. tag-gallery serve --host 0.0.0.0 --token …).")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                Section("Filtry") {
-                    Toggle("Tryb incognito (tylko safe)", isOn: $client.incognito)
-                    Picker("Treści AI", selection: $client.aiFilter) {
-                        Text("Wszystkie").tag("all")
-                        Text("Bez AI").tag("noai")
-                        Text("Tylko AI").tag("onlyai")
-                    }
-                }
+                // Filtry (incognito + AI) mieszkają teraz w menu „Filtry” przy szukaniu.
                 Section("Prywatność") {
                     Toggle("Blokada Face ID / kod blokady", isOn: $faceLock)
                     Picker("Autoblokada po powrocie (min)", selection: $autolockMin) {

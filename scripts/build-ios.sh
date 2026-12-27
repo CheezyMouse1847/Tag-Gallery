@@ -42,6 +42,10 @@ d["CFBundleIcons"] = {"CFBundlePrimaryIcon": {"CFBundleIconFiles": [
     "Icon-40@2x", "Icon-40@3x", "Icon-60@2x", "Icon-60@3x",
 ]}}
 d["CFBundleIconFile"] = "Icon-60@2x.png"
+# Bonjour/LAN: wykrywanie serwera PC w sieci lokalnej + HTTP do sieci lokalnej (ATS).
+d["NSBonjourServices"] = ["_taggallery._tcp"]
+d["NSLocalNetworkUsageDescription"] = "Tag Gallery wykrywa serwer Tag Gallery w sieci lokalnej i laczy sie z nim automatycznie."
+d["NSAppTransportSecurity"] = {"NSAllowsLocalNetworking": True}
 with open(path, "wb") as f:
     plistlib.dump(d, f)
 print(path, "->", version)

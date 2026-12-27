@@ -27,6 +27,29 @@ final class APIClient: ObservableObject {
         token = d.string(forKey: "token") ?? ""
         incognito = d.bool(forKey: "incognito")
         aiFilter = d.string(forKey: "aiFilter") ?? "all"
+        // Brak zapisanego serwera: spróbuj znaleźć go w LAN (Bonjour + health).
+        if serverURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            LanDiscovery.shared.start { url in
+                Task { @MainActor in
+                    if self.serverURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        self.serverURL = url
+                    }
+                }
+            }
+        }
+    }
+
+    /// Ponowne wykrywanie serwera w LAN (np. przycisk w Ustawieniach).
+    /// Czyści bieżące discovery i szuka od nowa; nadpisuje `serverURL`
+    /// tylko, gdy znaleziony serwer odpowiada na `/api/health` (200) —
+    /// gwarantuje to `LanDiscovery`.
+    public func rediscoverServer() {
+        LanDiscovery.shared.stop()
+        LanDiscovery.shared.start { url in
+            Task { @MainActor in
+                self.serverURL = url
+            }
+        }
     }
 
     private var base: URL? {
