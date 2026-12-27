@@ -4,6 +4,70 @@
 
 <h1 align="center">Tag Gallery</h1>
 
+<p align="center"><b>Every source at once. All explicit at once. 🔥</b></p>
+
+<p align="center">
+  <a href="https://github.com/CheezyMouse1847/Tag-Gallery/releases/tag/v1.2.0"><img src="https://img.shields.io/badge/release-v1.2.0-ff375f?style=for-the-badge" alt="release v1.2.0"></a>
+  <img src="https://img.shields.io/badge/platforms-Linux%20%C2%B7%20Android%20%C2%B7%20iOS%20%C2%B7%20Web-2ea44f?style=for-the-badge" alt="platforms">
+  <img src="https://img.shields.io/badge/license-MIT-blue?style=for-the-badge" alt="MIT license">
+  <img src="https://img.shields.io/badge/18%2B-only-important-red?style=for-the-badge" alt="adults only 18+">
+</p>
+
+<p align="center">
+  <a href="https://cheezymouse1847.github.io/Tag-Gallery/app/"><b>🌐 Open the web app</b></a>
+  ·
+  <a href="https://github.com/CheezyMouse1847/Tag-Gallery/releases/tag/v1.2.0"><b>⬇ Download v1.2.0</b></a>
+  ·
+  <a href="https://cheezymouse1847.github.io/Tag-Gallery/altstore-source.json"><b>🍎 AltStore source (iOS)</b></a>
+</p>
+
+> Local multi-source booru gallery in iPhone Photos style — Rust server + CLI + MCP with a fully embedded web UI (single binary, zero frontend dependencies). Type keywords in Polish or English and Tag Gallery translates them to booru tags and searches 8 sources in parallel.
+
+## ⚡ Download in 10 seconds
+
+| Platform | File | Install |
+|---|---|---|
+| 🌐 **Web / PWA** (any phone or computer) | [web app](https://cheezymouse1847.github.io/Tag-Gallery/app/) | open the link; on iPhone: Safari → Share → “Add to Home Screen” |
+| 🐧 **Linux** | [`.tar.gz`](https://github.com/CheezyMouse1847/Tag-Gallery/releases/download/v1.2.0/tag-gallery-linux-x86_64.tar.gz) · [`.rpm`](https://github.com/CheezyMouse1847/Tag-Gallery/releases/download/v1.2.0/tag-gallery-1.2.0-1.x86_64.rpm) · [`.AppImage`](https://github.com/CheezyMouse1847/Tag-Gallery/releases/download/v1.2.0/tag-gallery-x86_64.AppImage) | tar: `./install.sh` from the archive · rpm: `sudo dnf install ./tag-gallery-1.2.0-1.x86_64.rpm` · AppImage: `chmod +x` and run |
+| 🤖 **Android** | [`.apk`](https://github.com/CheezyMouse1847/Tag-Gallery/releases/download/v1.2.0/tag-gallery.apk) | install the APK; in the menu set your PC server address on LAN |
+| 🍎 **iOS** | [`.ipa`](https://github.com/CheezyMouse1847/Tag-Gallery/releases/download/v1.2.0/tag-gallery.ipa) | iLoader / AltStore / SideStore; auto-discovers your PC server on LAN (Bonjour) |
+
+## ✨ Highlights
+
+| Feature | What it does |
+|---|---|
+| 🇵🇱➡️🔤 **~145k PL→EN tag dictionary** | type naturally in Polish, with Polish inflection (“zalana spermą”, “w kałuży spermy”); works in web, desktop and iOS |
+| 💬 **AI chat with a customizable name** | runs locally in your browser (WebLLM/WebGPU), via your PC server (Ollama), or your own cloud API key; memory, scene journal, voice, director mode |
+| 📏 **Measure** | phone-as-ruler (fullscreen, card calibration) + photo-based estimate, all locally in the browser |
+| 🎲 **Scene creator + Story** | build queries from category blocks; play scenes card-by-card fullscreen |
+| 🔥 **Heat level + fetish profile** | local gamification that weights random picks and tunes the AI chat |
+| 🔒 **Privacy vault** | PIN (SHA-256), decoy PIN opening an innocent gallery, panic screen, auto-lock; Face ID on iOS |
+| 🎮 **Haptics** | rich Taptic/CoreHaptics patterns on iPhone mirrored to DualSense, video-reactive haptics on desktop |
+| 🧩 **8 sources at once** | Rule34, Gelbooru, e621, Danbooru, Safebooru, Konachan, Yandere, Pornhub (via PC server); iOS standalone searches them directly from the phone |
+
+## 🚀 Quick start (Linux)
+
+```bash
+tar xzf tag-gallery-linux-x86_64.tar.gz && cd tag-gallery-linux-x86_64 && ./install.sh
+tag-gallery app
+```
+
+Web version: <https://cheezymouse1847.github.io/Tag-Gallery/app/> — works fully in the browser, no install.
+
+---
+
+## 🇵🇱 Wersja polska
+
+Poniżej znajduje się pełna dokumentacja po polsku.
+
+---
+
+<p align="center">
+  <img src="web/icon-512.png" width="150" alt="Tag Gallery">
+</p>
+
+<h1 align="center">Tag Gallery</h1>
+
 <p align="center"><b>Wszystkie źródła naraz. Cały explicit naraz. 🔥</b></p>
 
 <p align="center">
@@ -37,7 +101,7 @@
 | Funkcja | Co robi |
 |---|---|
 | 🇵🇱➡️🔤 **Słownik ~145 tys. fraz PL→EN** | pisz po polsku z polską fleksją („zalana spermą”, „w kałuży spermy”); działa w webie, na desktopie i w iOS |
-| 💬 **Zuza (AI w przeglądarce)** | czat z modelem działającym lokalnie na urządzeniu (WebLLM/WebGPU) lub przez serwer PC (Ollama); pamięć, pamięć scen, segmenty haptyczne, głos TTS, tryby reżysera |
+| 💬 **Czat AI (konfigurowalne imię)** | czat z modelem działającym lokalnie na urządzeniu (WebLLM/WebGPU) lub przez serwer PC (Ollama); pamięć, pamięć scen, segmenty haptyczne, głos TTS, tryby reżysera |
 | 📏 **Miara** | telefon jako linijka (pełny ekran, kalibracja kartą) + szacunek ze zdjęcia lokalnie w przeglądarce |
 | 🎲 **Kreator sceny + Story** | buduj zapytania z klocków kategorii, graj sekwencje scen Zuzy w trybie kart |
 | 🔥 **Licznik napalenia + profil fetyszy** | lokalna gamifikacja sesji, która waży losowania i podkręca ton Zuzy |
